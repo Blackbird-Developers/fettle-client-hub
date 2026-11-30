@@ -36,6 +36,14 @@ A visitor's conversation stays in their browser. When they come back, days or we
 
 That only works in the same browser: visitors aren't logged in, so a different device starts a new conversation. To connect them, the Inbox's visitor panel lists other conversations where the same email or phone number was typed. The list is labelled "Same email/phone typed — not verified", because anyone can type someone else's details: staff must not treat it as proof of who they are talking to.
 
+## Read and unread
+
+Opening a conversation in the Inbox marks it read for the whole team; the read state is shared, not per person. To undo an accidental open:
+- **Mark as unread** in the conversation's header puts back the visitor's messages since the team last replied (at least 1). It also closes the conversation, because leaving it open would mark it read again.
+- Each row in the list has a small envelope button, shown on hover (always on touch screens). It marks that conversation read or unread without opening it.
+
+If someone else has the same conversation open in their Inbox, it is marked read again for them straight away.
+
 ## Alerts for staff
 
 - **Email:** every visitor message emails `CHAT_ALERT_EMAILS` with the message and a button that opens that chat in the Inbox (`/admin/inbox?c=<id>`). A message sent within 2 minutes of the previous one in the same chat doesn't send another email, so a visitor writing three lines in a row is one email. At most 30 alert emails go out in any hour across all chats (`ALERT_EMAILS_PER_HOUR`), because they share the Resend account with booking emails; past that, alerts appear under the bell only, and the 30th email says so. The email has no reply-to and marks the visitor's contact details as unverified: reply in the Inbox.

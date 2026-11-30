@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   ArrowLeft,
@@ -9,6 +10,7 @@ import {
   Globe,
   Info,
   Mail,
+  MailOpen,
   MessagesSquare,
   Monitor,
   Moon,
@@ -32,6 +34,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAdminList } from "@/hooks/useAdmin";
 import {
+  chatMessagesQueryKey,
   desktopAlertsState,
   testDesktopAlert,
   useChatConversations,
@@ -61,6 +64,7 @@ import {
   relatedConversations,
   seenByVisitor,
   shortUrl,
+  unreadCountToRestore,
   visitorInitials,
   visitorLabel,
 } from "@/lib/chat";
@@ -93,6 +97,9 @@ export function Inbox() {
   // Conversations started in this period; null = any date.
   const [dates, setDates] = useState<DateRangeValue | null>(null);
   const today = localDay(new Date().toISOString());
+  const update = useUpdateChatConversation();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
 
   const conversations = useMemo(() => data ?? [], [data]);
   const visible = useMemo(() => {
@@ -129,6 +136,26 @@ export function Inbox() {
       },
       { replace: !id }
     );
+
+  // Marks a conversation read or unread for the whole team. Opening a
+  // conversation marks it read, so marking the open one unread also closes it.
+  const setUnread = (conversation: ChatConversation, unread: boolean) => {
+    const count = unread
+      ? unreadCountToRestore(queryClient.getQueryData<ChatMessage[]>(chatMessagesQueryKey(conversation.id)))
+      : 0;
+    if (unread && conversation.id === selectedId) select(undefined);
+    update.mutate(
+      { id: conversation.id, changes: { admin_unread_count: count } },
+      {
+        onError: (err: { message?: string }) =>
+          toast({
+            title: unread ? "Couldn't mark it as unread" : "Couldn't mark it as read",
+            description: err?.message,
+            variant: "destructive",
+          }),
+      }
+    );
+  };
 
   if (isLoading) return <Skeleton className="h-[60vh] w-full rounded-2xl" />;
   if (error) {
@@ -255,6 +282,7 @@ export function Inbox() {
                     active={conversation.id === selectedId}
                     mine={conversation.assigned_to === user?.id}
                     onSelect={() => select(conversation.id)}
+                    onToggleUnread={() => setUnread(conversation, conversation.admin_unread_count === 0)}
                   />
                 </li>
               ))}
@@ -274,6 +302,7 @@ export function Inbox() {
           currentUserId={user?.id}
           currentUserEmail={user?.email ?? null}
           onBack={() => select(undefined)}
+          onMarkUnread={() => setUnread(selected, true)}
         />
       ) : (
         <div
@@ -380,14 +409,18 @@ function ConversationRow({
   active,
   mine,
   onSelect,
+  onToggleUnread,
 }: {
   conversation: ChatConversation;
   active: boolean;
   mine: boolean;
   onSelect: () => void;
+  onToggleUnread: () => void;
 }) {
   const unread = conversation.admin_unread_count > 0;
+  const toggleLabel = `Mark ${visitorLabel(conversation)} as ${unread ? "read" : "unread"}`;
   return (
+    <div className="group relative">
     <button
       type="button"
       onClick={onSelect}
@@ -447,6 +480,17 @@ function ConversationRow({
         </div>
       </div>
     </button>
+    {/* Shown on hover or keyboard focus; always on touch screens. */}
+    <button
+      type="button"
+      onClick={onToggleUnread}
+      aria-label={toggleLabel}
+      title={unread ? "Mark as read" : "Mark as unread"}
+      className="absolute bottom-2 right-2 flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-background hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
+    >
+      {unread ? <MailOpen className="h-4 w-4" /> : <Mail className="h-4 w-4" />}
+    </button>
+    </div>
   );
 }
 
@@ -458,6 +502,7 @@ function Thread({
   currentUserId,
   currentUserEmail,
   onBack,
+  onMarkUnread,
 }: {
   conversation: ChatConversation;
   admins: AdminOption[];
@@ -466,6 +511,8 @@ function Thread({
   currentUserId: string | undefined;
   currentUserEmail: string | null;
   onBack: () => void;
+  /** Shows it as unread again for the team and closes it. */
+  onMarkUnread: () => void;
 }) {
   const { toast } = useToast();
   const { data: messages, error, isLoading } = useChatMessages(conversation.id);
@@ -592,6 +639,16 @@ function Thread({
               ))}
             </SelectContent>
           </Select>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onMarkUnread}
+            aria-label="Mark as unread"
+            title="Show it as unread again for the team"
+          >
+            <Mail className="h-3.5 w-3.5 sm:mr-1.5" />
+            <span className="hidden sm:inline">Mark as unread</span>
+          </Button>
           {closed ? (
             <Button variant="outline" size="sm" onClick={() => setStatus("open")}>
               <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
