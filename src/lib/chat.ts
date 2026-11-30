@@ -211,6 +211,21 @@ export function upsertMessage(messages: ChatMessage[], incoming: ChatMessage): C
   return next;
 }
 
+/**
+ * The unread count to put back when someone marks a conversation unread:
+ * the visitor's messages since the team last replied (system notes don't
+ * count), or 1 when the team spoke last or the messages aren't loaded.
+ */
+export function unreadCountToRestore(messages: ChatMessage[] | undefined): number {
+  let count = 0;
+  const newestFirst = [...(messages ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  for (const message of newestFirst) {
+    if (message.sender === "admin") break;
+    if (message.sender === "visitor") count += 1;
+  }
+  return Math.max(1, count);
+}
+
 /** True when the visitor has seen the newest staff message. */
 export function seenByVisitor(conversation: ChatConversation, messages: ChatMessage[]): boolean {
   if (!conversation.visitor_last_read_at) return false;

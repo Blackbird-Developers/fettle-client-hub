@@ -16,6 +16,7 @@ import {
   seenByVisitor,
   shortUrl,
   unreadConversationCount,
+  unreadCountToRestore,
   upsertMessage,
   visitorInitials,
   visitorLabel,
@@ -195,6 +196,28 @@ describe("messages", () => {
     expect(
       seenByVisitor(conversation({ visitor_last_read_at: "2026-11-19T10:06:00.000Z" }), [reply, message()])
     ).toBe(false);
+  });
+});
+
+describe("unreadCountToRestore", () => {
+  const at = (minute: number) => `2026-11-29T10:${String(minute).padStart(2, "0")}:00.000Z`;
+
+  it("counts the visitor's messages since the team last replied, ignoring system notes", () => {
+    const messages = [
+      message({ sender: "visitor", created_at: at(1) }),
+      message({ sender: "admin", created_at: at(2) }),
+      message({ sender: "visitor", created_at: at(3) }),
+      message({ sender: "system", created_at: at(4) }),
+      message({ sender: "visitor", created_at: at(5) }),
+    ];
+    expect(unreadCountToRestore(messages)).toBe(2);
+    expect(unreadCountToRestore([...messages].reverse())).toBe(2);
+  });
+
+  it("is 1 when the team spoke last or nothing is loaded", () => {
+    expect(unreadCountToRestore([message({ sender: "visitor", created_at: at(1) }), message({ sender: "admin", created_at: at(2) })])).toBe(1);
+    expect(unreadCountToRestore([])).toBe(1);
+    expect(unreadCountToRestore(undefined)).toBe(1);
   });
 });
 
