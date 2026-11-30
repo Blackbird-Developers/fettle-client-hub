@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Clock, Moon, Sun, Sunset, Zap } from 'lucide-react';
 import { useFirstOpenMonth, useMonthSlots } from '@/hooks/useTherapistSlots';
+import { track } from '@/lib/booking/analytics';
 import { MONTHS_AHEAD } from '@/lib/booking/availability';
 import {
   type AvailableDay,
@@ -87,7 +88,18 @@ export function SlotStep() {
     return earliestSlot(pool, tod);
   }, [first.data, days, tod]);
 
-  const pickSlot = (time: string) => w.update((s) => ({ ...s, slot: time }));
+  // The funnel tells "picked a time but didn't continue" from "never picked one" by this event.
+  const pickSlot = (time: string) => {
+    if (time !== w.state.slot) track('booking_time_selected', w.therapistName || null, { step_name: 'slot' });
+    w.update((s) => ({ ...s, slot: time }));
+  };
+
+  // A dead end the funnel counts separately: no open times in the months we offer.
+  const noTimes = !!source && !first.isLoading && !first.isError && !first.data;
+  useEffect(() => {
+    if (noTimes) track('booking_no_availability', w.therapistName || null, { step_name: 'slot' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noTimes]);
   const setFilter = (f: TimeOfDayFilter) => {
     w.update((s) => ({ ...s, timeOfDay: f }));
     const next = defaultDay(days, f, w.state.slot);

@@ -264,8 +264,24 @@ export interface FunnelReport {
   sessions: number;
   bookNowClicks: number;
   stages: StageCount[];
-  /** The step with the biggest drop from the one before it. */
-  biggestDrop: { stage: FunnelStage; label: string; lost: number; lostPct: number } | null;
+  /**
+   * The step most visitors leave on: the biggest share of those who reached
+   * `stage` and never reached `next`.
+   */
+  biggestDrop: {
+    stage: FunnelStage;
+    label: string;
+    next: FunnelStage;
+    nextLabel: string;
+    lost: number;
+    lostPct: number;
+  } | null;
+  /**
+   * Visitors whose furthest step was Date & time, split by what they did
+   * there. The website doesn't send a time pick for its "Earliest time"
+   * shortcut, so its "picked a time" count can be low.
+   */
+  slotExits: { left: number; pickedTime: number; noTimes: number; noPick: number };
   outcomes: { sessionsBooked: number; bundleHandoffs: number; bundlesBought: number };
   byPath: { path: FunnelPath; opened: number; booked: number; conversion: number | null }[];
   byDevice: { device: string; opened: number; booked: number; conversion: number | null }[];
@@ -313,10 +329,18 @@ export function funnelReport(all: FunnelSession[], params: FunnelParams): Funnel
     if (prev !== null && prev > n) {
       const lostPct = Math.round(((prev - n) / prev) * 1000) / 10;
       if (!biggestDrop || lostPct > biggestDrop.lostPct) {
-        biggestDrop = { stage, label: STAGE_LABELS[stage], lost: prev - n, lostPct };
+        const left = FUNNEL_STAGES[i - 1];
+        biggestDrop = { stage: left, label: STAGE_LABELS[left], next: stage, nextLabel: STAGE_LABELS[stage], lost: prev - n, lostPct };
       }
     }
   }
+
+  const leftOnSlot = opened.filter((s) => furthestStage(s.markers) === "slot");
+  const pickedTime = leftOnSlot.filter((s) => s.markers.includes("booking_time_selected")).length;
+  const noTimes = leftOnSlot.filter(
+    (s) => !s.markers.includes("booking_time_selected") && s.markers.includes("booking_no_availability"),
+  ).length;
+  const slotExits = { left: leftOnSlot.length, pickedTime, noTimes, noPick: leftOnSlot.length - pickedTime - noTimes };
 
   const booked = (s: FunnelSession) => reached(s, "booked");
 
@@ -392,6 +416,7 @@ export function funnelReport(all: FunnelSession[], params: FunnelParams): Funnel
     bookNowClicks: sessions.filter((s) => s.markers.includes("booking_page_redirect")).length,
     stages,
     biggestDrop,
+    slotExits,
     outcomes: {
       sessionsBooked: opened.filter((s) => s.markers.includes("booking_completed") || s.markers.includes("step:done")).length,
       bundleHandoffs: opened.filter((s) => s.markers.includes("booking_bundle_handoff")).length,

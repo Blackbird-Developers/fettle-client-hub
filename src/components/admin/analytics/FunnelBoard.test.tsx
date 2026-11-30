@@ -77,7 +77,9 @@ describe("FunnelBoard", () => {
     renderBoard();
 
     expect(screen.getByText("Tracking since 5 Nov 2026")).toBeTruthy();
-    expect(screen.getByText("Biggest drop: About you")).toBeTruthy();
+    expect(screen.getByText("Biggest drop: Date & time")).toBeTruthy();
+    expect(screen.getByText(/left on this step and never reached About you/)).toBeTruthy();
+    expect(screen.getByText(/2 left here: 0 picked a time but didn't continue/)).toBeTruthy();
     const steps = screen.getByRole("list", { name: "How far visitors get" });
     expect(within(steps).getAllByRole("listitem")).toHaveLength(10);
 

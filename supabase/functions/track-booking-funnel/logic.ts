@@ -12,7 +12,7 @@ export const ALLOWED_EVENTS = new Set([
   // the booking wizard (website and hub use the same names)
   "booking_page_view",
   "booking_step_view",
-  // stored but not a funnel step: the "Earliest time" shortcut doesn't fire it
+  // not a step of its own: splits who left on Date & time into picked / didn't pick
   "booking_time_selected",
   "booking_plan_selected",
   "booking_plan_confirmed",
@@ -26,7 +26,7 @@ export const ALLOWED_EVENTS = new Set([
   "booking_bundle_handoff",
   // hub: bundle bought by someone who arrived from that hand-off
   "booking_bundle_purchased",
-  // dead ends, if the website reports them
+  // dead ends (the hub sends no_availability; the website may add both)
   "booking_no_availability",
   "booking_therapist_unavailable",
 ]);

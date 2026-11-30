@@ -184,6 +184,27 @@ describe("BookingWizard", () => {
     expect(screen.getByText("Pay per session, no commitment")).toBeInTheDocument();
   });
 
+  it("tells the booking funnel when a time is picked", async () => {
+    const user = userEvent.setup();
+    const events = () => ((window as Window & { dataLayer?: { event: string }[] }).dataLayer ?? []).map((e) => e.event);
+    renderWizard("?therapist=4567890&service=individual");
+    await user.click(await screen.findByRole("button", { name: "Let’s begin →" }));
+    expect(await screen.findByRole("heading", { name: "When suits you, Sarah?" })).toBeInTheDocument();
+    const before = events().filter((e) => e === "booking_time_selected").length;
+    await user.click(screen.getByRole("button", { name: /Earliest time/ }));
+    expect(events().filter((e) => e === "booking_time_selected").length).toBe(before + 1);
+  });
+
+  it("tells the booking funnel when a therapist has no open times", async () => {
+    const user = userEvent.setup();
+    data.days = [];
+    renderWizard("?therapist=4567890&service=individual");
+    await user.click(await screen.findByRole("button", { name: "Let’s begin →" }));
+    expect(await screen.findByText(/has no open times/)).toBeInTheDocument();
+    const events = (window as Window & { dataLayer?: { event: string }[] }).dataLayer ?? [];
+    expect(events.some((e) => e.event === "booking_no_availability")).toBe(true);
+  });
+
   it("blocks a therapist who isn't taking bookings and offers matching", async () => {
     const user = userEvent.setup();
     renderWizard("?therapist=999");

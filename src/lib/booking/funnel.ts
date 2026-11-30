@@ -31,6 +31,7 @@ const FUNNEL_EVENTS = new Set([
   'booking_completed',
   'booking_referral_source',
   'booking_bundle_purchased',
+  'booking_no_availability',
 ]);
 
 const KEEP = [
