@@ -30,6 +30,8 @@ export interface ChatConversation {
   last_message_sender: string | null;
   admin_unread_count: number;
   visitor_last_read_at: string | null;
+  /** When chat-reply-emails last emailed the visitor a reply they hadn't seen. */
+  visitor_notified_at: string | null;
   closed_at: string | null;
   closed_by_email: string | null;
 }

@@ -50,6 +50,25 @@ If someone else has the same conversation open in their Inbox, it is marked read
 - **Desktop notifications:** switched on per browser from the top of the Inbox list ("Turn on desktop notifications", with a "Send a test" link afterwards). They appear for visitor messages while the hub is open in a tab, on any admin page, including when the tab is in the background. Clicking one opens that chat. They can't appear when no hub tab is open; that would need web push.
 - **In the hub:** a sound, the unread badge on Inbox in the sidebar, the admin bell, and a toast on other admin pages.
 
+## Reply emails to visitors
+
+When staff reply and the visitor doesn't see it, for example because they closed the tab, the visitor gets an email.
+
+- **Who:** only visitors who left an email address, either in the "Get replies by email too" card or the out-of-hours form.
+- **When:** the reply has gone unseen for 5 minutes. A reply counts as seen once the visitor has the chat open on screen.
+  - The job runs every 5 minutes (`.github/workflows/chat-reply-emails.yml`), so the email arrives 5–15 minutes after the reply.
+  - Replies more than 3 days old are never emailed.
+- **What:** "{Name} from Fettle replied to your message", quoting up to the 3 newest unseen replies and a "Continue the chat" button.
+  - The button goes to `https://fettle.ie/?fettle-chat=open`, which opens the chat. The history appears in the browser the visitor chatted from.
+  - The email quotes only what staff wrote, never the visitor's own messages, because the address was typed by the visitor and isn't verified.
+  - Replying to the email goes to hello@fettle.ie (`CHAT_VISITOR_REPLY_TO`).
+- **How often:** one email per batch of unseen replies. If the visitor hasn't come back after an email, further replies wait 12 hours before another.
+  - At most 60 of these emails go out in any hour.
+  - `CHAT_VISITOR_EMAILS=off` turns them off.
+- **In the Inbox:** staff see "If they don't see your reply within 5 minutes, it's emailed to …" under the reply box. "Reply emailed" with the time is in the visitor panel.
+
+Code: `supabase/functions/chat-reply-emails`, migration `20261130120000_chat_reply_emails.sql` (adds `chat_conversations.visitor_notified_at`).
+
 ## Protections
 
 - Only `https://fettle.ie` and `https://www.fettle.ie` may call `chat-visitor` (plus `CHAT_EXTRA_ORIGINS`).
