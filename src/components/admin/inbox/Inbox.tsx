@@ -745,6 +745,11 @@ function Thread({
             <p className="mt-1.5 hidden text-[11px] text-muted-foreground sm:block">
               Enter to send · Shift + Enter for a new line
             </p>
+            {conversation.visitor_email && (
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                If they don't see your reply within 5 minutes, it's emailed to {conversation.visitor_email}.
+              </p>
+            )}
           </div>
         )}
       </section>
@@ -899,6 +904,12 @@ function VisitorDetails({
           <div className="flex justify-between gap-3">
             <dt>Visitor last read</dt>
             <dd className="text-right text-foreground">{formatDateTime(conversation.visitor_last_read_at)}</dd>
+          </div>
+        )}
+        {conversation.visitor_notified_at && (
+          <div className="flex justify-between gap-3">
+            <dt>Reply emailed</dt>
+            <dd className="text-right text-foreground">{formatDateTime(conversation.visitor_notified_at)}</dd>
           </div>
         )}
         {conversation.status === "closed" && conversation.closed_by_email && (

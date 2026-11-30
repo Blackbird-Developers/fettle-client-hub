@@ -124,6 +124,7 @@ export type Database = {
           visitor_email: string | null
           visitor_last_read_at: string | null
           visitor_name: string | null
+          visitor_notified_at: string | null
           visitor_phone: string | null
         }
         Insert: {
@@ -148,6 +149,7 @@ export type Database = {
           visitor_email?: string | null
           visitor_last_read_at?: string | null
           visitor_name?: string | null
+          visitor_notified_at?: string | null
           visitor_phone?: string | null
         }
         Update: {
@@ -172,6 +174,7 @@ export type Database = {
           visitor_email?: string | null
           visitor_last_read_at?: string | null
           visitor_name?: string | null
+          visitor_notified_at?: string | null
           visitor_phone?: string | null
         }
         Relationships: []

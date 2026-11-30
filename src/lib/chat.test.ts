@@ -47,6 +47,7 @@ function conversation(overrides: Partial<ChatConversation> = {}): ChatConversati
     last_message_sender: "visitor",
     admin_unread_count: 0,
     visitor_last_read_at: null,
+    visitor_notified_at: null,
     closed_at: null,
     closed_by_email: null,
     ...overrides,

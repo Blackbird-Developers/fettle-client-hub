@@ -164,3 +164,8 @@ verify_jwt = false
 # write it, and rate-limits per IP and per conversation instead.
 [functions.chat-visitor]
 verify_jwt = false
+
+# Run every 5 minutes by the chat-reply-emails GitHub Actions workflow and
+# authenticated by the x-cron-secret header (or our service-role key).
+[functions.chat-reply-emails]
+verify_jwt = false
