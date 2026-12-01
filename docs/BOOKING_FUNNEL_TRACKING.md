@@ -85,7 +85,12 @@ The server keeps only these event fields: `booking_flow`, `page_variant`, `step_
 
 Don't forward `stripe-success-conversion` or `consultation_reserved`. `booking_completed` already marks a booking.
 
-If you later add `booking_no_availability` (no times in 12 months) or `booking_therapist_unavailable` (not taking bookings, or wrong id), the endpoint already accepts them. The "Earliest time" shortcut doesn't need to fire `booking_time_selected`, because the dashboard uses `step_view` for the slot step.
+Please also send these, so the dashboard can tell why visitors leave the Date & time step:
+
+- `booking_time_selected` from the "Earliest time" shortcut too, not only from calendar picks.
+- `booking_no_availability` when a therapist has no times in the next 12 months.
+
+The endpoint already accepts both, and `booking_therapist_unavailable` (not taking bookings, or wrong id).
 
 ## 5. Forwarder snippet
 
@@ -254,7 +259,13 @@ The tab is `src/components/admin/analytics/FunnelBoard.tsx`. Its data comes from
 - **Booked** means a session was booked, or a bundle was bought after the website hand-off. A bundle bought from the hub's Packages screen without a booking form isn't counted in the funnel.
 - **Book Now clicks** come from /our-therapists, credited to the card clicked. They aren't a step, because many visitors land on the booking page directly.
 - **Therapist columns** other than clicks use the last therapist the visit named, so matched visitors count for the therapist they picked.
-- **Biggest drop** is the step with the highest % lost from the step before it.
+- **Biggest drop** names the step visitors *left on*: the step with the highest % of visitors who never reached the next one. For example, if 202 reached Date & time and 99 reached About you, the biggest drop is Date & time (103 left there), not About you.
+- **Who left on Date & time** is split by what they did there:
+  - picked a time but didn't continue (`booking_time_selected`);
+  - saw no open times (`booking_no_availability`);
+  - didn't pick a time (neither).
+
+  The hub sends both events from 30 November 2026. The website sends `booking_time_selected` for calendar picks but not for its "Earliest time" shortcut, and doesn't send `booking_no_availability` yet, so its split is incomplete until the website developer adds them (section 4).
 - **Filters** are kept in the URL (`fflow`, `fpath`, `fservice`, `ftherapist`, `fdevice`), so a filtered view can be shared as a link. The tab shows at most one year.
 
 ## 10. Deploying

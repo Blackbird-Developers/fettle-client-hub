@@ -266,7 +266,8 @@ function FunnelContent({
           <Info className="h-4 w-4" />
           <AlertTitle>Biggest drop: {f.biggestDrop.label}</AlertTitle>
           <AlertDescription>
-            {f.biggestDrop.lost} visitors ({formatPct(f.biggestDrop.lostPct)}) stopped before reaching this step.
+            {f.biggestDrop.lost} visitors ({formatPct(f.biggestDrop.lostPct)}) left on this step and never reached{" "}
+            {f.biggestDrop.nextLabel}.
           </AlertDescription>
         </Alert>
       )}
@@ -299,6 +300,12 @@ function FunnelContent({
                     style={{ width: `${(s.sessions / max) * 100}%`, backgroundColor: SERIES_COLORS[0] }}
                   />
                 </div>
+                {s.stage === "slot" && f.slotExits.left > 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    {f.slotExits.left} left here: {f.slotExits.pickedTime} picked a time but didn't continue ·{" "}
+                    {f.slotExits.noTimes} saw no open times · {f.slotExits.noPick} didn't pick a time.
+                  </p>
+                )}
               </li>
             );
           })}
@@ -307,7 +314,9 @@ function FunnelContent({
           Each visit counts up to the furthest step it reached. Steps a visitor never sees still count as passed:
           "Who it's for" when the therapist offers one service, the plan for psychologists, and Review and Pay for
           website bundle buyers, who pay in My Fettle. {f.outcomes.bundleHandoffs} visitors were sent to My Fettle for
-          a bundle; {f.outcomes.bundlesBought} bought it.
+          a bundle; {f.outcomes.bundlesBought} bought it. The hub reports time picks and "no open times" from 30
+          November 2026, so earlier hub visits show as "didn't pick a time". The website doesn't yet report "no open
+          times", or a pick made with its "Earliest time" shortcut.
         </p>
       </section>
 

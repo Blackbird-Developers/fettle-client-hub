@@ -96,8 +96,21 @@ describe("funnelReport", () => {
     expect(report.stages[3]).toMatchObject({ stage: "history", fromPrevious: 50, fromStart: 50 });
   });
 
-  it("finds the biggest drop", () => {
-    expect(report.biggestDrop).toMatchObject({ stage: "history", lost: 3, lostPct: 50 });
+  it("puts the biggest drop on the step visitors left, not the one they never reached", () => {
+    expect(report.biggestDrop).toMatchObject({ stage: "slot", label: "Date & time", next: "history", nextLabel: "About you", lost: 3, lostPct: 50 });
+  });
+
+  it("splits visitors who left on Date & time by what they did there", () => {
+    const left = [
+      session({ markers: [...WEBSITE_TO("step:slot"), "booking_time_selected"] }),
+      session({ markers: [...WEBSITE_TO("step:slot"), "booking_no_availability"] }),
+      session({ markers: WEBSITE_TO("step:slot") }),
+      session({ markers: WEBSITE_TO("step:slot") }),
+      // Picked a time and went on: not a Date & time exit.
+      session({ markers: [...WEBSITE_TO("step:history"), "booking_time_selected"] }),
+    ];
+    expect(funnelReport(left, { range, filters: NO_FILTERS }).slotExits).toEqual({ left: 4, pickedTime: 1, noTimes: 1, noPick: 2 });
+    expect(report.slotExits).toEqual({ left: 3, pickedTime: 0, noTimes: 0, noPick: 3 });
   });
 
   it("splits outcomes and leaves the Packages-only purchase out of the funnel", () => {
