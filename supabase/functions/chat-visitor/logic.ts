@@ -148,6 +148,13 @@ export interface VisitorDetails {
   phone: string | null;
 }
 
+/** Who the visitor said they are in the widget's pre-chat form. */
+export type VisitorType = "new_client" | "existing_client";
+
+export function visitorType(value: unknown): VisitorType | null {
+  return value === "new_client" || value === "existing_client" ? value : null;
+}
+
 export interface PageContext {
   pageUrl: string | null;
   pageTitle: string | null;
@@ -155,7 +162,8 @@ export interface PageContext {
 }
 
 export type ChatRequest =
-  | ({ action: "start"; body: string; clientId: string; offline: boolean } & VisitorDetails & PageContext)
+  | ({ action: "start"; body: string; clientId: string; offline: boolean; visitorType: VisitorType | null } & VisitorDetails &
+      PageContext)
   | ({ action: "send"; body: string; clientId: string } & Credentials)
   | ({ action: "history"; markRead: boolean } & Credentials)
   | ({ action: "identify" } & Credentials & VisitorDetails);
@@ -197,6 +205,7 @@ export function parseRequest(input: unknown): ParseResult {
           action: "start",
           ...msg,
           offline: body.offline === true,
+          visitorType: visitorType(body.visitor_type),
           name: line(body.name, 100),
           email: email(body.email),
           phone: phone(body.phone),
@@ -289,6 +298,25 @@ export function shouldAlert(previousMessageAt: string | null, nowMs: number): bo
 export const OFFLINE_NOTE =
   "Thanks for your message. We're outside our working hours right now, and we will respond to you as soon as we can.";
 
+/**
+ * " (new client)", " (existing client)", or a warning when the visitor said
+ * they're new but their email has an account or they have chatted before.
+ */
+export function visitorTag(type: VisitorType | null, hasAccount: boolean, earlierChats: number): string {
+  if (type === "new_client") {
+    if (hasAccount) return " (says new client, has an account)";
+    if (earlierChats > 0) return " (says new client, chatted before)";
+    return " (new client)";
+  }
+  if (type === "existing_client" || hasAccount) return " (existing client)";
+  return "";
+}
+
+/** A value for a PostgREST ilike filter that matches only itself (no % or _ wildcards). */
+export function exactIlike(value: string): string {
+  return value.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
 export function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
@@ -305,13 +333,19 @@ export function alertEmail(input: {
   visitorName: string | null;
   visitorEmail: string | null;
   visitorPhone?: string | null;
+  visitorType?: VisitorType | null;
+  /** The email belongs to a my.fettle.ie account. */
+  visitorHasAccount?: boolean;
+  /** Earlier chats with the same email or phone. */
+  earlierChats?: number;
   pageUrl: string | null;
   body: string;
   inboxUrl: string;
   /** This is the last email allowed this hour (ALERT_EMAILS_PER_HOUR). */
   lastThisHour?: boolean;
 }): { subject: string; html: string } {
-  const who = input.visitorName ?? input.visitorEmail ?? "A website visitor";
+  const tag = visitorTag(input.visitorType ?? null, input.visitorHasAccount === true, input.earlierChats ?? 0);
+  const who = (input.visitorName ?? input.visitorEmail ?? "A website visitor") + tag;
   const subject = input.isNew
     ? input.offline
       ? `${who} left a message outside working hours`

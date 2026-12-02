@@ -8,7 +8,7 @@ Status (20 Nov 2026): **live.** The backend is deployed, the Inbox is on my.fett
 
 | Piece | Where | Notes |
 |---|---|---|
-| Widget | WordPress (`chat/chat-widget.html` in the website folder) | Shadow DOM, no login. Keeps the conversation id and secret in the visitor's `localStorage` (`fettleChat.v1`). |
+| Widget | WordPress Code Snippet #64 (source: `chat/snippet64.php` in the website folder) | Shadow DOM, no login. Keeps the conversation id and secret in the visitor's `localStorage` (`fettleChat.v1`). |
 | `chat-visitor` edge function | `supabase/functions/chat-visitor` | The only thing the widget talks to. Public; see "Protections". |
 | Tables | migration `20261119120000_live_chat.sql` | `chat_conversations`, `chat_messages`, `chat_conversation_secrets`. |
 | Inbox | `src/components/admin/inbox`, `src/hooks/useChatInbox.ts`, `src/lib/chat.ts` | Reads and writes the tables directly; RLS limits it to admins. |
@@ -25,10 +25,25 @@ Database triggers keep each conversation's summary current (last message, unread
 
 The widget has a working-hours table in Irish time (`HOURS` at the top of `chat-widget.html`; Monday to Friday, 9:00 to 17:00, as confirmed by Fettle on 20 Nov 2026).
 
-- **In hours:** the visitor chats straight away and is asked for an email after their first message.
+- **In hours:** the visitor fills in the pre-chat form (below), then chats. Because they have already left a phone number or email, the old "Get replies by email too" card no longer appears.
 - **Out of hours:** the widget shows a form instead: first name, last name, phone number, optional email and a message. The conversation is saved with `started_offline = true` and a system note, "we will respond to you as soon as we can". The Inbox marks it "Out of hours" and shows the phone number.
 
 The hours live in the widget, not the database, so changing them means redeploying the widget.
+
+## Pre-chat form (2 Dec 2026)
+
+In working hours a visitor without a chat first sees a short form before they can type: **"I'm new to Fettle" / "I'm an existing client"**, their name, and a phone number or email (one box; an `@` makes it an email). Above it is a notice that this is not a therapy chat and is for booking and service questions only; the footer line says the same. The out-of-hours form asks the same new/existing question.
+
+The widget sends the choice as `visitor_type` (`new_client` / `existing_client`) with the first message. It is stored on `chat_conversations.visitor_type` (null for chats before 2 Dec 2026), shown as a badge in the Inbox list and visitor panel, filterable with **All visitors / New clients / Existing clients**, and added to the alert email subject ("(existing client)"). The visitor picks it themselves, so it isn't verified.
+
+**Checking the answer.** The visitor's pick isn't trusted on its own:
+
+- When a chat starts, `chat-visitor` checks whether the typed email belongs to a my.fettle.ie account (`profiles.email`) and saves it as `chat_conversations.visitor_has_account`. A chat with an account is filed under **Existing clients** whatever the visitor picked.
+- The Inbox counts earlier chats with the same email or phone (from the conversations it already loads; no column).
+- When someone says "new" but has an account or has chatted before, the badge turns amber, e.g. "Said new · chatted before (1)", and the alert email subject says "(says new client, has an account)" or "(says new client, chatted before)". Earlier chats alone don't move a chat to Existing clients: chatting before doesn't make someone a client.
+- Bookings in Acuity aren't checked (decided 2 Dec 2026: chats and accounts only).
+
+The quick replies under the welcome differ by type. "Change my details" on the welcome card reopens the form.
 
 ## Returning visitors
 

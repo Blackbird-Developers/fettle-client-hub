@@ -5,6 +5,8 @@ import {
   MAX_MESSAGE_LENGTH,
   RateLimiter,
   alertEmail,
+  exactIlike,
+  visitorTag,
   alertEmailDecision,
   alertRecipients,
   allowedOrigins,
@@ -100,6 +102,7 @@ describe("parseRequest", () => {
         body: "Hello",
         clientId: CLIENT_ID,
         offline: false,
+        visitorType: null,
         name: "Sarah",
         email: "sarah@example.com",
         phone: null,
@@ -121,6 +124,13 @@ describe("parseRequest", () => {
         phone: "087 123 4567",
       }),
     ).toMatchObject({ ok: true, request: { offline: true, name: "Sam Ryan", phone: "087 123 4567", email: null } });
+  });
+
+  it("keeps a known visitor_type and drops anything else", () => {
+    const start = { action: "start", body: "Hi", client_id: CLIENT_ID };
+    expect(parseRequest({ ...start, visitor_type: "existing_client" })).toMatchObject({ ok: true, request: { visitorType: "existing_client" } });
+    expect(parseRequest({ ...start, visitor_type: "new_client" })).toMatchObject({ ok: true, request: { visitorType: "new_client" } });
+    expect(parseRequest({ ...start, visitor_type: "admin" })).toMatchObject({ ok: true, request: { visitorType: null } });
   });
 
   it("rejects empty and over-long messages and bad client ids", () => {
@@ -264,6 +274,26 @@ describe("staff alerts", () => {
     expect(normal.html).not.toContain("alerts are paused");
     expect(alertEmail({ ...base, lastThisHour: true }).html).toContain("email alerts are paused");
     expect(alertEmail({ ...base, visitorEmail: null }).html).not.toContain("not verified");
+  });
+
+  it("says new or existing client in the subject", () => {
+    const base = { isNew: true, visitorName: "Sam", visitorEmail: null, pageUrl: null, body: "hi", inboxUrl: "x" };
+    expect(alertEmail({ ...base, visitorType: "existing_client" }).subject).toBe("New live chat from Sam (existing client)");
+    expect(alertEmail({ ...base, visitorType: "new_client" }).subject).toBe("New live chat from Sam (new client)");
+    expect(alertEmail(base).subject).toBe("New live chat from Sam");
+  });
+
+  it("flags a visitor who says new but has an account or has chatted before", () => {
+    expect(visitorTag("new_client", true, 0)).toBe(" (says new client, has an account)");
+    expect(visitorTag("new_client", false, 2)).toBe(" (says new client, chatted before)");
+    expect(visitorTag("new_client", false, 0)).toBe(" (new client)");
+    expect(visitorTag("existing_client", false, 3)).toBe(" (existing client)");
+    expect(visitorTag(null, true, 0)).toBe(" (existing client)");
+    expect(visitorTag(null, false, 0)).toBe("");
+  });
+
+  it("escapes ilike wildcards so an email matches only itself", () => {
+    expect(exactIlike("a_b%c@example.com")).toBe("a\\_b\\%c@example.com");
   });
 
   it("keeps a long visitor email in the subject (the bell title is cut where it is saved)", () => {

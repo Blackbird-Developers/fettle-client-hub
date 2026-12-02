@@ -15,7 +15,7 @@
 //   - logs carry counts and error codes only, never names or message text
 //
 // Body is JSON sent as text/plain (no CORS preflight). Actions:
-//   start     { body, client_id, name?, email?, phone?, offline?, page_url?, page_title?, referrer? }
+//   start     { body, client_id, name?, email?, phone?, visitor_type?, offline?, page_url?, page_title?, referrer? }
 //   send      { conversation_id, secret, body, client_id }
 //   history   { conversation_id, secret, read? }
 //   identify  { conversation_id, secret, name?, email?, phone? }
@@ -53,9 +53,11 @@ import {
   allowedOrigins,
   parseRequest,
   randomHex,
+  exactIlike,
   safeEqual,
   sha256Hex,
   shouldAlert,
+  type VisitorType,
 } from "./logic.ts";
 
 const ORIGINS = allowedOrigins(Deno.env.get("CHAT_EXTRA_ORIGINS"));
@@ -79,6 +81,8 @@ interface ConversationRow {
   visitor_name: string | null;
   visitor_email: string | null;
   visitor_phone: string | null;
+  visitor_type: VisitorType | null;
+  visitor_has_account: boolean;
   page_url: string | null;
   last_message_at: string | null;
 }
@@ -99,7 +103,7 @@ async function authorise(
 
   const { data, error } = await admin
     .from("chat_conversations")
-    .select("id, status, realtime_topic, visitor_name, visitor_email, visitor_phone, page_url, last_message_at")
+    .select("id, status, realtime_topic, visitor_name, visitor_email, visitor_phone, visitor_type, visitor_has_account, page_url, last_message_at")
     .eq("id", conversationId)
     .maybeSingle();
   if (error) throw new Error(error.message);
@@ -117,6 +121,37 @@ async function loadMessages(admin: SupabaseClient, conversationId: string) {
   return (data ?? []).reverse();
 }
 
+// Whether the typed email has a my.fettle.ie account, and how many earlier
+// chats used the same email or phone. Never throws: on a lookup error the
+// chat still starts, just without the hint.
+async function lookUpVisitor(
+  admin: SupabaseClient,
+  email: string | null,
+  phone: string | null,
+): Promise<{ hasAccount: boolean; earlierChats: number }> {
+  let hasAccount = false;
+  let earlierChats = 0;
+  if (email) {
+    const { count, error } = await admin
+      .from("profiles")
+      .select("id", { count: "exact", head: true })
+      .ilike("email", exactIlike(email));
+    if (error) console.error("chat-visitor: account lookup failed:", error.code ?? "unknown");
+    else hasAccount = (count ?? 0) > 0;
+  }
+  const matches = [email ? "visitor_email" : null, phone ? "visitor_phone" : null].filter(Boolean);
+  if (matches.length) {
+    let query = admin.from("chat_conversations").select("id", { count: "exact", head: true });
+    if (email && phone) query = query.or(`visitor_email.eq.${JSON.stringify(email)},visitor_phone.eq.${JSON.stringify(phone)}`);
+    else if (email) query = query.eq("visitor_email", email);
+    else if (phone) query = query.eq("visitor_phone", phone);
+    const { count, error } = await query;
+    if (error) console.error("chat-visitor: earlier chat lookup failed:", error.code ?? "unknown");
+    else earlierChats = count ?? 0;
+  }
+  return { hasAccount, earlierChats };
+}
+
 // Bell notification plus an email. Never throws: a failed alert must not
 // stop the visitor's message from being saved.
 async function alertStaff(
@@ -128,6 +163,9 @@ async function alertStaff(
     visitorName: string | null;
     visitorEmail: string | null;
     visitorPhone: string | null;
+    visitorType: VisitorType | null;
+    visitorHasAccount?: boolean;
+    earlierChats?: number;
     pageUrl: string | null;
     body: string;
   },
@@ -178,6 +216,8 @@ async function alertStaff(
         conversation_id: input.conversationId,
         page_url: input.pageUrl,
         phone: input.visitorPhone,
+        visitor_type: input.visitorType,
+        visitor_has_account: input.visitorHasAccount === true,
         offline: input.offline === true,
         emailed: decision.send,
       },
@@ -266,6 +306,8 @@ serve(async (req) => {
       if (countError) throw new Error(countError.message);
       if ((count ?? 0) >= STARTS_PER_HOUR) return reply(429, { error: "rate_limited" });
 
+      const known = await lookUpVisitor(admin, request.email, request.phone);
+
       const secret = randomHex(24);
       const topic = `chat-${randomHex(20)}`;
       const { data: conversation, error: createError } = await admin
@@ -275,6 +317,8 @@ serve(async (req) => {
           visitor_name: request.name,
           visitor_email: request.email,
           visitor_phone: request.phone,
+          visitor_type: request.visitorType,
+          visitor_has_account: known.hasAccount,
           started_offline: request.offline,
           page_url: request.pageUrl,
           page_title: request.pageTitle,
@@ -322,6 +366,9 @@ serve(async (req) => {
         visitorName: request.name,
         visitorEmail: request.email,
         visitorPhone: request.phone,
+        visitorType: request.visitorType,
+        visitorHasAccount: known.hasAccount,
+        earlierChats: known.earlierChats,
         pageUrl: request.pageUrl,
         body: request.body,
       });
@@ -367,6 +414,8 @@ serve(async (req) => {
           visitorName: conversation.visitor_name,
           visitorEmail: conversation.visitor_email,
           visitorPhone: conversation.visitor_phone,
+          visitorType: conversation.visitor_type,
+          visitorHasAccount: conversation.visitor_has_account,
           pageUrl: conversation.page_url,
           body: request.body,
         });

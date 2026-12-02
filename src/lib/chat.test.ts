@@ -3,6 +3,8 @@ import {
   type ChatConversation,
   type ChatMessage,
   DEFAULT_CHAT_FILTERS,
+  earlierChatCounts,
+  effectiveVisitorType,
   countByStatus,
   periodChatCounts,
   startedIn,
@@ -35,6 +37,8 @@ function conversation(overrides: Partial<ChatConversation> = {}): ChatConversati
     visitor_name: null,
     visitor_email: null,
     visitor_phone: null,
+    visitor_type: null,
+    visitor_has_account: false,
     started_offline: false,
     page_url: "https://fettle.ie/pricing/",
     page_title: "Pricing",
@@ -100,12 +104,31 @@ describe("filterConversations", () => {
     expect(filterConversations(all, { ...DEFAULT_CHAT_FILTERS, assignee: "unassigned" }, "me")).toEqual([unassigned]);
   });
 
+  it("splits new and existing clients", () => {
+    const fresh = conversation({ visitor_type: "new_client" });
+    const client = conversation({ visitor_type: "existing_client" });
+    const unknown = conversation();
+    const list = [fresh, client, unknown];
+    expect(filterConversations(list, { ...DEFAULT_CHAT_FILTERS, visitorType: "new_client" }, "me")).toEqual([fresh]);
+    expect(filterConversations(list, { ...DEFAULT_CHAT_FILTERS, visitorType: "existing_client" }, "me")).toEqual([client]);
+    expect(filterConversations(list, DEFAULT_CHAT_FILTERS, "me")).toHaveLength(3);
+  });
+
+  it("files a chat with a matching account under existing clients, whatever was picked", () => {
+    const saidNew = conversation({ visitor_type: "new_client", visitor_has_account: true });
+    expect(effectiveVisitorType(saidNew)).toBe("existing_client");
+    expect(filterConversations([saidNew], { ...DEFAULT_CHAT_FILTERS, visitorType: "existing_client" }, "me")).toEqual([saidNew]);
+    expect(filterConversations([saidNew], { ...DEFAULT_CHAT_FILTERS, visitorType: "new_client" }, "me")).toEqual([]);
+    expect(effectiveVisitorType(conversation({ visitor_type: "new_client" }))).toBe("new_client");
+    expect(effectiveVisitorType(conversation())).toBeNull();
+  });
+
   it("searches name, email, preview and page", () => {
     const search = (text: string) =>
-      filterConversations(all, { status: "all", assignee: "all", search: text }, "me");
+      filterConversations(all, { status: "all", assignee: "all", visitorType: "all", search: text }, "me");
     expect(search("kate")).toEqual([unassigned]);
     expect(search("OLD@")).toEqual([closed]);
-    expect(filterConversations([conversation({ visitor_phone: "087 123 4567" })], { status: "all", assignee: "all", search: "087 123" }, "me")).toHaveLength(1);
+    expect(filterConversations([conversation({ visitor_phone: "087 123 4567" })], { status: "all", assignee: "all", visitorType: "all", search: "087 123" }, "me")).toHaveLength(1);
     expect(search("pricing")).toHaveLength(3);
     expect(search("nothing here")).toEqual([]);
   });
@@ -248,5 +271,21 @@ describe("visitor details", () => {
     expect(id).toMatch(/^a_[A-Za-z0-9]+$/);
     expect(id.length).toBeLessThanOrEqual(64);
     expect(newClientId()).not.toBe(id);
+  });
+});
+
+describe("earlierChatCounts", () => {
+  it("counts earlier chats with the same email or phone, not later ones", () => {
+    const first = conversation({ visitor_email: "Leke@Example.com", created_at: "2026-12-02T15:00:00.000Z" });
+    const second = conversation({ visitor_email: "leke@example.com", created_at: "2026-12-02T15:19:00.000Z" });
+    const byPhone = conversation({ visitor_phone: "087 123 4567", created_at: "2026-12-02T10:00:00.000Z" });
+    const phoneAgain = conversation({ visitor_phone: "0871234567", created_at: "2026-12-02T11:00:00.000Z" });
+    const stranger = conversation({ visitor_email: "other@example.com", created_at: "2026-12-02T16:00:00.000Z" });
+    const counts = earlierChatCounts([second, first, byPhone, phoneAgain, stranger]);
+    expect(counts.get(first.id)).toBe(0);
+    expect(counts.get(second.id)).toBe(1);
+    expect(counts.get(byPhone.id)).toBe(0);
+    expect(counts.get(phoneAgain.id)).toBe(1);
+    expect(counts.get(stranger.id)).toBe(0);
   });
 });
