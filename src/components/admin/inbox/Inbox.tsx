@@ -53,6 +53,8 @@ import {
   type ChatVisitorType,
   CHAT_START,
   VISITOR_TYPE_LABELS,
+  earlierChatCounts,
+  effectiveVisitorType,
   DEFAULT_CHAT_FILTERS,
   countByStatus,
   periodChatCounts,
@@ -112,6 +114,7 @@ export function Inbox() {
   const before = dates?.compare ? periodChatCounts(conversations, dates.compare.range) : null;
   const compareLabel = comparisonLabel(dates?.compare ?? null);
   const counts = useMemo(() => countByStatus(conversations), [conversations]);
+  const earlier = useMemo(() => earlierChatCounts(conversations), [conversations]);
   const selected = conversations.find((c) => c.id === selectedId);
 
   const admins = useMemo<AdminOption[]>(
@@ -303,6 +306,7 @@ export function Inbox() {
                     conversation={conversation}
                     active={conversation.id === selectedId}
                     mine={conversation.assigned_to === user?.id}
+                    earlierChats={earlier.get(conversation.id) ?? 0}
                     onSelect={() => select(conversation.id)}
                     onToggleUnread={() => setUnread(conversation, conversation.admin_unread_count === 0)}
                   />
@@ -320,6 +324,7 @@ export function Inbox() {
           conversation={selected}
           admins={admins}
           related={relatedConversations(conversations, selected)}
+          earlierChats={earlier.get(selected.id) ?? 0}
           onOpenConversation={select}
           currentUserId={user?.id}
           currentUserEmail={user?.email ?? null}
@@ -430,12 +435,14 @@ function ConversationRow({
   conversation,
   active,
   mine,
+  earlierChats,
   onSelect,
   onToggleUnread,
 }: {
   conversation: ChatConversation;
   active: boolean;
   mine: boolean;
+  earlierChats: number;
   onSelect: () => void;
   onToggleUnread: () => void;
 }) {
@@ -482,9 +489,7 @@ function ConversationRow({
               Closed
             </Badge>
           )}
-          {conversation.visitor_type && (
-            <VisitorTypeBadge type={conversation.visitor_type} />
-          )}
+          <VisitorTypeBadge conversation={conversation} earlierChats={earlierChats} />
           {conversation.started_offline && (
             <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[11px] font-normal text-muted-foreground">
               <Moon className="h-3 w-3" />
@@ -523,6 +528,7 @@ function Thread({
   conversation,
   admins,
   related,
+  earlierChats,
   onOpenConversation,
   currentUserId,
   currentUserEmail,
@@ -532,6 +538,7 @@ function Thread({
   conversation: ChatConversation;
   admins: AdminOption[];
   related: ChatConversation[];
+  earlierChats: number;
   onOpenConversation: (id: string) => void;
   currentUserId: string | undefined;
   currentUserEmail: string | null;
@@ -780,7 +787,7 @@ function Thread({
       </section>
 
       <aside className="hidden w-72 shrink-0 overflow-y-auto border-l border-border/60 p-4 xl:block">
-        <VisitorDetails conversation={conversation} related={related} onOpenConversation={onOpenConversation} />
+        <VisitorDetails conversation={conversation} related={related} earlierChats={earlierChats} onOpenConversation={onOpenConversation} />
       </aside>
 
       <Sheet open={detailsOpen} onOpenChange={setDetailsOpen}>
@@ -792,6 +799,7 @@ function Thread({
             <VisitorDetails
               conversation={conversation}
               related={related}
+              earlierChats={earlierChats}
               onOpenConversation={(id) => {
                 setDetailsOpen(false);
                 onOpenConversation(id);
@@ -844,10 +852,12 @@ function MessageBubble({ message, next }: { message: ChatMessage; next: ChatMess
 function VisitorDetails({
   conversation,
   related,
+  earlierChats,
   onOpenConversation,
 }: {
   conversation: ChatConversation;
   related: ChatConversation[];
+  earlierChats: number;
   onOpenConversation: (id: string) => void;
 }) {
   const device = describeDevice(conversation.user_agent);
@@ -860,11 +870,9 @@ function VisitorDetails({
           <p className="text-xs text-muted-foreground">
             {conversation.started_offline ? "Left a message outside working hours" : "Website visitor"}
           </p>
-          {conversation.visitor_type && (
-            <div className="mt-1.5">
-              <VisitorTypeBadge type={conversation.visitor_type} />
-            </div>
-          )}
+          <div className="mt-1.5 flex justify-center">
+            <VisitorTypeBadge conversation={conversation} earlierChats={earlierChats} />
+          </div>
         </div>
       </div>
 
@@ -1000,18 +1008,51 @@ function DetailRow({
   );
 }
 
-/** "New client" / "Existing client", as the visitor said in the widget's pre-chat form (not verified). */
-function VisitorTypeBadge({ type }: { type: ChatVisitorType }) {
+/**
+ * "New client" / "Existing client" for a chat. A matching my.fettle.ie account
+ * files it as existing whatever the visitor picked. When they said "new" but
+ * have an account or have chatted before, the badge turns amber and says so.
+ */
+function VisitorTypeBadge({
+  conversation,
+  earlierChats,
+}: {
+  conversation: Pick<ChatConversation, "visitor_type" | "visitor_has_account">;
+  earlierChats: number;
+}) {
+  const type = effectiveVisitorType(conversation);
+  if (!type) return null;
+  const saidNew = conversation.visitor_type === "new_client";
+  const hints = [
+    conversation.visitor_has_account ? "has an account" : null,
+    saidNew && earlierChats > 0 ? `chatted before (${earlierChats})` : null,
+  ].filter((hint): hint is string => !!hint);
+  const mismatch = saidNew && hints.length > 0;
+  const label = mismatch ? `Said new · ${hints.join(" · ")}` : [VISITOR_TYPE_LABELS[type], ...hints].join(" · ");
+  const title = [
+    conversation.visitor_type
+      ? `The visitor picked "${VISITOR_TYPE_LABELS[conversation.visitor_type]}" before the chat started.`
+      : null,
+    conversation.visitor_has_account ? "Their email matches a my.fettle.ie account, so this is filed as an existing client." : null,
+    saidNew && earlierChats > 0 ? `${earlierChats} earlier chat(s) used the same email or phone.` : null,
+    "Typed details, not verified.",
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
     <Badge
       variant="outline"
-      title="Picked by the visitor before the chat started; not verified"
+      title={title}
       className={cn(
         "h-5 px-1.5 text-[11px] font-medium",
-        type === "existing_client" ? "border-sky-300 bg-sky-50 text-sky-800" : "border-emerald-300 bg-emerald-50 text-emerald-800"
+        mismatch
+          ? "border-amber-300 bg-amber-50 text-amber-900"
+          : type === "existing_client"
+            ? "border-sky-300 bg-sky-50 text-sky-800"
+            : "border-emerald-300 bg-emerald-50 text-emerald-800"
       )}
     >
-      {VISITOR_TYPE_LABELS[type]}
+      {label}
     </Badge>
   );
 }

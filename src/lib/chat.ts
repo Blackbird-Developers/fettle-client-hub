@@ -25,6 +25,8 @@ export interface ChatConversation {
   visitor_email: string | null;
   visitor_phone: string | null;
   visitor_type: ChatVisitorType | null;
+  /** chat-visitor found a my.fettle.ie account with the typed email (from 2 Dec 2026). */
+  visitor_has_account: boolean;
   /** Started outside working hours, from the widget's "leave your details" form. */
   started_offline: boolean;
   page_url: string | null;
@@ -86,6 +88,45 @@ export function visitorInitials(conversation: Pick<ChatConversation, "id" | "vis
   return email ? email[0].toUpperCase() : "V";
 }
 
+/**
+ * What the Inbox files a chat under: a matching my.fettle.ie account always
+ * means an existing client, whatever the visitor picked; otherwise their pick.
+ */
+export function effectiveVisitorType(
+  c: Pick<ChatConversation, "visitor_type" | "visitor_has_account">
+): ChatVisitorType | null {
+  return c.visitor_has_account ? "existing_client" : c.visitor_type;
+}
+
+/**
+ * For each conversation, how many chats with the same email or phone started
+ * before it. Lets the Inbox flag a visitor who says "new" but has chatted before.
+ */
+export function earlierChatCounts(conversations: ChatConversation[]): Map<string, number> {
+  const byId = new Map(conversations.map((c) => [c.id, c]));
+  const byKey = new Map<string, string[]>();
+  const keys = (c: ChatConversation) =>
+    [
+      c.visitor_email?.trim().toLowerCase() ? `e:${c.visitor_email.trim().toLowerCase()}` : null,
+      c.visitor_phone?.replace(/\D/g, "") ? `p:${c.visitor_phone.replace(/\D/g, "")}` : null,
+    ].filter((k): k is string => !!k);
+  for (const c of conversations) {
+    for (const k of keys(c)) byKey.set(k, [...(byKey.get(k) ?? []), c.id]);
+  }
+  const counts = new Map<string, number>();
+  for (const c of conversations) {
+    const earlier = new Set<string>();
+    for (const k of keys(c)) {
+      for (const id of byKey.get(k) ?? []) {
+        const other = byId.get(id);
+        if (other && other.id !== c.id && other.created_at < c.created_at) earlier.add(id);
+      }
+    }
+    counts.set(c.id, earlier.size);
+  }
+  return counts;
+}
+
 /** Conversations matching the filters, newest message first. */
 export function filterConversations(
   conversations: ChatConversation[],
@@ -98,7 +139,7 @@ export function filterConversations(
       if (filters.status !== "all" && c.status !== filters.status) return false;
       if (filters.assignee === "mine" && c.assigned_to !== currentUserId) return false;
       if (filters.assignee === "unassigned" && c.assigned_to !== null) return false;
-      if (filters.visitorType !== "all" && c.visitor_type !== filters.visitorType) return false;
+      if (filters.visitorType !== "all" && effectiveVisitorType(c) !== filters.visitorType) return false;
       if (!needle) return true;
       return [c.visitor_name, c.visitor_email, c.visitor_phone, c.last_message_preview, c.page_url, c.page_title]
         .some((value) => value?.toLowerCase().includes(needle));

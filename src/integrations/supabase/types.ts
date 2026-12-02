@@ -127,6 +127,7 @@ export type Database = {
           visitor_notified_at: string | null
           visitor_phone: string | null
           visitor_type: string | null
+          visitor_has_account: boolean
         }
         Insert: {
           admin_unread_count?: number
@@ -153,6 +154,7 @@ export type Database = {
           visitor_notified_at?: string | null
           visitor_phone?: string | null
           visitor_type?: string | null
+          visitor_has_account?: boolean
         }
         Update: {
           admin_unread_count?: number
@@ -179,6 +181,7 @@ export type Database = {
           visitor_notified_at?: string | null
           visitor_phone?: string | null
           visitor_type?: string | null
+          visitor_has_account?: boolean
         }
         Relationships: []
       }

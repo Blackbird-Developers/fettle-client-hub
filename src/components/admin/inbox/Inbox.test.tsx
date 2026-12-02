@@ -39,6 +39,7 @@ function conversation(id: string, overrides: Partial<ChatConversation> = {}): Ch
     visitor_email: null,
     visitor_phone: null,
     visitor_type: null,
+    visitor_has_account: false,
     started_offline: false,
     page_url: "https://fettle.ie/pricing/",
     page_title: "Pricing",

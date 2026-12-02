@@ -36,6 +36,13 @@ In working hours a visitor without a chat first sees a short form before they ca
 
 The widget sends the choice as `visitor_type` (`new_client` / `existing_client`) with the first message. It is stored on `chat_conversations.visitor_type` (null for chats before 2 Dec 2026), shown as a badge in the Inbox list and visitor panel, filterable with **All visitors / New clients / Existing clients**, and added to the alert email subject ("(existing client)"). The visitor picks it themselves, so it isn't verified.
 
+**Checking the answer.** The visitor's pick isn't trusted on its own:
+
+- When a chat starts, `chat-visitor` checks whether the typed email belongs to a my.fettle.ie account (`profiles.email`) and saves it as `chat_conversations.visitor_has_account`. A chat with an account is filed under **Existing clients** whatever the visitor picked.
+- The Inbox counts earlier chats with the same email or phone (from the conversations it already loads; no column).
+- When someone says "new" but has an account or has chatted before, the badge turns amber, e.g. "Said new · chatted before (1)", and the alert email subject says "(says new client, has an account)" or "(says new client, chatted before)". Earlier chats alone don't move a chat to Existing clients: chatting before doesn't make someone a client.
+- Bookings in Acuity aren't checked (decided 2 Dec 2026: chats and accounts only).
+
 The quick replies under the welcome differ by type. "Change my details" on the welcome card reopens the form.
 
 ## Returning visitors

@@ -5,6 +5,8 @@ import {
   MAX_MESSAGE_LENGTH,
   RateLimiter,
   alertEmail,
+  exactIlike,
+  visitorTag,
   alertEmailDecision,
   alertRecipients,
   allowedOrigins,
@@ -279,6 +281,19 @@ describe("staff alerts", () => {
     expect(alertEmail({ ...base, visitorType: "existing_client" }).subject).toBe("New live chat from Sam (existing client)");
     expect(alertEmail({ ...base, visitorType: "new_client" }).subject).toBe("New live chat from Sam (new client)");
     expect(alertEmail(base).subject).toBe("New live chat from Sam");
+  });
+
+  it("flags a visitor who says new but has an account or has chatted before", () => {
+    expect(visitorTag("new_client", true, 0)).toBe(" (says new client, has an account)");
+    expect(visitorTag("new_client", false, 2)).toBe(" (says new client, chatted before)");
+    expect(visitorTag("new_client", false, 0)).toBe(" (new client)");
+    expect(visitorTag("existing_client", false, 3)).toBe(" (existing client)");
+    expect(visitorTag(null, true, 0)).toBe(" (existing client)");
+    expect(visitorTag(null, false, 0)).toBe("");
+  });
+
+  it("escapes ilike wildcards so an email matches only itself", () => {
+    expect(exactIlike("a_b%c@example.com")).toBe("a\\_b\\%c@example.com");
   });
 
   it("keeps a long visitor email in the subject (the bell title is cut where it is saved)", () => {
