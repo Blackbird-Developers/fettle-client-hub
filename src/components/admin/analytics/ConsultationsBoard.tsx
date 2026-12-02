@@ -30,10 +30,11 @@ import {
   describeConsultationPeriod,
   isConsultationsResponse,
 } from "@/lib/adminConsultations";
-import type {
-  CallCounts,
-  ConsultationGroupBy,
-  ConsultationPoint,
+import {
+  type CallCounts,
+  type ConsultationGroupBy,
+  type ConsultationPoint,
+  CALL_LABEL_GROUPS,
 } from "../../../../supabase/functions/admin-analytics/consultations.ts";
 import { CONVERSION_WINDOWS, type DateRange } from "../../../../supabase/functions/admin-analytics/logic.ts";
 import { NEUTRAL_COLOR, SERIES_COLORS, toneOf } from "./chartStyle";
@@ -85,7 +86,7 @@ function CallsTooltip({
         </div>
       ))}
       <p className="text-muted-foreground">
-        {row.newCalls} new · {row.existingCalls} existing · {row.converted} converted
+        {row.newCalls} first-time · {row.existingCalls} existing · {row.converted} converted
       </p>
     </TooltipBox>
   );
@@ -96,11 +97,24 @@ function conversionCell(counts: CallCounts): string {
   return counts.conversionRate === null ? "–" : `${formatRate(counts.conversionRate)} (${counts.converted}/${counts.attended})`;
 }
 
+/** A label-group count; "–" from an admin-analytics deployed before the groups existed. */
+const groupCount = (count: number | undefined) => count ?? "–";
+
+// The explanation lists the groups in the order the tiles use.
+const GROUP_ORDER = ["qualified", "junk", "no_show", "ignored"] as const;
+const LABEL_GROUPS = GROUP_ORDER.map((quality) => CALL_LABEL_GROUPS.find((g) => g.quality === quality)!);
+const GROUP_NOTES: Record<(typeof GROUP_ORDER)[number], string> = {
+  qualified: "A real enquiry: the person was quoted, sent the app link, asked about an assessment or psychiatry, or booked in.",
+  junk: "Not a real lead: booked by mistake, wrong details, or looking for something this call isn't for.",
+  no_show: "The person didn't turn up or couldn't be reached.",
+  ignored: "Admin and payment labels that say nothing about the call. Left out of qualified, junk and no-shows.",
+};
+
 function ConsultationsSkeleton() {
   return (
     <div className="space-y-4" aria-label="Loading free consultations">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[1, 2, 3, 4].map((i) => (
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+        {[1, 2, 3, 4, 5, 6].map((i) => (
           <Skeleton key={i} className="h-24 w-full" />
         ))}
       </div>
@@ -123,14 +137,18 @@ function ConsultationsContent({
   const vs = (change: string | null) => (change && compareLabel ? `${change} vs ${compareLabel}` : null);
   const conversionChange = pointsChange(totals.conversionRate, compare.conversionRate);
   const segments = [
-    { label: "New customers", counts: totals.segments.new },
+    { label: "First-time callers", counts: totals.segments.new },
     { label: "Existing customers", counts: totals.segments.existing },
     { label: "All", counts: totals },
   ];
+  // False until the admin-analytics function with the label groups is live.
+  const hasGroups = typeof totals.qualified === "number";
+  const newCustomers = totals.segments.new.converted;
+  const pastCalls = totals.booked - totals.upcoming;
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <MetricTile
           label="Calls booked"
           value={String(totals.booked)}
@@ -138,6 +156,25 @@ function ConsultationsContent({
           tone={toneOf(totals.booked - compare.booked)}
           detail={`${totals.people} ${totals.people === 1 ? "person" : "people"} · ${totals.upcoming} still to come`}
         />
+        {hasGroups && (
+          <>
+            <MetricTile
+              label="Qualified calls"
+              value={String(totals.qualified)}
+              change={vs(formatCountChange(totals.qualified, compare.qualified))}
+              tone={toneOf(totals.qualified - compare.qualified)}
+              detail={`${formatRate(pastCalls > 0 ? totals.qualified / pastCalls : null)} of past calls · no-shows, junk and ignored labels left out`}
+            />
+            <MetricTile
+              label="Junk calls"
+              value={String(totals.junk)}
+              change={vs(formatCountChange(totals.junk, compare.junk))}
+              // Fewer junk calls is the good direction.
+              tone={toneOf(compare.junk - totals.junk)}
+              detail={`${formatRate(pastCalls > 0 ? totals.junk / pastCalls : null)} of past calls · booked in error, invalid details, wrong type`}
+            />
+          </>
+        )}
         <MetricTile
           label="No-shows"
           value={String(totals.noShows)}
@@ -147,11 +184,13 @@ function ConsultationsContent({
           detail={`${formatRate(totals.noShowRate)} of past calls`}
         />
         <MetricTile
-          label="New vs existing"
+          label="First-time callers / existing customers"
           value={`${totals.newCalls} / ${totals.existingCalls}`}
           change={vs(formatCountChange(totals.newCalls, compare.newCalls))}
           tone={toneOf(totals.newCalls - compare.newCalls)}
-          detail="New customers / existing customers"
+          detail={`Calls from people with no paid session before the call / with one. ${newCustomers} first-time ${
+            newCustomers === 1 ? "caller" : "callers"
+          } became a new customer.`}
         />
         <MetricTile
           label="Conversion rate"
@@ -170,7 +209,7 @@ function ConsultationsContent({
 
       <section aria-labelledby="consultations-segments-title" className="space-y-3">
         <h4 id="consultations-segments-title" className="text-sm font-medium">
-          New and existing customers
+          First-time callers and existing customers
         </h4>
         <div className="overflow-x-auto">
           <Table>
@@ -179,6 +218,8 @@ function ConsultationsContent({
                 <TableHead scope="col">Who</TableHead>
                 <TableHead scope="col">Booked</TableHead>
                 <TableHead scope="col">Attended</TableHead>
+                <TableHead scope="col">Qualified</TableHead>
+                <TableHead scope="col">Junk</TableHead>
                 <TableHead scope="col">No-shows</TableHead>
                 <TableHead scope="col">Converted</TableHead>
                 <TableHead scope="col">Conversion</TableHead>
@@ -190,6 +231,8 @@ function ConsultationsContent({
                   <TableCell>{label}</TableCell>
                   <TableCell className="tabular-nums">{counts.booked}</TableCell>
                   <TableCell className="tabular-nums">{counts.attended}</TableCell>
+                  <TableCell className="tabular-nums">{groupCount(counts.qualified)}</TableCell>
+                  <TableCell className="tabular-nums">{groupCount(counts.junk)}</TableCell>
                   <TableCell className="tabular-nums">{counts.noShows}</TableCell>
                   <TableCell className="tabular-nums">{counts.converted}</TableCell>
                   <TableCell className="whitespace-nowrap tabular-nums">{conversionCell(counts)}</TableCell>
@@ -198,6 +241,10 @@ function ConsultationsContent({
             </TableBody>
           </Table>
         </div>
+        <p className="text-xs text-muted-foreground">
+          These rows count calls, not customers. A first-time caller had no paid session before the call; they become a
+          new customer when they book one, which is the Converted column ({newCustomers} in this period).
+        </p>
       </section>
 
       <section aria-labelledby="consultations-chart-title" className="space-y-3">
@@ -251,8 +298,10 @@ function ConsultationsContent({
                 <TableHead scope="col">{groupBy === "day" ? "Day" : groupBy === "week" ? "Week of" : "Month"}</TableHead>
                 <TableHead scope="col">Booked</TableHead>
                 <TableHead scope="col">Attended</TableHead>
+                <TableHead scope="col">Qualified</TableHead>
+                <TableHead scope="col">Junk</TableHead>
                 <TableHead scope="col">No-shows</TableHead>
-                <TableHead scope="col">New</TableHead>
+                <TableHead scope="col">First-time</TableHead>
                 <TableHead scope="col">Existing</TableHead>
                 <TableHead scope="col">Converted</TableHead>
                 <TableHead scope="col">Conversion</TableHead>
@@ -264,6 +313,8 @@ function ConsultationsContent({
                   <TableCell className="whitespace-nowrap">{describeConsultationPeriod(point.key, groupBy)}</TableCell>
                   <TableCell className="tabular-nums">{point.booked}</TableCell>
                   <TableCell className="tabular-nums">{point.attended}</TableCell>
+                  <TableCell className="tabular-nums">{groupCount(point.qualified)}</TableCell>
+                  <TableCell className="tabular-nums">{groupCount(point.junk)}</TableCell>
                   <TableCell className="tabular-nums">{point.noShows}</TableCell>
                   <TableCell className="tabular-nums">{point.newCalls}</TableCell>
                   <TableCell className="tabular-nums">{point.existingCalls}</TableCell>
@@ -289,6 +340,8 @@ function ConsultationsContent({
                   <TableHead scope="col">Calendar</TableHead>
                   <TableHead scope="col">Booked</TableHead>
                   <TableHead scope="col">Attended</TableHead>
+                  <TableHead scope="col">Qualified</TableHead>
+                  <TableHead scope="col">Junk</TableHead>
                   <TableHead scope="col">No-shows</TableHead>
                   <TableHead scope="col">Converted</TableHead>
                   <TableHead scope="col">Conversion</TableHead>
@@ -300,6 +353,8 @@ function ConsultationsContent({
                     <TableCell>{row.calendar}</TableCell>
                     <TableCell className="tabular-nums">{row.booked}</TableCell>
                     <TableCell className="tabular-nums">{row.attended}</TableCell>
+                    <TableCell className="tabular-nums">{groupCount(row.qualified)}</TableCell>
+                    <TableCell className="tabular-nums">{groupCount(row.junk)}</TableCell>
                     <TableCell className="tabular-nums">{row.noShows}</TableCell>
                     <TableCell className="tabular-nums">{row.converted}</TableCell>
                     <TableCell className="whitespace-nowrap tabular-nums">{conversionCell(row)}</TableCell>
@@ -317,12 +372,60 @@ function ConsultationsContent({
           out.
         </p>
         <p>
-          A no-show is a past call labelled "No Show" in Acuity; every other past call counts as attended. Existing
-          customers had a paid session before the call. A call converts when the person books a paid session after it,
-          within {windowDays} days. People are matched by email, so someone who books with a different email looks new.
-          Labels added more than 60 days after a call aren't picked up.
+          A no-show is a past call labelled "No Show", "No Answer" or "Cancelled" in Acuity; every other past call
+          counts as attended. Existing customers had a paid session before the call; first-time callers hadn't. A call
+          converts when the person books a paid session after it, within {windowDays} days. People are matched by
+          email, so someone who books with a different email looks like a first-time caller. Labels added more than 60
+          days after a call aren't picked up.
         </p>
       </div>
+
+      <details className="rounded-md border border-border/50 p-3 text-xs text-muted-foreground">
+        <summary className="cursor-pointer text-sm font-medium text-foreground">How calls are classified</summary>
+        <div className="mt-3 space-y-3">
+          <p>
+            Each past call is put in one group by its Acuity label. Capital letters, spaces and punctuation don't
+            matter, so "NO SHOW", "No show" and "no-show" are the same label.
+          </p>
+          {hasGroups ? (
+            <p>
+              In this period: {totals.booked} calls booked = {totals.qualified} qualified + {totals.junk} junk +{" "}
+              {totals.noShows} no-shows + {totals.ignored} ignored + {totals.unlabelled} not labelled +{" "}
+              {totals.upcoming} still to come.
+            </p>
+          ) : (
+            <p>The counts per group appear once the latest admin-analytics function is live.</p>
+          )}
+          <dl className="space-y-3">
+            {LABEL_GROUPS.map((group) => (
+              <div key={group.quality}>
+                <dt className="font-medium text-foreground">{group.title}</dt>
+                <dd className="mt-0.5">
+                  {GROUP_NOTES[group.quality]}
+                  <span className="mt-1 block">{group.labels.join(" · ")}</span>
+                </dd>
+              </div>
+            ))}
+            <div>
+              <dt className="font-medium text-foreground">Not labelled</dt>
+              <dd className="mt-0.5">
+                Past calls with no label, or a label that isn't in the lists above. They count as calls booked and as
+                attended, but not as qualified, junk or no-shows.
+                {hasGroups && totals.unrecognisedLabels.length > 0 && (
+                  <span className="mt-1 block">
+                    Labels not in the lists:{" "}
+                    {totals.unrecognisedLabels.map((l) => `${l.label} (${l.calls})`).join(" · ")}
+                  </span>
+                )}
+              </dd>
+            </div>
+          </dl>
+          <p>
+            Calls cancelled in Acuity are never counted, in calls booked or anywhere else. Calls still to come aren't
+            in any group until they have happened.
+          </p>
+        </div>
+      </details>
     </div>
   );
 }

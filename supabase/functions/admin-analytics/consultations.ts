@@ -8,8 +8,11 @@
 // Definitions (Art's meeting, 26 Nov 2026):
 //   booked     a free call in the range that wasn't cancelled (by call date)
 //   upcoming   booked, but the call hasn't happened yet
-//   no-show    a past call labelled "No Show" in Acuity
-//   attended   a past call without that label
+//   no-show    a past call labelled "No Show", "No Answer" or "Cancelled"
+//   attended   a past call without one of those labels
+//   qualified / junk / ignored / not labelled
+//              what the past call's Acuity label says about it; the full
+//              list is CALL_LABEL_GROUPS below (Fettle's mapping, 2 Dec 2026)
 //   existing   the person had a paid session (therapy, paid intro or
 //              assessment) before the call; new otherwise
 //   converted  an attended call where the person booked a paid session
@@ -19,7 +22,6 @@
 // else on the Overview.
 
 import { DAY_MS, addDays } from "../admin-customer-insights/logic.ts";
-import { NO_SHOW_LABEL } from "../admin-leads/logic.ts";
 import {
   type Comparison,
   type CustomerHistory,
@@ -54,6 +56,93 @@ export function freeCallType(type: string | null | undefined): FreeCallType | nu
   return null;
 }
 
+// ---------------------------------------------------------------------------
+// Acuity labels: qualified, junk, no-show or ignored
+// ---------------------------------------------------------------------------
+
+/** What a call's Acuity label says about it. "unlabelled" = no label, or one
+ *  that isn't in the mapping. */
+export type CallQuality = "qualified" | "junk" | "no_show" | "ignored" | "unlabelled";
+
+/** Fettle's label mapping (2 Dec 2026). `labels` are shown on the Overview as
+ *  written here; `aliases` are other spellings that mean the same. Checked in
+ *  this order when a call carries more than one label. */
+export const CALL_LABEL_GROUPS: {
+  quality: Exclude<CallQuality, "unlabelled">;
+  title: string;
+  labels: string[];
+  aliases?: string[];
+}[] = [
+  {
+    quality: "no_show",
+    title: "No-show",
+    // "No Show" is the label the team uses most; it wasn't in the mapping
+    // but can't mean anything else.
+    labels: ["No Show", "No Answer", "Cancelled"],
+    aliases: ["No Shows", "Canceled"],
+  },
+  {
+    quality: "junk",
+    title: "Junk",
+    labels: ["Booked in Error", "Invalid details", "Req in person", "Wrong App type"],
+  },
+  {
+    quality: "qualified",
+    title: "Qualified / Consideration",
+    // "Booked in" (a sale) and "Assessment ENQR" weren't in the mapping;
+    // counted as qualified until Fettle says otherwise.
+    labels: ["App link sent", "Assessment", "Assessment ENQR", "Psychiatry quote", "Quoted", "Booked in"],
+  },
+  {
+    quality: "ignored",
+    title: "Ignored",
+    labels: [
+      "Additional Auth",
+      "Alone Client",
+      "API",
+      "Card declined",
+      "Charge later",
+      "Completed",
+      "Confirmed",
+      "Do bundle check",
+      "Duplicate DONT",
+      "EAP UR",
+      "Fet+ DontCharge",
+      "In Lieu",
+      "Late Cancel",
+      "Needclarity",
+      "Paid",
+      "Partner",
+      "Pay Later",
+      "Payment owed",
+      "Reschedule later",
+      "SLT Enq",
+      "SMC Client",
+      "Therapist Cancel",
+      "Therapist ENQR",
+      "Therapist noshow",
+    ],
+    aliases: ["Partner - Influencer"],
+  },
+];
+
+/** Lower case with spaces and punctuation removed, so "Quoted ", "NO SHOW",
+ *  "No-show", "ChargeLater" and "Fet+: DONTCHARGE" all match the mapping. */
+export function normaliseLabel(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+const QUALITY_BY_LABEL = new Map<string, Exclude<CallQuality, "unlabelled">>();
+for (const group of CALL_LABEL_GROUPS) {
+  for (const name of [...group.labels, ...(group.aliases ?? [])]) QUALITY_BY_LABEL.set(normaliseLabel(name), group.quality);
+}
+
+/** The group a call's labels put it in. */
+export function callQuality(labels: readonly string[]): CallQuality {
+  const found = new Set(labels.map((name) => QUALITY_BY_LABEL.get(normaliseLabel(name))));
+  return CALL_LABEL_GROUPS.find((group) => found.has(group.quality))?.quality ?? "unlabelled";
+}
+
 /** One free call from admin_analytics_consultations(). */
 export interface ConsultationRow {
   id: number;
@@ -64,7 +153,10 @@ export interface ConsultationRow {
   type: FreeCallType;
   calendarId: number | null;
   calendar: string | null;
-  noShow: boolean;
+  /** From the call's Acuity labels. */
+  quality: CallQuality;
+  /** The call's Acuity labels, tidied (usually none or one). */
+  labels: string[];
 }
 
 /** Reads admin_analytics_consultations()'s compact rows, skipping malformed ones. */
@@ -77,6 +169,10 @@ export function parseConsultationRows(raw: unknown): ConsultationRow[] {
     if (typeof id !== "number" || typeof customerKey !== "string" || typeof at !== "number") continue;
     const type = freeCallType(typeof typeName === "string" ? typeName : null);
     if (!type) continue;
+    const names = (Array.isArray(labels) ? labels : [])
+      .filter((name): name is string => typeof name === "string")
+      .map((name) => name.trim().replace(/\s+/g, " "))
+      .filter(Boolean);
     rows.push({
       id,
       customerKey,
@@ -85,8 +181,8 @@ export function parseConsultationRows(raw: unknown): ConsultationRow[] {
       type,
       calendarId: typeof calendarId === "number" ? calendarId : null,
       calendar: typeof calendar === "string" && calendar.trim() ? calendar.trim() : null,
-      noShow:
-        Array.isArray(labels) && labels.some((name) => typeof name === "string" && NO_SHOW_LABEL.test(name.trim())),
+      quality: callQuality(names),
+      labels: names,
     });
   }
   return rows;
@@ -115,7 +211,7 @@ export function callOutcome(
   now: number,
   windowDays: number
 ): CallOutcome {
-  const status: CallStatus = call.at > now ? "upcoming" : call.noShow ? "no_show" : "attended";
+  const status: CallStatus = call.at > now ? "upcoming" : call.quality === "no_show" ? "no_show" : "attended";
   const sessions = history?.sessions ?? [];
   const existing = sessions.some((s) => s.at < call.at);
   const windowEnd = call.at + windowDays * DAY_MS;
@@ -146,6 +242,13 @@ export interface CallCounts {
   upcoming: number;
   noShows: number;
   attended: number;
+  /** Past calls by label group. With noShows and upcoming these add up to
+   *  booked: qualified + junk + ignored + unlabelled + noShows + upcoming. */
+  qualified: number;
+  junk: number;
+  ignored: number;
+  /** Past calls with no label, or one that isn't in the mapping. */
+  unlabelled: number;
   converted: number;
   /** converted ÷ attended; null with nothing attended. */
   conversionRate: number | null;
@@ -161,6 +264,8 @@ export interface ConsultationTotals extends CallCounts {
   /** Attended calls whose conversion window is still open. */
   maturing: number;
   segments: { new: CallCounts; existing: CallCounts };
+  /** Labels on past calls that aren't in the mapping, most used first. */
+  unrecognisedLabels: { label: string; calls: number }[];
   byType: { type: FreeCallType; booked: number }[];
 }
 
@@ -171,10 +276,15 @@ function countCalls(outcomes: CallOutcome[]): CallCounts {
   let noShows = 0;
   let attended = 0;
   let converted = 0;
+  const quality = { qualified: 0, junk: 0, ignored: 0, unlabelled: 0 };
   for (const o of outcomes) {
     if (o.status === "upcoming") upcoming++;
     else if (o.status === "no_show") noShows++;
-    else attended++;
+    else {
+      attended++;
+      // A "no_show" label never gets here: those calls have status no_show.
+      if (o.call.quality !== "no_show") quality[o.call.quality]++;
+    }
     if (o.converted) converted++;
   }
   return {
@@ -182,10 +292,22 @@ function countCalls(outcomes: CallOutcome[]): CallCounts {
     upcoming,
     noShows,
     attended,
+    ...quality,
     converted,
     conversionRate: rate(converted, attended),
     noShowRate: rate(noShows, noShows + attended),
   };
+}
+
+function unrecognisedLabels(outcomes: CallOutcome[]): { label: string; calls: number }[] {
+  const counts = new Map<string, number>();
+  for (const o of outcomes) {
+    if (o.status === "upcoming" || o.call.quality !== "unlabelled") continue;
+    for (const label of o.call.labels) counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  return [...counts]
+    .map(([label, calls]) => ({ label, calls }))
+    .sort((a, b) => b.calls - a.calls || a.label.localeCompare(b.label));
 }
 
 export function consultationTotals(outcomes: CallOutcome[]): ConsultationTotals {
@@ -198,6 +320,7 @@ export function consultationTotals(outcomes: CallOutcome[]): ConsultationTotals 
     existingCalls: returning.length,
     maturing: outcomes.filter((o) => o.maturing).length,
     segments: { new: countCalls(fresh), existing: countCalls(returning) },
+    unrecognisedLabels: unrecognisedLabels(outcomes),
     byType: FREE_CALL_TYPES.map((type) => ({ type, booked: outcomes.filter((o) => o.call.type === type).length })),
   };
 }

@@ -38,7 +38,8 @@ function call(customer: string, datetime: string, overrides: Partial<Consultatio
     type: "lets_talk",
     calendarId: 7,
     calendar: "Courtney",
-    noShow: false,
+    quality: "unlabelled",
+    labels: [],
     ...overrides,
   };
 }
@@ -66,9 +67,9 @@ function response(): ConsultationsResponse {
     params,
     ...consultationReport({
       calls: [
-        call("new1", "2026-11-03T10:00:00Z"),
-        call("new2", "2026-11-04T10:00:00Z", { noShow: true }),
-        call("old1", "2026-11-04T15:00:00Z"),
+        call("new1", "2026-11-03T10:00:00Z", { quality: "qualified", labels: ["Booked in"] }),
+        call("new2", "2026-11-04T10:00:00Z", { quality: "no_show", labels: ["NO SHOW"] }),
+        call("old1", "2026-11-04T15:00:00Z", { quality: "junk", labels: ["Invalid Details"] }),
         call("new3", "2026-11-29T10:00:00Z"),
         call("oct1", "2026-10-10T10:00:00Z"),
         call("oct2", "2026-10-11T10:00:00Z"),
@@ -121,19 +122,53 @@ describe("ConsultationsBoard", () => {
     expect(within(tile("Calls booked")).getByText("4")).toBeTruthy();
     expect(within(tile("Calls booked")).getByText("+2 (+100%) vs previous period")).toBeTruthy();
     expect(within(tile("No-shows")).getByText("1")).toBeTruthy();
-    expect(within(tile("New vs existing")).getByText("3 / 1")).toBeTruthy();
+    expect(within(tile("First-time callers / existing customers")).getByText("3 / 1")).toBeTruthy();
     // 1 of 2 attended converted now; 0 of 2 in October.
     expect(within(tile("Conversion rate")).getByText("50%")).toBeTruthy();
     expect(within(tile("Conversion rate")).getByText("+50.0 pts vs previous period")).toBeTruthy();
 
-    const segments = screen.getByRole("heading", { name: "New and existing customers" }).parentElement!;
-    const newRow = within(segments).getByText("New customers").closest("tr")!;
-    expect(within(newRow).getAllByRole("cell").map((c) => c.textContent)).toEqual(["New customers", "3", "1", "1", "1", "100% (1/1)"]);
+    const segments = screen.getByRole("heading", { name: "First-time callers and existing customers" }).parentElement!;
+    const newRow = within(segments).getByText("First-time callers").closest("tr")!;
+    expect(within(newRow).getAllByRole("cell").map((c) => c.textContent)).toEqual(["First-time callers", "3", "1", "1", "0", "1", "1", "100% (1/1)"]);
 
     const days = screen.getByRole("heading", { name: "Day by day" }).parentElement!;
     const nov4 = within(days).getByText("Wed 4 Nov 2026").closest("tr")!;
-    expect(within(nov4).getAllByRole("cell").map((c) => c.textContent)).toEqual(["Wed 4 Nov 2026", "2", "1", "1", "1", "1", "0", "0% (0/1)"]);
+    expect(within(nov4).getAllByRole("cell").map((c) => c.textContent)).toEqual(["Wed 4 Nov 2026", "2", "1", "0", "1", "1", "1", "1", "0", "0% (0/1)"]);
     expect(screen.getByText(/Let's Talk: 4 · Introduction Chat: 0/)).toBeTruthy();
+  });
+
+  it("shows qualified and junk calls and explains how calls are classified", () => {
+    state.data = response();
+    renderBoard();
+    expect(within(tile("Qualified calls")).getByText("1")).toBeTruthy();
+    expect(within(tile("Junk calls")).getByText("1")).toBeTruthy();
+    expect(within(tile("First-time callers / existing customers")).getByText(/1 first-time caller became a new customer/)).toBeTruthy();
+
+    const explanation = screen.getByText("How calls are classified").closest("details")!;
+    expect(
+      within(explanation).getByText(
+        "In this period: 4 calls booked = 1 qualified + 1 junk + 1 no-shows + 0 ignored + 0 not labelled + 1 still to come."
+      )
+    ).toBeTruthy();
+    for (const title of ["Qualified / Consideration", "Junk", "No-show", "Ignored", "Not labelled"]) {
+      expect(within(explanation).getByText(title)).toBeTruthy();
+    }
+    expect(within(explanation).getByText("Booked in Error · Invalid details · Req in person · Wrong App type")).toBeTruthy();
+    expect(within(explanation).getByText("No Show · No Answer · Cancelled")).toBeTruthy();
+  });
+
+  it("still works against an admin-analytics from before the label groups", () => {
+    const old = response();
+    for (const counts of [old.totals, old.compare, old.totals.segments.new, old.totals.segments.existing, ...old.series, ...old.byCalendar]) {
+      for (const key of ["qualified", "junk", "ignored", "unlabelled", "unrecognisedLabels"]) {
+        delete (counts as unknown as Record<string, unknown>)[key];
+      }
+    }
+    state.data = old;
+    renderBoard();
+    expect(screen.queryByText("Qualified calls")).toBeNull();
+    expect(within(tile("Calls booked")).getByText("4")).toBeTruthy();
+    expect(screen.getByText(/counts per group appear once the latest admin-analytics function is live/)).toBeTruthy();
   });
 
   it("hides the changes with compare off", () => {
