@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   type ConsultationRow,
+  CALL_LABEL_GROUPS,
   callOutcome,
+  callQuality,
+  normaliseLabel,
   consultationReport,
   consultationSeries,
   consultationsByCalendar,
@@ -27,7 +30,8 @@ function call(customer: string, datetime: string, overrides: Partial<Consultatio
     type: "lets_talk",
     calendarId: 7,
     calendar: "Courtney",
-    noShow: false,
+    quality: "unlabelled",
+    labels: [],
     ...overrides,
   };
 }
@@ -67,17 +71,72 @@ describe("rows", () => {
       "nope",
     ]);
     expect(rows).toEqual([
-      { id: 1, customerKey: "email:a@example.com", at: 1000, canceled: false, type: "lets_talk", calendarId: 7, calendar: "Courtney", noShow: true },
-      { id: 2, customerKey: "email:b@example.com", at: 2000, canceled: true, type: "intro_chat", calendarId: null, calendar: null, noShow: false },
+      { id: 1, customerKey: "email:a@example.com", at: 1000, canceled: false, type: "lets_talk", calendarId: 7, calendar: "Courtney", quality: "no_show", labels: ["No Show"] },
+      { id: 2, customerKey: "email:b@example.com", at: 2000, canceled: true, type: "intro_chat", calendarId: null, calendar: null, quality: "unlabelled", labels: [] },
     ]);
     expect(parseConsultationRows(null)).toEqual([]);
+  });
+});
+
+describe("labels", () => {
+  it("matches the mapping whatever the capitals, spacing or punctuation", () => {
+    expect(normaliseLabel(" Fet+: DONTCHARGE ")).toBe("fetdontcharge");
+    for (const name of ["Quoted ", "App Link sent", "Psychiatry Quote", "Assessment", "Assessment ENQR", "Booked in "]) {
+      expect(callQuality([name]), name).toBe("qualified");
+    }
+    for (const name of ["booked in error", "Invalid Details ", "Req In Person", "wrong app type", "WRONG  APP TYPE"]) {
+      expect(callQuality([name]), name).toBe("junk");
+    }
+    for (const name of ["NO SHOW", "No show", "no-show", "Noshow", "No Answer", "Cancelled"]) {
+      expect(callQuality([name]), name).toBe("no_show");
+    }
+    for (const name of ["ChargeLater", "EAP - UR", "Fet+: DONTCHARGE", "in Lieu", "late cancel", "Partner ", "SLT ENQ", "Therapist noshow"]) {
+      expect(callQuality([name]), name).toBe("ignored");
+    }
+  });
+
+  it("leaves calls with no label, or one outside the mapping, unlabelled", () => {
+    expect(callQuality([])).toBe("unlabelled");
+    expect(callQuality(["Something new"])).toBe("unlabelled");
+    // A known label wins over an unknown one.
+    expect(callQuality(["Something new", "Quoted"])).toBe("qualified");
+  });
+
+  it("has every label in one group only", () => {
+    const names = CALL_LABEL_GROUPS.flatMap((g) => [...g.labels, ...(g.aliases ?? [])]).map(normaliseLabel);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it("splits past calls into qualified, junk, ignored, unlabelled and no-shows", () => {
+    const labelled = (customer: string, day: string, ...labels: string[]) =>
+      call(customer, `2026-11-${day}T10:00:00Z`, { labels, quality: callQuality(labels) });
+    const { totals, series } = consultationReport({
+      calls: [
+        labelled("a", "03", "Quoted "),
+        labelled("b", "03", "Booked in "),
+        labelled("c", "04", "Invalid Details "),
+        labelled("d", "04", "Reschedule later"),
+        labelled("e", "05", "No Answer"),
+        labelled("f", "05"),
+        labelled("g", "05", "Mystery"),
+        labelled("h", "06", "Mystery"),
+        // Still to come: in none of the groups, whatever its label.
+        labelled("i", "29", "Quoted"),
+      ],
+      histories: [],
+      params: { range: NOVEMBER, compareRange: NOVEMBER, compareTo: "custom", groupBy: "month", windowDays: 30 },
+      now: NOW,
+    });
+    expect(totals).toMatchObject({ booked: 9, qualified: 2, junk: 1, ignored: 1, unlabelled: 3, noShows: 1, upcoming: 1 });
+    expect(totals.unrecognisedLabels).toEqual([{ label: "Mystery", calls: 2 }]);
+    expect(series[0]).toMatchObject({ qualified: 2, junk: 1, ignored: 1, unlabelled: 3, noShows: 1 });
   });
 });
 
 describe("one call", () => {
   it("is upcoming, a no-show or attended", () => {
     expect(callOutcome(call("a", "2026-11-28T10:00:00Z"), undefined, NOW, 30).status).toBe("upcoming");
-    expect(callOutcome(call("a", "2026-11-20T10:00:00Z", { noShow: true }), undefined, NOW, 30).status).toBe("no_show");
+    expect(callOutcome(call("a", "2026-11-20T10:00:00Z", { quality: "no_show", labels: ["NO SHOW"] }), undefined, NOW, 30).status).toBe("no_show");
     expect(callOutcome(call("a", "2026-11-20T10:00:00Z"), undefined, NOW, 30).status).toBe("attended");
   });
 
@@ -104,7 +163,7 @@ describe("one call", () => {
 
   it("never converts a no-show, and is maturing while the window is open", () => {
     const history = historyOf(session("a", "2026-11-24T10:00:00Z", "2026-11-21T10:00:00Z"));
-    expect(callOutcome(call("a", "2026-11-20T10:00:00Z", { noShow: true }), history, NOW, 30).converted).toBe(false);
+    expect(callOutcome(call("a", "2026-11-20T10:00:00Z", { quality: "no_show", labels: ["NO SHOW"] }), history, NOW, 30).converted).toBe(false);
     const open = callOutcome(call("b", "2026-11-20T10:00:00Z"), undefined, NOW, 30);
     expect(open).toMatchObject({ converted: false, maturing: true });
     expect(callOutcome(call("b", "2026-09-20T10:00:00Z"), undefined, NOW, 30).maturing).toBe(false);
@@ -116,7 +175,7 @@ describe("report", () => {
     // New, attended, converted.
     call("new1", "2026-11-03T10:00:00Z"),
     // New, no-show.
-    call("new2", "2026-11-04T10:00:00Z", { noShow: true }),
+    call("new2", "2026-11-04T10:00:00Z", { quality: "no_show", labels: ["NO SHOW"] }),
     // Existing, attended, not converted.
     call("old1", "2026-11-04T15:00:00Z", { type: "intro_chat", calendarId: 8, calendar: "Alex" }),
     // Upcoming.
