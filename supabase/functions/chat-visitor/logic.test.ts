@@ -100,6 +100,7 @@ describe("parseRequest", () => {
         body: "Hello",
         clientId: CLIENT_ID,
         offline: false,
+        visitorType: null,
         name: "Sarah",
         email: "sarah@example.com",
         phone: null,
@@ -121,6 +122,13 @@ describe("parseRequest", () => {
         phone: "087 123 4567",
       }),
     ).toMatchObject({ ok: true, request: { offline: true, name: "Sam Ryan", phone: "087 123 4567", email: null } });
+  });
+
+  it("keeps a known visitor_type and drops anything else", () => {
+    const start = { action: "start", body: "Hi", client_id: CLIENT_ID };
+    expect(parseRequest({ ...start, visitor_type: "existing_client" })).toMatchObject({ ok: true, request: { visitorType: "existing_client" } });
+    expect(parseRequest({ ...start, visitor_type: "new_client" })).toMatchObject({ ok: true, request: { visitorType: "new_client" } });
+    expect(parseRequest({ ...start, visitor_type: "admin" })).toMatchObject({ ok: true, request: { visitorType: null } });
   });
 
   it("rejects empty and over-long messages and bad client ids", () => {
@@ -264,6 +272,13 @@ describe("staff alerts", () => {
     expect(normal.html).not.toContain("alerts are paused");
     expect(alertEmail({ ...base, lastThisHour: true }).html).toContain("email alerts are paused");
     expect(alertEmail({ ...base, visitorEmail: null }).html).not.toContain("not verified");
+  });
+
+  it("says new or existing client in the subject", () => {
+    const base = { isNew: true, visitorName: "Sam", visitorEmail: null, pageUrl: null, body: "hi", inboxUrl: "x" };
+    expect(alertEmail({ ...base, visitorType: "existing_client" }).subject).toBe("New live chat from Sam (existing client)");
+    expect(alertEmail({ ...base, visitorType: "new_client" }).subject).toBe("New live chat from Sam (new client)");
+    expect(alertEmail(base).subject).toBe("New live chat from Sam");
   });
 
   it("keeps a long visitor email in the subject (the bell title is cut where it is saved)", () => {

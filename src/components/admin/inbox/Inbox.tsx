@@ -50,7 +50,9 @@ import {
   type ChatConversation,
   type ChatFilters,
   type ChatMessage,
+  type ChatVisitorType,
   CHAT_START,
+  VISITOR_TYPE_LABELS,
   DEFAULT_CHAT_FILTERS,
   countByStatus,
   periodChatCounts,
@@ -238,6 +240,26 @@ export function Inbox() {
               </SelectContent>
             </Select>
           </div>
+          <ToggleGroup
+            type="single"
+            size="sm"
+            value={filters.visitorType}
+            onValueChange={(value) =>
+              value && setFilters((f) => ({ ...f, visitorType: value as ChatFilters["visitorType"] }))
+            }
+            aria-label="New or existing client"
+            className="justify-start"
+          >
+            <ToggleGroupItem value="all" variant="outline">
+              All visitors
+            </ToggleGroupItem>
+            <ToggleGroupItem value="new_client" variant="outline">
+              New clients
+            </ToggleGroupItem>
+            <ToggleGroupItem value="existing_client" variant="outline">
+              Existing clients
+            </ToggleGroupItem>
+          </ToggleGroup>
           <DateRangePicker
             id="inbox-dates"
             value={dates ?? presetValue("allTime", today, CHAT_START)}
@@ -459,6 +481,9 @@ function ConversationRow({
             <Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal text-muted-foreground">
               Closed
             </Badge>
+          )}
+          {conversation.visitor_type && (
+            <VisitorTypeBadge type={conversation.visitor_type} />
           )}
           {conversation.started_offline && (
             <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[11px] font-normal text-muted-foreground">
@@ -835,6 +860,11 @@ function VisitorDetails({
           <p className="text-xs text-muted-foreground">
             {conversation.started_offline ? "Left a message outside working hours" : "Website visitor"}
           </p>
+          {conversation.visitor_type && (
+            <div className="mt-1.5">
+              <VisitorTypeBadge type={conversation.visitor_type} />
+            </div>
+          )}
         </div>
       </div>
 
@@ -967,5 +997,21 @@ function DetailRow({
         <dd className="break-words">{value}</dd>
       </div>
     </div>
+  );
+}
+
+/** "New client" / "Existing client", as the visitor said in the widget's pre-chat form (not verified). */
+function VisitorTypeBadge({ type }: { type: ChatVisitorType }) {
+  return (
+    <Badge
+      variant="outline"
+      title="Picked by the visitor before the chat started; not verified"
+      className={cn(
+        "h-5 px-1.5 text-[11px] font-medium",
+        type === "existing_client" ? "border-sky-300 bg-sky-50 text-sky-800" : "border-emerald-300 bg-emerald-50 text-emerald-800"
+      )}
+    >
+      {VISITOR_TYPE_LABELS[type]}
+    </Badge>
   );
 }

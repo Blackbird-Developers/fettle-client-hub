@@ -15,7 +15,7 @@
 //   - logs carry counts and error codes only, never names or message text
 //
 // Body is JSON sent as text/plain (no CORS preflight). Actions:
-//   start     { body, client_id, name?, email?, phone?, offline?, page_url?, page_title?, referrer? }
+//   start     { body, client_id, name?, email?, phone?, visitor_type?, offline?, page_url?, page_title?, referrer? }
 //   send      { conversation_id, secret, body, client_id }
 //   history   { conversation_id, secret, read? }
 //   identify  { conversation_id, secret, name?, email?, phone? }
@@ -56,6 +56,7 @@ import {
   safeEqual,
   sha256Hex,
   shouldAlert,
+  type VisitorType,
 } from "./logic.ts";
 
 const ORIGINS = allowedOrigins(Deno.env.get("CHAT_EXTRA_ORIGINS"));
@@ -79,6 +80,7 @@ interface ConversationRow {
   visitor_name: string | null;
   visitor_email: string | null;
   visitor_phone: string | null;
+  visitor_type: VisitorType | null;
   page_url: string | null;
   last_message_at: string | null;
 }
@@ -99,7 +101,7 @@ async function authorise(
 
   const { data, error } = await admin
     .from("chat_conversations")
-    .select("id, status, realtime_topic, visitor_name, visitor_email, visitor_phone, page_url, last_message_at")
+    .select("id, status, realtime_topic, visitor_name, visitor_email, visitor_phone, visitor_type, page_url, last_message_at")
     .eq("id", conversationId)
     .maybeSingle();
   if (error) throw new Error(error.message);
@@ -128,6 +130,7 @@ async function alertStaff(
     visitorName: string | null;
     visitorEmail: string | null;
     visitorPhone: string | null;
+    visitorType: VisitorType | null;
     pageUrl: string | null;
     body: string;
   },
@@ -178,6 +181,7 @@ async function alertStaff(
         conversation_id: input.conversationId,
         page_url: input.pageUrl,
         phone: input.visitorPhone,
+        visitor_type: input.visitorType,
         offline: input.offline === true,
         emailed: decision.send,
       },
@@ -275,6 +279,7 @@ serve(async (req) => {
           visitor_name: request.name,
           visitor_email: request.email,
           visitor_phone: request.phone,
+          visitor_type: request.visitorType,
           started_offline: request.offline,
           page_url: request.pageUrl,
           page_title: request.pageTitle,
@@ -322,6 +327,7 @@ serve(async (req) => {
         visitorName: request.name,
         visitorEmail: request.email,
         visitorPhone: request.phone,
+        visitorType: request.visitorType,
         pageUrl: request.pageUrl,
         body: request.body,
       });
@@ -367,6 +373,7 @@ serve(async (req) => {
           visitorName: conversation.visitor_name,
           visitorEmail: conversation.visitor_email,
           visitorPhone: conversation.visitor_phone,
+          visitorType: conversation.visitor_type,
           pageUrl: conversation.page_url,
           body: request.body,
         });

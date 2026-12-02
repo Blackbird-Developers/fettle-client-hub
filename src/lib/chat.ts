@@ -7,6 +7,13 @@ export const CHAT_START = "2026-11-19";
 
 export type ChatStatus = "open" | "closed";
 export type ChatSender = "visitor" | "admin" | "system";
+/** What the visitor picked in the widget's pre-chat form (from 2 Dec 2026; null before). */
+export type ChatVisitorType = "new_client" | "existing_client";
+
+export const VISITOR_TYPE_LABELS: Record<ChatVisitorType, string> = {
+  new_client: "New client",
+  existing_client: "Existing client",
+};
 
 export interface ChatConversation {
   id: string;
@@ -17,6 +24,7 @@ export interface ChatConversation {
   visitor_name: string | null;
   visitor_email: string | null;
   visitor_phone: string | null;
+  visitor_type: ChatVisitorType | null;
   /** Started outside working hours, from the widget's "leave your details" form. */
   started_offline: boolean;
   page_url: string | null;
@@ -52,10 +60,11 @@ export type ChatAssigneeFilter = "all" | "mine" | "unassigned";
 export interface ChatFilters {
   status: ChatStatus | "all";
   assignee: ChatAssigneeFilter;
+  visitorType: ChatVisitorType | "all";
   search: string;
 }
 
-export const DEFAULT_CHAT_FILTERS: ChatFilters = { status: "open", assignee: "all", search: "" };
+export const DEFAULT_CHAT_FILTERS: ChatFilters = { status: "open", assignee: "all", visitorType: "all", search: "" };
 
 /** What to call the visitor: their name, their email, or "Visitor 3F2B". */
 export function visitorLabel(conversation: Pick<ChatConversation, "id" | "visitor_name" | "visitor_email">): string {
@@ -89,6 +98,7 @@ export function filterConversations(
       if (filters.status !== "all" && c.status !== filters.status) return false;
       if (filters.assignee === "mine" && c.assigned_to !== currentUserId) return false;
       if (filters.assignee === "unassigned" && c.assigned_to !== null) return false;
+      if (filters.visitorType !== "all" && c.visitor_type !== filters.visitorType) return false;
       if (!needle) return true;
       return [c.visitor_name, c.visitor_email, c.visitor_phone, c.last_message_preview, c.page_url, c.page_title]
         .some((value) => value?.toLowerCase().includes(needle));

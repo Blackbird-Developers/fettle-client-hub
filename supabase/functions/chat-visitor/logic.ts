@@ -148,6 +148,13 @@ export interface VisitorDetails {
   phone: string | null;
 }
 
+/** Who the visitor said they are in the widget's pre-chat form. */
+export type VisitorType = "new_client" | "existing_client";
+
+export function visitorType(value: unknown): VisitorType | null {
+  return value === "new_client" || value === "existing_client" ? value : null;
+}
+
 export interface PageContext {
   pageUrl: string | null;
   pageTitle: string | null;
@@ -155,7 +162,8 @@ export interface PageContext {
 }
 
 export type ChatRequest =
-  | ({ action: "start"; body: string; clientId: string; offline: boolean } & VisitorDetails & PageContext)
+  | ({ action: "start"; body: string; clientId: string; offline: boolean; visitorType: VisitorType | null } & VisitorDetails &
+      PageContext)
   | ({ action: "send"; body: string; clientId: string } & Credentials)
   | ({ action: "history"; markRead: boolean } & Credentials)
   | ({ action: "identify" } & Credentials & VisitorDetails);
@@ -197,6 +205,7 @@ export function parseRequest(input: unknown): ParseResult {
           action: "start",
           ...msg,
           offline: body.offline === true,
+          visitorType: visitorType(body.visitor_type),
           name: line(body.name, 100),
           email: email(body.email),
           phone: phone(body.phone),
@@ -305,13 +314,16 @@ export function alertEmail(input: {
   visitorName: string | null;
   visitorEmail: string | null;
   visitorPhone?: string | null;
+  visitorType?: VisitorType | null;
   pageUrl: string | null;
   body: string;
   inboxUrl: string;
   /** This is the last email allowed this hour (ALERT_EMAILS_PER_HOUR). */
   lastThisHour?: boolean;
 }): { subject: string; html: string } {
-  const who = input.visitorName ?? input.visitorEmail ?? "A website visitor";
+  const tag =
+    input.visitorType === "existing_client" ? " (existing client)" : input.visitorType === "new_client" ? " (new client)" : "";
+  const who = (input.visitorName ?? input.visitorEmail ?? "A website visitor") + tag;
   const subject = input.isNew
     ? input.offline
       ? `${who} left a message outside working hours`

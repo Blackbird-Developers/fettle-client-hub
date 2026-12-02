@@ -35,6 +35,7 @@ function conversation(overrides: Partial<ChatConversation> = {}): ChatConversati
     visitor_name: null,
     visitor_email: null,
     visitor_phone: null,
+    visitor_type: null,
     started_offline: false,
     page_url: "https://fettle.ie/pricing/",
     page_title: "Pricing",
@@ -100,12 +101,22 @@ describe("filterConversations", () => {
     expect(filterConversations(all, { ...DEFAULT_CHAT_FILTERS, assignee: "unassigned" }, "me")).toEqual([unassigned]);
   });
 
+  it("splits new and existing clients", () => {
+    const fresh = conversation({ visitor_type: "new_client" });
+    const client = conversation({ visitor_type: "existing_client" });
+    const unknown = conversation();
+    const list = [fresh, client, unknown];
+    expect(filterConversations(list, { ...DEFAULT_CHAT_FILTERS, visitorType: "new_client" }, "me")).toEqual([fresh]);
+    expect(filterConversations(list, { ...DEFAULT_CHAT_FILTERS, visitorType: "existing_client" }, "me")).toEqual([client]);
+    expect(filterConversations(list, DEFAULT_CHAT_FILTERS, "me")).toHaveLength(3);
+  });
+
   it("searches name, email, preview and page", () => {
     const search = (text: string) =>
-      filterConversations(all, { status: "all", assignee: "all", search: text }, "me");
+      filterConversations(all, { status: "all", assignee: "all", visitorType: "all", search: text }, "me");
     expect(search("kate")).toEqual([unassigned]);
     expect(search("OLD@")).toEqual([closed]);
-    expect(filterConversations([conversation({ visitor_phone: "087 123 4567" })], { status: "all", assignee: "all", search: "087 123" }, "me")).toHaveLength(1);
+    expect(filterConversations([conversation({ visitor_phone: "087 123 4567" })], { status: "all", assignee: "all", visitorType: "all", search: "087 123" }, "me")).toHaveLength(1);
     expect(search("pricing")).toHaveLength(3);
     expect(search("nothing here")).toEqual([]);
   });
