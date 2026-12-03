@@ -48,6 +48,8 @@ export interface WizardState {
   started: boolean;
   /** The client left a blocked/unavailable therapist for matching. */
   switchedToMatching: boolean;
+  /** Therapist picked under "Can't find a time that suits?", replacing the link's one. */
+  switchedTherapistId: string | null;
   /** therapists_duplicate id of the chosen therapist. */
   therapistId: string | null;
   who: WizardService | null;
@@ -86,6 +88,7 @@ export function initialState(overrides: Partial<WizardState> = {}): WizardState 
   return {
     started: false,
     switchedToMatching: false,
+    switchedTherapistId: null,
     therapistId: null,
     who: null,
     consultation: null,
@@ -248,6 +251,16 @@ export function withWho(state: WizardState, who: WizardService, matching: boolea
 export function withTherapist(state: WizardState, therapistId: string): WizardState {
   if (state.therapistId === therapistId) return state;
   return { ...state, therapistId, slot: null };
+}
+
+/** Another therapist's time, picked on the Date & time step. */
+export function withTherapistAndSlot(state: WizardState, therapistId: string, slot: string, matching: boolean): WizardState {
+  return {
+    ...state,
+    therapistId,
+    switchedTherapistId: matching ? state.switchedTherapistId : therapistId,
+    slot,
+  };
 }
 
 /** Changing consultation changes the Acuity type, so the slot goes. */

@@ -109,8 +109,39 @@ describe("funnelReport", () => {
       // Picked a time and went on: not a Date & time exit.
       session({ markers: [...WEBSITE_TO("step:history"), "booking_time_selected"] }),
     ];
-    expect(funnelReport(left, { range, filters: NO_FILTERS }).slotExits).toEqual({ left: 4, pickedTime: 1, noTimes: 1, noPick: 2 });
-    expect(report.slotExits).toEqual({ left: 3, pickedTime: 0, noTimes: 0, noPick: 3 });
+    expect(funnelReport(left, { range, filters: NO_FILTERS }).slotExits).toEqual({ left: 4, freeCall: 0, pickedTime: 1, noTimes: 1, noPick: 2 });
+    expect(report.slotExits).toEqual({ left: 3, freeCall: 0, pickedTime: 0, noTimes: 0, noPick: 3 });
+  });
+
+  it("counts what followed \"Can't find a time that suits?\"", () => {
+    const r = funnelReport([
+      session({ markers: [...WEBSITE_TO("booking_completed"), "booking_time_help_opened", "booking_time_help_therapist"] }),
+      session({ markers: [...WEBSITE_TO("step:slot"), "booking_time_help_opened", "booking_time_help_call", "booking_free_call_booked"] }),
+      session({ markers: [...WEBSITE_TO("step:slot"), "booking_time_help_opened", "booking_time_help_call", "booking_time_selected"] }),
+      session({ markers: [...WEBSITE_TO("step:slot"), "booking_time_help_opened"] }),
+    ], { range, filters: NO_FILTERS });
+    expect(r.timeHelp).toEqual({ opened: 4, therapist: 1, therapistBooked: 1, call: 2, callBooked: 1 });
+    expect(r.slotExits).toEqual({ left: 3, freeCall: 2, pickedTime: 0, noTimes: 0, noPick: 1 });
+  });
+
+  it("gives the average and median time per step, adding up a visit's screens", () => {
+    const r = funnelReport([
+      session({ stepSeconds: { "step:who": 10, "step:topics": 20, "step:slot": 30 } }),
+      session({ stepSeconds: { "step:slot": 60 } }),
+      session({ stepSeconds: { "step:slot": 300 } }),
+      session({ stepSeconds: {} }),
+    ], { range, filters: NO_FILTERS });
+    const time = (stage: string) => r.stages.find((s) => s.stage === stage)!.time;
+    expect(time("started")).toEqual({ avgSeconds: 30, medianSeconds: 30, visits: 1 });
+    expect(time("slot")).toEqual({ avgSeconds: 130, medianSeconds: 60, visits: 3 });
+    expect(time("booked")).toBeNull();
+  });
+
+  it("reads step times, and rows from before they existed", () => {
+    const row = [T, "hub", null, null, null, null, null, ["step:slot"], [], null, null];
+    const [timed, untimed] = parseFunnelRows([[...row, { "step:slot": 42, bad: "x" }], row]);
+    expect(timed.stepSeconds).toEqual({ "step:slot": 42 });
+    expect(untimed.stepSeconds).toEqual({});
   });
 
   it("splits outcomes and leaves the Packages-only purchase out of the funnel", () => {

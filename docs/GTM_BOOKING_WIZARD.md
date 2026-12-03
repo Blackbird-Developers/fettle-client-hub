@@ -30,6 +30,11 @@ Listed in the order a client normally meets them.
 |---|---|---|
 | `booking_page_view` | Once, when the wizard opens. | `step_name`, `entry_therapist` |
 | `booking_step_view` | Every time a step is shown, including going back. | `step_name`, `step` |
+| `booking_time_selected` | The client picks a time (calendar, "Earliest time", or another therapist's time). | `step_name` |
+| `booking_no_availability` | The therapist has no open times in the calendar's range. | `step_name` |
+| `booking_time_help_opened` | The client opens "Can't find a time that suits?" on Date & time. | `step_name` |
+| `booking_time_help_therapist` | The client takes another therapist's earlier time there. `therapist` is the new therapist. | `step_name` |
+| `booking_time_help_call` | The client clicks "Book a free call instead" there (opens fettle.ie/free-consultation in a new tab). | `step_name` |
 | `booking_plan_selected` | The client taps a plan (single session, a bundle, or "use my bundle credit"). | `package_id` |
 | `booking_plan_confirmed` | The client presses Continue on the plan step. | `package_id` |
 | `booking_details_submitted` | The details form (name, email, phone) is valid and the client continues. | `package_id` (always `null`), `who` |
