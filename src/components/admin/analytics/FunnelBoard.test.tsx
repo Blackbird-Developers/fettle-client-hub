@@ -103,6 +103,16 @@ describe("FunnelBoard", () => {
     expect(screen.getByText(/1 left here:.* · 1 went to the free call page/)).toBeTruthy();
   });
 
+  it("still works with an admin-analytics from before step times and time help", () => {
+    const old = response([s({}), s({ markers: ["booking_page_view", "step:slot"] })]);
+    delete (old.funnel as Partial<typeof old.funnel>).timeHelp;
+    old.funnel.stages.forEach((stage) => delete (stage as Partial<typeof stage>).time);
+    delete (old.funnel.slotExits as Partial<typeof old.funnel.slotExits>).freeCall;
+    state.data = old;
+    renderBoard();
+    expect(screen.getByText(/1 left here: .* 1 didn't pick a time\./)).toBeTruthy();
+  });
+
   it("filters by therapist when a name is clicked, and sends it in the query", async () => {
     state.data = response([s({})]);
     renderBoard();

@@ -314,7 +314,8 @@ function FunnelContent({
                     {f.slotExits.freeCall > 0 && ` · ${f.slotExits.freeCall} went to the free call page`}.
                   </p>
                 )}
-                {s.stage === "slot" && f.timeHelp.opened > 0 && (
+                {/* Missing until admin-analytics is redeployed. */}
+                {s.stage === "slot" && f.timeHelp?.opened > 0 && (
                   <p className="text-xs text-muted-foreground">
                     {f.timeHelp.opened} opened "Can't find a time that suits?": {f.timeHelp.therapist} took another
                     therapist's time ({f.timeHelp.therapistBooked} booked) · {f.timeHelp.call} went to the free call page
