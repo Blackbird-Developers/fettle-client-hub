@@ -58,6 +58,14 @@ export function withFunnelFilters(search: URLSearchParams, filters: FunnelFilter
   return next;
 }
 
+/** "45s", "1m 20s". */
+export function formatSeconds(total: number): string {
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  if (!m) return `${s}s`;
+  return s ? `${m}m ${s}s` : `${m}m`;
+}
+
 /** The funnel can show at most a year; a longer range keeps its last year. */
 export function funnelRange(range: DateRange): { range: DateRange; clipped: boolean } {
   if (daysInRange(range) <= FUNNEL_MAX_RANGE_DAYS) return { range, clipped: false };

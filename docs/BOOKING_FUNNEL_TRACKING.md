@@ -92,6 +92,13 @@ Please also send these, so the dashboard can tell why visitors leave the Date & 
 
 The endpoint already accepts both, and `booking_therapist_unavailable` (not taking bookings, or wrong id).
 
+**Free calls from the hub.** The hub's "Can't find a time that suits?" links to `https://fettle.ie/free-consultation/?fs=<session id>`. To count the calls that follow, on /free-consultation:
+
+1. If the URL has `fs`, store it as the funnel session (the same way the hub adopts `fs`, section 8).
+2. When the free call is booked, send `booking_free_call_booked` (no other fields needed) under that session.
+
+The endpoint already accepts it. Until then the dashboard can only count clicks, not calls booked.
+
 ## 5. Forwarder snippet
 
 Put this in the site's own JS (not in GTM, so ad blockers don't block it), on /our-therapists and /book-a-session. Load it **before** the wizard's first `dataLayer.push`.
@@ -233,6 +240,7 @@ Separately: in testing, GA cookies were set before any banner click. Someone sho
 - **`src/lib/booking/funnel.ts`** is the hub's copy of the forwarder. The wizard's `track()` (`src/lib/booking/analytics.ts`) passes every event to it, so `/book` sends `flow: "hub"` with `booking_flow: "hub_quiz"`. `stripe-success-conversion` and `consultation_reserved` are not sent, because they carry personal data.
 - **Bundle hand-off:** `src/main.tsx` calls `captureFunnelSessionFromUrl()` before routing, so `?fs=` survives a redirect to `/login`. A bundle bought afterwards is reported as `booking_bundle_purchased` under the website's session.
 - **Bundle purchases** are reported from each place that confirms one: `PackagePaymentForm`, `usePaymentRedirectReturn` and the wizard's `confirmBundlePayment`. The `event_id` is `bp_<PaymentIntent id>`, so a purchase is stored once even if two of them run.
+- **"Can't find a time that suits?"** (`src/components/book/TimeHelp.tsx`) sits under the calendar on Date & time, and under the "no open times" message. When opened, it checks up to 6 other therapists for the same service, in matching order, and shows up to 3 with an earlier time (respecting the morning/afternoon/evening filter), plus a free call link. Taking another therapist's time keeps the client on Date & time with that time picked. Events: `booking_time_help_opened`, `booking_time_help_therapist`, `booking_time_help_call`.
 - Local dev runs are sent with `is_test: true`. Vercel preview origins aren't allowed, so previews send nothing.
 
 ## 9. How the Booking funnel tab counts
@@ -266,11 +274,17 @@ The tab is `src/components/admin/analytics/FunnelBoard.tsx`. Its data comes from
   - didn't pick a time (neither).
 
   The hub sends both events from 1 December 2026. The website sends `booking_time_selected` for calendar picks but not for its "Earliest time" shortcut, and doesn't send `booking_no_availability` yet, so its split is incomplete until the website developer adds them (section 4).
+- **"Can't find a time that suits?"** has its own line under Date & time: how many opened it, took another therapist's time (and booked), and went to the free call page (and booked a call, once the website sends `booking_free_call_booked`). Visitors who left on Date & time after clicking the free call are listed as "went to the free call page", not "didn't pick a time".
+- **Time on a step** is the time from one screen to the next, added up per visit (going back and forth counts every visit to the screen), shown as the average and the median over the visits that have one.
+  - Only visitors who **moved on** are timed. Someone who leaves on a screen has no end time, so they aren't included.
+  - Gaps under 1 second (screens skipped automatically) and over 30 minutes (tab left open) are ignored.
+  - "Pressed Let's begin" is the time on the questions before Date & time. "Pressed Pay" is the wait for the payment to finish.
+  - The times come from `admin_funnel_sessions()` (migration `20261203120000_booking_funnel_step_times.sql`). Until it's run, the board shows no times.
 - **Filters** are kept in the URL (`fflow`, `fpath`, `fservice`, `ftherapist`, `fdevice`), so a filtered view can be shared as a link. The tab shows at most one year.
 
 ## 10. Deploying
 
-1. Run `supabase/migrations/20261104120000_booking_funnel_events.sql` on its own in the SQL editor (not `db push`). It's safe to re-run.
+1. Run `supabase/migrations/20261104120000_booking_funnel_events.sql` on its own in the SQL editor (not `db push`), then `20261203120000_booking_funnel_step_times.sql`. Both are safe to re-run.
 2. `supabase functions deploy track-booking-funnel`. `config.toml` already sets `verify_jwt = false` for it.
 3. `supabase functions deploy admin-analytics`. It imports `../admin-customer-insights` and `./funnel.ts`, so use the CLI.
 4. Optional: set `FUNNEL_EXTRA_ORIGINS` (comma-separated) to accept more origins, e.g. `http://localhost:8080` for local testing.

@@ -22,6 +22,7 @@ import {
 } from '@/lib/booking/time';
 import { useWizard } from '../context';
 import { ActionBar, StepHeader } from '../parts';
+import { TimeHelp } from '../TimeHelp';
 
 const FILTERS: { id: TimeOfDayFilter; label: string; icon: JSX.Element }[] = [
   { id: 'any', label: 'Any time', icon: <Clock className="h-4 w-4" /> },
@@ -181,6 +182,7 @@ export function SlotStep() {
               Find another therapist →
             </button>
           </div>
+          <TimeHelp before={null} />
         </div>
       </>
     );
@@ -326,6 +328,7 @@ export function SlotStep() {
           </div>
         </div>
         <p className="bw-hint mt-4">All times are shown in Irish time.</p>
+        <TimeHelp before={earliest?.time ?? null} />
       </div>
       <ActionBar
         label={w.state.slot ? 'Continue →' : 'Choose a time to continue'}

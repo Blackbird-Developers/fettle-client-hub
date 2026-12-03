@@ -57,6 +57,8 @@ export interface WizardApi {
   blocked: BlockedReason | 'not_found' | null;
   /** Leave a blocked or unavailable therapist and start matching. */
   startMatching: () => void;
+  /** Take another therapist's time, staying on the Date & time step. */
+  switchTherapist: (therapistId: string, slot: string) => void;
 
   therapists: TherapistRow[];
   publicTypeIds: ReadonlySet<string>;

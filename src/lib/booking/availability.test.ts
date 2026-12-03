@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MONTHS_AHEAD, fetchMonthDays, findEarliestSlot, findFirstOpenMonth, mapWithLimit, recheckSlot } from "./availability";
+import { MONTHS_AHEAD, fetchMonthDays, findEarlierSlot, findEarliestSlot, findFirstOpenMonth, mapWithLimit, recheckSlot } from "./availability";
 
 // Thursday 29 October 2026, 10:00 in Dublin.
 const NOW = new Date("2026-10-29T10:00:00Z");
@@ -93,5 +93,32 @@ describe("mapWithLimit", () => {
     });
     expect(out).toEqual([10, 20, 30, 40, 50]);
     expect(peak).toBe(2);
+  });
+});
+
+describe("findEarlierSlot", () => {
+  const open = (dates: Record<string, string[]>) =>
+    mockAcuity((p) =>
+      p.get("action") === "get-availability"
+        ? Object.keys(dates).filter((d) => d.startsWith(p.get("month")!)).map((date) => ({ date }))
+        : dates[p.get("date")!].map((t) => ({ time: `${p.get("date")}T${t}:00+0000` }))
+    );
+
+  it("returns a time before the limit, matching the time of day", async () => {
+    open({ "2026-11-02": ["09:00"], "2026-11-03": ["09:00", "18:30"] });
+    const before = "2026-11-05T18:00:00+0000";
+    expect((await findEarlierSlot(SOURCE, before, "any", NOW))?.time).toBe("2026-11-02T09:00:00+0000");
+    expect((await findEarlierSlot(SOURCE, before, "evening", NOW))?.time).toBe("2026-11-03T18:30:00+0000");
+  });
+
+  it("returns nothing when the first time isn't earlier, without looking past the limit", async () => {
+    const fetchMock = open({ "2026-11-05": ["18:00"], "2026-11-06": ["09:00"] });
+    expect(await findEarlierSlot(SOURCE, "2026-11-05T18:00:00+0000", "any", NOW)).toBeNull();
+    expect(fetchMock.mock.calls.some(([u]) => (u as string).includes("2026-11-06"))).toBe(false);
+  });
+
+  it("searches the whole range when there's no time to beat", async () => {
+    open({ "2027-01-11": ["10:00"] });
+    expect((await findEarlierSlot(SOURCE, null, "any", NOW))?.date).toBe("2027-01-11");
   });
 });

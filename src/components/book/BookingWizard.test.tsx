@@ -65,8 +65,10 @@ vi.mock("@/hooks/useTherapistSlots", () => ({
   useInvalidateSlots: () => vi.fn(),
 }));
 
+const earlier = vi.hoisted(() => ({ slot: null as { date: string; time: string } | null }));
 vi.mock("@/lib/booking/availability", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/booking/availability")>()),
+  findEarlierSlot: async () => earlier.slot,
   findEarliestSlot: async () => (data.days[0] ? { date: data.days[0].date, time: data.days[0].times[0] } : null),
 }));
 
@@ -97,6 +99,7 @@ beforeEach(() => {
   clearWizard();
   data.therapists = [elaine, { ...elaine, id: 8, name: "Ana Moore", calendarid: "999" }];
   data.appointments = [];
+  earlier.slot = null;
   const day = addDaysToKey(dublinDateKey(new Date()), 2);
   data.days = [{ date: day, times: [`${day}T18:00:00+0000`, `${day}T19:00:00+0000`] }];
 });
@@ -193,6 +196,32 @@ describe("BookingWizard", () => {
     const before = events().filter((e) => e === "booking_time_selected").length;
     await user.click(screen.getByRole("button", { name: /Earliest time/ }));
     expect(events().filter((e) => e === "booking_time_selected").length).toBe(before + 1);
+  });
+
+  it("offers another therapist's earlier time and a free call, and carries on with the one picked", async () => {
+    const user = userEvent.setup();
+    const events = () => ((window as Window & { dataLayer?: { event: string }[] }).dataLayer ?? []).map((e) => e.event);
+    data.therapists = [elaine, { ...elaine, id: 8, name: "Una Walsh", calendarid: "999", appointmentidindividual: "222" }];
+    const early = `${addDaysToKey(dublinDateKey(new Date()), 1)}T10:00:00+0000`;
+    earlier.slot = { date: early.slice(0, 10), time: early };
+    // Una has that time in her calendar too.
+    data.days = [{ date: early.slice(0, 10), times: [early] }, ...data.days];
+    renderWizard("?therapist=4567890&service=individual");
+    await user.click(await screen.findByRole("button", { name: "Let’s begin →" }));
+
+    await user.click(await screen.findByRole("button", { name: "Can’t find a time that suits?" }));
+    expect(screen.getByRole("link", { name: /Book a free call instead/ })).toHaveAttribute(
+      "href",
+      expect.stringMatching(/^https:\/\/fettle\.ie\/free-consultation\/\?fs=fs_/)
+    );
+    await user.click(await screen.findByRole("button", { name: /Una Walsh/ }));
+
+    expect(await screen.findByText("50-minute session with Una Walsh, online.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "When suits you, Sarah?" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Continue →" }));
+    expect(await screen.findByRole("heading", { name: "Have you had therapy before?" })).toBeInTheDocument();
+    expect(screen.getByText("It just helps Una know where to start.", { exact: false })).toBeInTheDocument();
+    expect(events()).toEqual(expect.arrayContaining(["booking_time_help_opened", "booking_time_help_therapist"]));
   });
 
   it("tells the booking funnel when a therapist has no open times", async () => {

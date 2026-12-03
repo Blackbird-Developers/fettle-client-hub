@@ -83,6 +83,29 @@ const MARKER_STAGE: Record<string, FunnelStage> = {
   booking_bundle_purchased: "booked",
 };
 
+/**
+ * Which stage the time spent on a screen belongs to. booking_page_view covers
+ * the intro for forms that don't send a step view for it.
+ */
+const TIMED_STAGE: Record<string, FunnelStage> = {
+  booking_page_view: "opened",
+  "step:intro": "opened",
+  "step:who": "started",
+  "step:consultation": "started",
+  "step:topics": "started",
+  "step:focus": "started",
+  "step:matches": "started",
+  "step:match": "started",
+  "step:slot": "slot",
+  "step:history": "history",
+  "step:details": "details",
+  "step:plan": "plan",
+  "step:review": "review",
+  "step:pay": "pay",
+  booking_payment_failed: "pay",
+  booking_payment_submitted: "paid",
+};
+
 const MATCHING_MARKERS = ["step:topics", "step:focus", "step:matches", "step:match"];
 
 // ---------------------------------------------------------------------------
@@ -107,10 +130,20 @@ export interface FunnelSession {
   failReasons: string[];
   referralSource: string | null;
   utmSource: string | null;
+  /** Seconds per marker, for screens the visitor moved on from. */
+  stepSeconds?: Record<string, number>;
 }
 
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.map(str).filter((s): s is string => s !== null) : []);
+
+/** Marker → seconds; anything that isn't a positive number is dropped. */
+function seconds(v: unknown): Record<string, number> {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return {};
+  return Object.fromEntries(
+    Object.entries(v).filter((e): e is [string, number] => typeof e[1] === "number" && Number.isFinite(e[1]) && e[1] > 0),
+  );
+}
 
 /** Reads admin_funnel_sessions() output; malformed rows are skipped. */
 export function parseFunnelRows(raw: unknown): FunnelSession[] {
@@ -132,6 +165,7 @@ export function parseFunnelRows(raw: unknown): FunnelSession[] {
       failReasons: strs(r[8]),
       referralSource: str(r[9]),
       utmSource: str(r[10]),
+      stepSeconds: seconds(r[11]),
     });
   }
   return out;
@@ -239,6 +273,8 @@ export interface StageCount {
   fromPrevious: number | null;
   /** % of opened. */
   fromStart: number | null;
+  /** Time on this step for visits that moved on from it; null when none were timed. */
+  time: { avgSeconds: number; medianSeconds: number; visits: number } | null;
 }
 
 export interface TherapistRow {
@@ -281,7 +317,13 @@ export interface FunnelReport {
    * there. The website doesn't send a time pick for its "Earliest time"
    * shortcut, so its "picked a time" count can be low.
    */
-  slotExits: { left: number; pickedTime: number; noTimes: number; noPick: number };
+  slotExits: { left: number; freeCall: number; pickedTime: number; noTimes: number; noPick: number };
+  /**
+   * The hub's "Can't find a time that suits?": who opened it, who took another
+   * therapist's time (and booked a session), and who went to the free call page
+   * (and booked a call, once the website reports it).
+   */
+  timeHelp: { opened: number; therapist: number; therapistBooked: number; call: number; callBooked: number };
   outcomes: { sessionsBooked: number; bundleHandoffs: number; bundlesBought: number };
   byPath: { path: FunnelPath; opened: number; booked: number; conversion: number | null }[];
   byDevice: { device: string; opened: number; booked: number; conversion: number | null }[];
@@ -307,6 +349,26 @@ function countBy<T extends string>(items: T[]): { key: T; n: number }[] {
   return [...m].map(([key, n]) => ({ key, n })).sort((a, b) => b.n - a.n || a.key.localeCompare(b.key));
 }
 
+/** Average and median time on a stage, over the visits that have one. */
+function stageTime(sessions: FunnelSession[], stage: FunnelStage): StageCount["time"] {
+  const times: number[] = [];
+  for (const s of sessions) {
+    let total = 0;
+    for (const [marker, secs] of Object.entries(s.stepSeconds ?? {})) {
+      if (TIMED_STAGE[marker] === stage) total += secs;
+    }
+    if (total > 0) times.push(total);
+  }
+  if (times.length === 0) return null;
+  times.sort((a, b) => a - b);
+  const mid = Math.floor(times.length / 2);
+  return {
+    avgSeconds: Math.round(times.reduce((sum, t) => sum + t, 0) / times.length),
+    medianSeconds: Math.round(times.length % 2 ? times[mid] : (times[mid - 1] + times[mid]) / 2),
+    visits: times.length,
+  };
+}
+
 export function funnelReport(all: FunnelSession[], params: FunnelParams): FunnelReport {
   const inPeriod = all.filter((s) => inRange(s, params.range));
   const sessions = inPeriod.filter((s) => matches(s, params.filters));
@@ -325,6 +387,7 @@ export function funnelReport(all: FunnelSession[], params: FunnelParams): Funnel
       sessions: n,
       fromPrevious: prev === null ? null : pct(n, prev),
       fromStart: pct(n, opened.length),
+      time: stageTime(opened, stage),
     });
     if (prev !== null && prev > n) {
       const lostPct = Math.round(((prev - n) / prev) * 1000) / 10;
@@ -336,11 +399,22 @@ export function funnelReport(all: FunnelSession[], params: FunnelParams): Funnel
   }
 
   const leftOnSlot = opened.filter((s) => furthestStage(s.markers) === "slot");
-  const pickedTime = leftOnSlot.filter((s) => s.markers.includes("booking_time_selected")).length;
-  const noTimes = leftOnSlot.filter(
-    (s) => !s.markers.includes("booking_time_selected") && s.markers.includes("booking_no_availability"),
-  ).length;
-  const slotExits = { left: leftOnSlot.length, pickedTime, noTimes, noPick: leftOnSlot.length - pickedTime - noTimes };
+  const slotExits = { left: leftOnSlot.length, freeCall: 0, pickedTime: 0, noTimes: 0, noPick: 0 };
+  for (const { markers } of leftOnSlot) {
+    if (markers.includes("booking_time_help_call")) slotExits.freeCall++;
+    else if (markers.includes("booking_time_selected")) slotExits.pickedTime++;
+    else if (markers.includes("booking_no_availability")) slotExits.noTimes++;
+    else slotExits.noPick++;
+  }
+
+  const helped = (marker: string) => opened.filter((s) => s.markers.includes(marker));
+  const timeHelp = {
+    opened: helped("booking_time_help_opened").length,
+    therapist: helped("booking_time_help_therapist").length,
+    therapistBooked: helped("booking_time_help_therapist").filter((s) => reached(s, "booked")).length,
+    call: helped("booking_time_help_call").length,
+    callBooked: helped("booking_time_help_call").filter((s) => s.markers.includes("booking_free_call_booked")).length,
+  };
 
   const booked = (s: FunnelSession) => reached(s, "booked");
 
@@ -417,6 +491,7 @@ export function funnelReport(all: FunnelSession[], params: FunnelParams): Funnel
     stages,
     biggestDrop,
     slotExits,
+    timeHelp,
     outcomes: {
       sessionsBooked: opened.filter((s) => s.markers.includes("booking_completed") || s.markers.includes("step:done")).length,
       bundleHandoffs: opened.filter((s) => s.markers.includes("booking_bundle_handoff")).length,

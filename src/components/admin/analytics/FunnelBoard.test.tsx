@@ -92,6 +92,17 @@ describe("FunnelBoard", () => {
     expect(screen.getByText("Google")).toBeTruthy();
   });
 
+  it("shows time per step and what followed the time help", () => {
+    state.data = response([
+      s({ stepSeconds: { "step:slot": 80 }, markers: [...FULL, "booking_time_help_opened", "booking_time_help_therapist"] }),
+      s({ markers: ["booking_page_view", "step:slot", "booking_time_help_opened", "booking_time_help_call"] }),
+    ]);
+    renderBoard();
+    expect(screen.getByText(/Average time 1m 20s · median 1m 20s/)).toBeTruthy();
+    expect(screen.getByText(/1 took another therapist's time \(1 booked\) · 1 went to the free call page/)).toBeTruthy();
+    expect(screen.getByText(/1 left here:.* · 1 went to the free call page/)).toBeTruthy();
+  });
+
   it("filters by therapist when a name is clicked, and sends it in the query", async () => {
     state.data = response([s({})]);
     renderBoard();
