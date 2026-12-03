@@ -610,6 +610,7 @@ export function BookingWizard() {
     total: selectedPlan?.total ?? 0,
     clientFirstName: state.details.firstName.trim() || profile?.first_name?.trim() || '',
     hasPastSessions,
+    seesTherapist: calendarId !== null && active.some((a) => String(a.calendarID) === String(calendarId)),
     knownPhone,
     credits,
     activeBundles: activePackages,

@@ -17,13 +17,15 @@ const SHOWN = 3;
 /**
  * "Can't find a time that suits?" on the Date & time step: other therapists
  * with an earlier time than `before` (null when this one has none), or a free
- * call. Nothing is looked up until it's opened.
+ * call. Clients already seeing this therapist, and psychology consultations,
+ * only get the call. Nothing is looked up until it's opened.
  */
 export function TimeHelp({ before }: { before: string | null }) {
   const w = useWizard();
   const [open, setOpen] = useState(false);
   const panelId = useId();
-  const service: TherapyService | null = w.service && w.service !== 'psychologist' ? w.service : null;
+  const service: TherapyService | null =
+    w.service && w.service !== 'psychologist' && !w.seesTherapist ? w.service : null;
   const tod = w.state.timeOfDay;
 
   const candidates = service

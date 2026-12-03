@@ -331,8 +331,7 @@ function FunnelContent({
           "Who it's for" when the therapist offers one service, the plan for psychologists, and Review and Pay for
           website bundle buyers, who pay in My Fettle. {f.outcomes.bundleHandoffs} visitors were sent to My Fettle for
           a bundle; {f.outcomes.bundlesBought} bought it. The hub reports time picks and "no open times" from 1
-          December 2026, so earlier hub visits show as "didn't pick a time". The website doesn't yet report "no open
-          times", or a pick made with its "Earliest time" shortcut.
+          December 2026, so earlier hub visits show as "didn't pick a time".
         </p>
         <p className="text-xs text-muted-foreground">
           Time on a step is counted only for visitors who moved on to another screen, so the time spent by people who

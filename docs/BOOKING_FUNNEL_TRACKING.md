@@ -85,12 +85,12 @@ The server keeps only these event fields: `booking_flow`, `page_variant`, `step_
 
 Don't forward `stripe-success-conversion` or `consultation_reserved`. `booking_completed` already marks a booking.
 
-Please also send these, so the dashboard can tell why visitors leave the Date & time step:
+The dashboard uses two more events to tell why visitors leave the Date & time step. The live /book-a-session page already sends both (checked in its code on 3 December 2026; keep them if the form changes):
 
-- `booking_time_selected` from the "Earliest time" shortcut too, not only from calendar picks.
-- `booking_no_availability` when a therapist has no times in the next 12 months.
+- `booking_time_selected`, from calendar picks and from the "Earliest time" shortcut.
+- `booking_no_availability`, when the chosen therapist has no open times.
 
-The endpoint already accepts both, and `booking_therapist_unavailable` (not taking bookings, or wrong id).
+The endpoint also accepts `booking_therapist_unavailable` (not taking bookings, or wrong id).
 
 **Free calls from the hub.** The hub's "Can't find a time that suits?" links to `https://fettle.ie/free-consultation/?fs=<session id>`. To count the calls that follow, on /free-consultation:
 
@@ -240,7 +240,7 @@ Separately: in testing, GA cookies were set before any banner click. Someone sho
 - **`src/lib/booking/funnel.ts`** is the hub's copy of the forwarder. The wizard's `track()` (`src/lib/booking/analytics.ts`) passes every event to it, so `/book` sends `flow: "hub"` with `booking_flow: "hub_quiz"`. `stripe-success-conversion` and `consultation_reserved` are not sent, because they carry personal data.
 - **Bundle hand-off:** `src/main.tsx` calls `captureFunnelSessionFromUrl()` before routing, so `?fs=` survives a redirect to `/login`. A bundle bought afterwards is reported as `booking_bundle_purchased` under the website's session.
 - **Bundle purchases** are reported from each place that confirms one: `PackagePaymentForm`, `usePaymentRedirectReturn` and the wizard's `confirmBundlePayment`. The `event_id` is `bp_<PaymentIntent id>`, so a purchase is stored once even if two of them run.
-- **"Can't find a time that suits?"** (`src/components/book/TimeHelp.tsx`) sits under the calendar on Date & time, and under the "no open times" message. When opened, it checks up to 6 other therapists for the same service, in matching order, and shows up to 3 with an earlier time (respecting the morning/afternoon/evening filter), plus a free call link. Taking another therapist's time keeps the client on Date & time with that time picked. Events: `booking_time_help_opened`, `booking_time_help_therapist`, `booking_time_help_call`.
+- **"Can't find a time that suits?"** (`src/components/book/TimeHelp.tsx`) sits under the calendar on Date & time, and under the "no open times" message. When opened, it checks up to 6 other therapists for the same service, in matching order, and shows up to 3 with an earlier time (respecting the morning/afternoon/evening filter), plus a free call link. Clients who already have a session with the chosen therapist (past or booked, not cancelled) and psychology consultations get only the free call. Taking another therapist's time keeps the client on Date & time with that time picked. Events: `booking_time_help_opened`, `booking_time_help_therapist`, `booking_time_help_call`.
 - Local dev runs are sent with `is_test: true`. Vercel preview origins aren't allowed, so previews send nothing.
 
 ## 9. How the Booking funnel tab counts
@@ -273,7 +273,7 @@ The tab is `src/components/admin/analytics/FunnelBoard.tsx`. Its data comes from
   - saw no open times (`booking_no_availability`);
   - didn't pick a time (neither).
 
-  The hub sends both events from 1 December 2026. The website sends `booking_time_selected` for calendar picks but not for its "Earliest time" shortcut, and doesn't send `booking_no_availability` yet, so its split is incomplete until the website developer adds them (section 4).
+  The hub sends both events from 1 December 2026, so earlier hub visits show as "didn't pick a time". The website sends both too, including for its "Earliest time" shortcut (section 4); we don't have the date it started.
 - **"Can't find a time that suits?"** has its own line under Date & time: how many opened it, took another therapist's time (and booked), and went to the free call page (and booked a call, once the website sends `booking_free_call_booked`). Visitors who left on Date & time after clicking the free call are listed as "went to the free call page", not "didn't pick a time".
 - **Time on a step** is the time from one screen to the next, added up per visit (going back and forth counts every visit to the screen), shown as the average and the median over the visits that have one.
   - Only visitors who **moved on** are timed. Someone who leaves on a screen has no end time, so they aren't included.

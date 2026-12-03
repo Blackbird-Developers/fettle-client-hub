@@ -12,7 +12,7 @@ import { BookingWizard } from "./BookingWizard";
 
 const data = vi.hoisted(() => ({
   therapists: [] as TherapistRow[],
-  appointments: [] as { canceled: boolean; phone: string; datetime: string }[],
+  appointments: [] as { canceled: boolean; phone: string; datetime: string; calendarID?: number }[],
   days: [] as { date: string; times: string[] }[],
 }));
 
@@ -222,6 +222,19 @@ describe("BookingWizard", () => {
     expect(await screen.findByRole("heading", { name: "Have you had therapy before?" })).toBeInTheDocument();
     expect(screen.getByText("It just helps Una know where to start.", { exact: false })).toBeInTheDocument();
     expect(events()).toEqual(expect.arrayContaining(["booking_time_help_opened", "booking_time_help_therapist"]));
+  });
+
+  it("offers only the free call to a client already seeing the therapist", async () => {
+    const user = userEvent.setup();
+    data.therapists = [elaine, { ...elaine, id: 8, name: "Una Walsh", calendarid: "999", appointmentidindividual: "222" }];
+    earlier.slot = { date: data.days[0].date, time: data.days[0].times[0] };
+    data.appointments = [{ canceled: false, phone: "", datetime: "2026-01-05T10:00:00+0000", calendarID: 4567890 }];
+    renderWizard("?therapist=4567890&service=individual");
+    await user.click(await screen.findByRole("button", { name: "Let’s begin →" }));
+    await user.click(await screen.findByRole("button", { name: "Can’t find a time that suits?" }));
+    expect(screen.getByRole("link", { name: /Book a free call instead/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Una Walsh/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/earlier time/i)).not.toBeInTheDocument();
   });
 
   it("tells the booking funnel when a therapist has no open times", async () => {

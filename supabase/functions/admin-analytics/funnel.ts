@@ -314,8 +314,7 @@ export interface FunnelReport {
   } | null;
   /**
    * Visitors whose furthest step was Date & time, split by what they did
-   * there. The website doesn't send a time pick for its "Earliest time"
-   * shortcut, so its "picked a time" count can be low.
+   * there. Hub visits before 1 December 2026 count as "didn't pick a time".
    */
   slotExits: { left: number; freeCall: number; pickedTime: number; noTimes: number; noPick: number };
   /**

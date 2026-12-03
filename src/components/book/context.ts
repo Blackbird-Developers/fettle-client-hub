@@ -80,6 +80,8 @@ export interface WizardApi {
 
   clientFirstName: string;
   hasPastSessions: boolean;
+  /** The client has a session, past or booked, with the chosen therapist. */
+  seesTherapist: boolean;
   /** Phone found on the client's latest Acuity appointment. */
   knownPhone: string;
 

@@ -26,7 +26,7 @@ export const ALLOWED_EVENTS = new Set([
   "booking_bundle_handoff",
   // hub: bundle bought by someone who arrived from that hand-off
   "booking_bundle_purchased",
-  // dead ends (the hub sends no_availability; the website may add both)
+  // dead ends (the hub and the website send no_availability)
   "booking_no_availability",
   "booking_therapist_unavailable",
   // hub: "Can't find a time that suits?" on Date & time, and what was chosen there
