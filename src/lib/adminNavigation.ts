@@ -1,5 +1,6 @@
 import {
   Bell,
+  CalendarSearch,
   ClipboardList,
   Flame,
   History,
@@ -23,6 +24,7 @@ import { PROGRESSION_RANGES } from "../../supabase/functions/admin-customer-insi
 export type AdminSectionId =
   | "overview"
   | "inbox"
+  | "availability"
   | "sales-tasks"
   | "leads"
   | "no-answer"
@@ -89,6 +91,13 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     href: "/admin/inbox",
     icon: Inbox,
     description: "Live chat with visitors on fettle.ie: reply, assign and close conversations.",
+  },
+  {
+    id: "availability",
+    name: "Availability",
+    href: "/admin/availability",
+    icon: CalendarSearch,
+    description: "Who's free and when, to check while you're talking to a client.",
   },
   {
     id: "sales-tasks",
