@@ -265,7 +265,7 @@ The tab is `src/components/admin/analytics/FunnelBoard.tsx`. Its data comes from
   - saw no open times (`booking_no_availability`);
   - didn't pick a time (neither).
 
-  The hub sends both events from 30 November 2026. The website sends `booking_time_selected` for calendar picks but not for its "Earliest time" shortcut, and doesn't send `booking_no_availability` yet, so its split is incomplete until the website developer adds them (section 4).
+  The hub sends both events from 1 December 2026. The website sends `booking_time_selected` for calendar picks but not for its "Earliest time" shortcut, and doesn't send `booking_no_availability` yet, so its split is incomplete until the website developer adds them (section 4).
 - **Filters** are kept in the URL (`fflow`, `fpath`, `fservice`, `ftherapist`, `fdevice`), so a filtered view can be shared as a link. The tab shows at most one year.
 
 ## 10. Deploying
