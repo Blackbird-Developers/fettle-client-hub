@@ -424,6 +424,8 @@ export function PackageBookingModal({
             }}
           >
             <PackagePaymentForm
+              clientSecret={clientSecret}
+              stripePromise={stripePromise}
               paymentIntentId={paymentIntentId}
               amount={paymentAmount}
               packageName={selectedPackage?.name || ''}

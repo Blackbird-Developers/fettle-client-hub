@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
-import { type Stripe, type StripeElementsOptions, loadStripe } from '@stripe/stripe-js';
+import { type Stripe, type StripeElements, type StripeElementsOptions, loadStripe } from '@stripe/stripe-js';
 import { Check, Loader2, Lock, ShieldCheck } from 'lucide-react';
+import { ExpressCheckout } from '@/components/booking/ExpressCheckout';
+import { paymentElementOptions } from '@/lib/booking/expressCheckout';
 import { useInvalidateSlots } from '@/hooks/useTherapistSlots';
 import { recheckSlot } from '@/lib/booking/availability';
 import { track } from '@/lib/booking/analytics';
@@ -614,9 +616,16 @@ function CardForm({
       });
       return;
     }
-    if (!(await slotStillFree())) return;
-    track('booking_payment_submitted', w.therapistName, {});
+    await payWith(stripe, elements, 'form');
+  };
 
+  /**
+   * The payment itself, for the Pay button (the card form's Elements) and the
+   * Apple Pay / Google Pay / Link buttons (their own Elements group). True
+   * when the payment went through or is waiting on the customer.
+   */
+  const payWith = async (stripe: Stripe, elements: StripeElements, method: 'form' | 'express'): Promise<boolean> => {
+    // Validate first: for a wallet this must come straight after the sheet is approved.
     const submitted = await elements.submit();
     if (submitted.error) {
       setBusy(null);
@@ -625,8 +634,10 @@ function CardForm({
         'Payment not completed',
         submitted.error.message || 'Your payment didn’t go through. Please try again.'
       );
-      return;
+      return false;
     }
+    if (!(await slotStillFree())) return false;
+    track('booking_payment_submitted', w.therapistName, { method });
 
     savePendingPayment({ kind: checkout.kind, paymentIntentId: checkout.paymentIntentId, entry: w.entry, state: w.state });
     setBusy('Processing payment…');
@@ -639,26 +650,35 @@ function CardForm({
       setBusy(null);
       clearPendingPayment();
       fail('stripe_confirm_error', 'Payment not completed', error.message || 'Your payment didn’t go through. Please try again.');
-      return;
+      return false;
     }
     const status = paymentIntent?.status ?? 'unknown';
     if (status === 'requires_action') {
       setBusy('Waiting for verification…');
-      return;
+      return true;
     }
     if (status === 'succeeded' || status === 'requires_capture' || status === 'processing') {
       await finishPaid(checkout.kind, checkout.paymentIntentId, checkout.amountCents, status);
-      return;
+      return true;
     }
     setBusy(null);
     clearPendingPayment();
     fail('unexpected_payment_status', 'Payment not completed', 'Your payment didn’t go through. Please try again.', status);
+    return false;
   };
 
   return (
     <>
+      <ExpressCheckout
+        stripe={getStripe()}
+        clientSecret={checkout.clientSecret}
+        appearance={APPEARANCE}
+        fonts={FONTS}
+        disabled={!!busy}
+        onConfirm={(elements, stripe) => payWith(stripe, elements, 'express')}
+      />
       <div style={{ opacity: busy ? 0.6 : 1, pointerEvents: busy ? 'none' : undefined }}>
-        <PaymentElement options={{ layout: 'tabs' }} onReady={() => setReady(true)} />
+        <PaymentElement options={paymentElementOptions({ layout: 'tabs' })} onReady={() => setReady(true)} />
       </div>
       <div className="bw-actions">
         <button type="button" className="bw-btn bw-btn-primary bw-btn-block" onClick={pay} disabled={!!busy}>

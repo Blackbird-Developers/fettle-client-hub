@@ -3472,6 +3472,8 @@ export function BookingModal({
                             },
                         }}>
                         <PaymentForm
+                            clientSecret={clientSecret}
+                            stripePromise={stripePromise}
                             paymentIntentId={paymentIntentId}
                             amount={paymentAmount}
                             onSuccess={handlePaymentSuccess}

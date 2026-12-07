@@ -27,7 +27,9 @@ const data = vi.hoisted(() => ({
   slotFree: true,
   confirmStatus: "succeeded",
   referralCents: 0,
+  wallets: false,
 }));
+const paymentFailed = vi.hoisted(() => vi.fn());
 
 const checkout = vi.hoisted(() => ({
   createSessionIntent: vi.fn(),
@@ -100,6 +102,21 @@ vi.mock("@stripe/react-stripe-js", () => ({
     useEffect(() => onReady?.(), [onReady]);
     return <div>Card form</div>;
   },
+  // A stand-in wallet button: "ready" lists Google Pay when data.wallets is on.
+  ExpressCheckoutElement: ({
+    onReady,
+    onConfirm,
+  }: {
+    onReady?: (e: { availablePaymentMethods?: Record<string, boolean> }) => void;
+    onConfirm?: (e: { paymentFailed: typeof paymentFailed }) => void;
+  }) => {
+    useEffect(() => onReady?.({ availablePaymentMethods: data.wallets ? { googlePay: true, applePay: false } : undefined }), [onReady]);
+    return (
+      <button type="button" onClick={() => onConfirm?.({ paymentFailed })}>
+        Book with GPay
+      </button>
+    );
+  },
   useStripe: () => ({ confirmPayment }),
   useElements: () => ({ submit: async () => ({}) }),
 }));
@@ -165,6 +182,7 @@ beforeEach(() => {
   data.slotFree = true;
   data.referralCents = 0;
   data.confirmStatus = "succeeded";
+  data.wallets = false;
   const day = addDaysToKey(dublinDateKey(new Date()), 2);
   data.days = [{ date: day, times: [`${day}T18:00:00+0000`] }];
   checkout.createSessionIntent.mockResolvedValue({
@@ -432,5 +450,48 @@ describe("Pay step", () => {
     await walkToPay(user, /3-session bundle/);
     await user.click(await screen.findByRole("button", { name: /Pay €271\.50/ }));
     expect(await screen.findByText("That time was just taken. Your bundle is saved — choose another time.")).toBeInTheDocument();
+  });
+
+  describe("Apple Pay / Google Pay buttons", () => {
+    it("pays with a wallet and books, through the same path as the Pay button", async () => {
+      const user = userEvent.setup();
+      data.wallets = true;
+      await walkToPay(user, /Single session/);
+      expect(screen.getByText("Or pay another way")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Book with GPay" }));
+      expect(await screen.findByRole("heading", { name: "You’re booked, Sarah!" })).toBeInTheDocument();
+      expect(confirmPayment).toHaveBeenCalledTimes(1);
+      expect(checkout.completeSessionPayment).toHaveBeenCalledWith("pi_1");
+      expect(paymentFailed).not.toHaveBeenCalled();
+    });
+
+    it("closes the wallet sheet as failed when the time was just taken", async () => {
+      const user = userEvent.setup();
+      data.wallets = true;
+      data.slotFree = false;
+      await walkToPay(user, /Single session/);
+      await user.click(screen.getByRole("button", { name: "Book with GPay" }));
+      expect(await screen.findByText(/You have not been charged\. Please choose another time\./)).toBeInTheDocument();
+      expect(paymentFailed).toHaveBeenCalledWith({ reason: "fail" });
+      expect(confirmPayment).not.toHaveBeenCalled();
+    });
+
+    it("closes the wallet sheet as failed when Stripe declines", async () => {
+      const user = userEvent.setup();
+      data.wallets = true;
+      confirmPayment.mockResolvedValueOnce({ error: { message: "Your card was declined." } } as never);
+      await walkToPay(user, /Single session/);
+      await user.click(screen.getByRole("button", { name: "Book with GPay" }));
+      expect(await screen.findByText("Your card was declined.")).toBeInTheDocument();
+      expect(paymentFailed).toHaveBeenCalledWith({ reason: "fail" });
+      expect(checkout.completeSessionPayment).not.toHaveBeenCalled();
+    });
+
+    it("hides the wallet block when the browser has no wallet", async () => {
+      const user = userEvent.setup();
+      await walkToPay(user, /Single session/);
+      expect(screen.queryByText("Or pay another way")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Book with GPay" })).not.toBeInTheDocument();
+    });
   });
 });
