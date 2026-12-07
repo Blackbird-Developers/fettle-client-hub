@@ -28,6 +28,7 @@ import {
   PATH_LABELS,
   failReasonLabel,
   formatPct,
+  formatSeconds,
   funnelQuery,
   funnelRange,
   readFunnelFilters,
@@ -300,10 +301,25 @@ function FunnelContent({
                     style={{ width: `${(s.sessions / max) * 100}%`, backgroundColor: SERIES_COLORS[0] }}
                   />
                 </div>
+                {s.time && (
+                  <p className="text-xs text-muted-foreground">
+                    Average time {formatSeconds(s.time.avgSeconds)} · median {formatSeconds(s.time.medianSeconds)} (
+                    {s.time.visits} timed)
+                  </p>
+                )}
                 {s.stage === "slot" && f.slotExits.left > 0 && (
                   <p className="text-xs text-muted-foreground">
                     {f.slotExits.left} left here: {f.slotExits.pickedTime} picked a time but didn't continue ·{" "}
-                    {f.slotExits.noTimes} saw no open times · {f.slotExits.noPick} didn't pick a time.
+                    {f.slotExits.noTimes} saw no open times · {f.slotExits.noPick} didn't pick a time
+                    {f.slotExits.freeCall > 0 && ` · ${f.slotExits.freeCall} went to the free call page`}.
+                  </p>
+                )}
+                {/* Missing until admin-analytics is redeployed. */}
+                {s.stage === "slot" && f.timeHelp?.opened > 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    {f.timeHelp.opened} opened "Can't find a time that suits?": {f.timeHelp.therapist} took another
+                    therapist's time ({f.timeHelp.therapistBooked} booked) · {f.timeHelp.call} went to the free call page
+                    {f.timeHelp.callBooked > 0 && ` (${f.timeHelp.callBooked} booked a call)`}.
                   </p>
                 )}
               </li>
@@ -314,9 +330,13 @@ function FunnelContent({
           Each visit counts up to the furthest step it reached. Steps a visitor never sees still count as passed:
           "Who it's for" when the therapist offers one service, the plan for psychologists, and Review and Pay for
           website bundle buyers, who pay in My Fettle. {f.outcomes.bundleHandoffs} visitors were sent to My Fettle for
-          a bundle; {f.outcomes.bundlesBought} bought it. The hub reports time picks and "no open times" from 30
-          November 2026, so earlier hub visits show as "didn't pick a time". The website doesn't yet report "no open
-          times", or a pick made with its "Earliest time" shortcut.
+          a bundle; {f.outcomes.bundlesBought} bought it. The hub reports time picks and "no open times" from 1
+          December 2026, so earlier hub visits show as "didn't pick a time".
+        </p>
+        <p className="text-xs text-muted-foreground">
+          Time on a step is counted only for visitors who moved on to another screen, so the time spent by people who
+          left there isn't included. Gaps under a second or over 30 minutes are ignored. "Pressed Let's begin" is the
+          time on the questions before Date &amp; time; "Pressed Pay" is the wait for the payment to finish.
         </p>
       </section>
 

@@ -8,7 +8,17 @@
 // time). Having every time up front lets the calendar fade days with no
 // morning/afternoon/evening times and the earliest card honour the filter.
 
-import { type AvailableDay, addMonthsToKey, cleanDays, dublinDateKey, isDayAllowed, isSlotStillOpen } from './time';
+import {
+  type AvailableDay,
+  type TimeOfDayFilter,
+  addMonthsToKey,
+  cleanDays,
+  dublinDateKey,
+  earliestSlot,
+  isDayAllowed,
+  isSlotStillOpen,
+  slotDateKey,
+} from './time';
 
 const ACUITY_BASE = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/acuity`;
 const ACUITY_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
@@ -130,6 +140,37 @@ export async function findEarliestSlot(
     for (const date of dates.slice(0, EARLIEST_DAYS_PROBED)) {
       const [day] = cleanDays([{ date, times: await fetchDayTimes(source, date) }], rules);
       if (day) return { date: day.date, time: day.times[0] };
+    }
+  }
+  return null;
+}
+
+/** Open days looked at per therapist when searching for an earlier time. */
+const EARLIER_DAYS_PROBED = 6;
+
+/**
+ * First open time matching the time-of-day filter that is earlier than
+ * `before` (an Acuity ISO slot; null = any time in the range), or null.
+ * Stops after a few open days, so it can miss a rare later match.
+ */
+export async function findEarlierSlot(
+  source: SlotSource,
+  before: string | null,
+  filter: TimeOfDayFilter,
+  now: Date = new Date()
+): Promise<{ date: string; time: string } | null> {
+  const rules = { psychologist: source.psychologist, now };
+  const lastDay = before ? slotDateKey(before) : null;
+  const start = dublinDateKey(now).slice(0, 7);
+  let probes = EARLIER_DAYS_PROBED;
+  for (let i = 0; i < MONTHS_AHEAD; i++) {
+    const month = addMonthsToKey(start, i);
+    if (lastDay && month > lastDay.slice(0, 7)) return null;
+    const dates = (await fetchMonthDates(source, month)).filter((d) => isDayAllowed(d, rules) && (!lastDay || d <= lastDay));
+    for (const date of dates) {
+      if (probes-- <= 0) return null;
+      const found = earliestSlot(cleanDays([{ date, times: await fetchDayTimes(source, date) }], rules), filter);
+      if (found) return before && Date.parse(found.time) >= Date.parse(before) ? null : found;
     }
   }
   return null;

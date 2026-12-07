@@ -39,6 +39,7 @@ import {
   phaseOf,
   resolveStep,
   saveWizard,
+  withTherapistAndSlot,
 } from '@/lib/booking/wizard';
 import { type BookingRequest, completeSessionPayment, confirmBundlePayment } from './checkout';
 import { type BookedInfo, type BookingResult, type PaymentResume, type WizardApi, WizardContext } from './context';
@@ -120,7 +121,9 @@ export function BookingWizard() {
       : null
   );
   const pendingReturn = useRef(returnInfo.current ? loadPendingPayment(returnInfo.current.paymentIntentId) : null);
-  const forceMatching = !!(state ?? pendingReturn.current?.state ?? loadWizard(entry, owner))?.switchedToMatching;
+  const known = state ?? pendingReturn.current?.state ?? loadWizard(entry, owner);
+  const forceMatching = !!known?.switchedToMatching;
+  const switchedTherapistId = known?.switchedTherapistId ?? null;
   const [booked, setBookedState] = useState<BookedInfo | null>(null);
   const [message, setMessage] = useState<WizardMessage | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -137,8 +140,10 @@ export function BookingWizard() {
   // ---- Therapist ----
   const mode: 'chosen' | 'matching' = forceMatching || !therapistParam ? 'matching' : 'chosen';
   const linkTherapist = useMemo(
-    () => (therapistParam ? findTherapist(therapistParam, dir.therapists) : null),
-    [therapistParam, dir.therapists]
+    () =>
+      dir.therapists.find((t) => switchedTherapistId !== null && String(t.id) === switchedTherapistId) ??
+      (therapistParam ? findTherapist(therapistParam, dir.therapists) : null),
+    [therapistParam, switchedTherapistId, dir.therapists]
   );
   const blocked =
     mode === 'chosen' && !dir.loading
@@ -289,6 +294,16 @@ export function BookingWizard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, !!state]);
 
+  // Taking another therapist's time redraws the same step, so focus its heading again.
+  const shownTherapist = useRef(state?.therapistId ?? null);
+  useEffect(() => {
+    const changed = shownTherapist.current !== null && shownTherapist.current !== state?.therapistId;
+    shownTherapist.current = state?.therapistId ?? null;
+    if (!changed || step !== 'slot') return;
+    headingRef.current?.focus({ preventScroll: true });
+    document.getElementById('bw-card')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+  }, [state?.therapistId, step]);
+
   const update = useCallback((fn: (s: WizardState) => WizardState) => setState((s) => (s ? fn(s) : s)), []);
 
   // ---- Booking details derived from the answers ----
@@ -423,6 +438,8 @@ export function BookingWizard() {
     );
     goTo('who');
   };
+  const switchTherapist = (id: string, slot: string) =>
+    update((s) => withTherapistAndSlot(s, id, slot, mode === 'matching'));
   const completeBooking = (r: BookingResult) => {
     if (!state?.slot) return;
     const slot = state.slot;
@@ -575,6 +592,7 @@ export function BookingWizard() {
     mode,
     blocked,
     startMatching,
+    switchTherapist,
     therapists: dir.therapists,
     publicTypeIds: dir.publicTypeIds,
     typeById: dir.typeById,
@@ -592,6 +610,7 @@ export function BookingWizard() {
     total: selectedPlan?.total ?? 0,
     clientFirstName: state.details.firstName.trim() || profile?.first_name?.trim() || '',
     hasPastSessions,
+    seesTherapist: calendarId !== null && active.some((a) => String(a.calendarID) === String(calendarId)),
     knownPhone,
     credits,
     activeBundles: activePackages,
@@ -630,7 +649,7 @@ export function BookingWizard() {
                 }
               />
             )}
-            <div key={step} className={`bw-step${direction === 'back' ? ' is-back' : ''}`} aria-live="polite">
+            <div key={step === 'slot' ? `slot-${therapist?.id}` : step} className={`bw-step${direction === 'back' ? ' is-back' : ''}`} aria-live="polite">
               <Step />
             </div>
           </main>

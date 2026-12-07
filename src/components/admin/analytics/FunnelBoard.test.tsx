@@ -92,6 +92,27 @@ describe("FunnelBoard", () => {
     expect(screen.getByText("Google")).toBeTruthy();
   });
 
+  it("shows time per step and what followed the time help", () => {
+    state.data = response([
+      s({ stepSeconds: { "step:slot": 80 }, markers: [...FULL, "booking_time_help_opened", "booking_time_help_therapist"] }),
+      s({ markers: ["booking_page_view", "step:slot", "booking_time_help_opened", "booking_time_help_call"] }),
+    ]);
+    renderBoard();
+    expect(screen.getByText(/Average time 1m 20s · median 1m 20s/)).toBeTruthy();
+    expect(screen.getByText(/1 took another therapist's time \(1 booked\) · 1 went to the free call page/)).toBeTruthy();
+    expect(screen.getByText(/1 left here:.* · 1 went to the free call page/)).toBeTruthy();
+  });
+
+  it("still works with an admin-analytics from before step times and time help", () => {
+    const old = response([s({}), s({ markers: ["booking_page_view", "step:slot"] })]);
+    delete (old.funnel as Partial<typeof old.funnel>).timeHelp;
+    old.funnel.stages.forEach((stage) => delete (stage as Partial<typeof stage>).time);
+    delete (old.funnel.slotExits as Partial<typeof old.funnel.slotExits>).freeCall;
+    state.data = old;
+    renderBoard();
+    expect(screen.getByText(/1 left here: .* 1 didn't pick a time\./)).toBeTruthy();
+  });
+
   it("filters by therapist when a name is clicked, and sends it in the query", async () => {
     state.data = response([s({})]);
     renderBoard();
