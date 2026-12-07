@@ -10,6 +10,7 @@ import type { AnalyticsCustomersResponse, AnalyticsResponse } from "@/lib/adminA
 import type { FunnelResponse } from "@/lib/adminFunnel";
 import type { MarketingResponse } from "@/lib/adminMarketing";
 import type { ConsultationsResponse } from "@/lib/adminConsultations";
+import type { ChurnCustomersResponse, ChurnResponse } from "@/lib/adminChurn";
 import type { PeriodsResponse } from "@/lib/adminWorklists";
 import {
   type CustomerFollowup,
@@ -680,6 +681,33 @@ export function useAdminConsultations(query: string, enabled = true) {
     queryFn: () => fetchAdminFunction("admin-analytics", query),
     enabled: isAdmin === true && enabled,
     placeholderData: keepPreviousData,
+    staleTime: 1000 * 60 * 5,
+    refetchOnWindowFocus: false,
+    retry: ACUITY_QUERY_OPTIONS.retry,
+  });
+}
+
+// The Churn tab (admin-analytics?action=churn).
+export function useAdminChurn(query: string, enabled = true) {
+  const { data: isAdmin } = useIsAdmin();
+  return useQuery<ChurnResponse, ApiError>({
+    queryKey: ["admin-analytics-churn", query],
+    queryFn: () => fetchAdminFunction("admin-analytics", query),
+    enabled: isAdmin === true && enabled,
+    placeholderData: keepPreviousData,
+    staleTime: 1000 * 60 * 5,
+    refetchOnWindowFocus: false,
+    retry: ACUITY_QUERY_OPTIONS.retry,
+  });
+}
+
+// The clients behind the Churn tab's numbers; null = closed.
+export function useChurnCustomers(query: string | null) {
+  const { data: isAdmin } = useIsAdmin();
+  return useQuery<ChurnCustomersResponse, ApiError>({
+    queryKey: ["admin-analytics-churn-customers", query],
+    queryFn: () => fetchAdminFunction("admin-analytics", query!),
+    enabled: isAdmin === true && query !== null,
     staleTime: 1000 * 60 * 5,
     refetchOnWindowFocus: false,
     retry: ACUITY_QUERY_OPTIONS.retry,

@@ -32,6 +32,7 @@ import {
   TRACKING_START,
   defaultGroupBy,
 } from "../../../../supabase/functions/admin-analytics/logic.ts";
+import { ChurnBoard } from "./ChurnBoard";
 import { ConsultationsBoard } from "./ConsultationsBoard";
 import { CustomersBoard } from "./CustomersBoard";
 import { FunnelBoard } from "./FunnelBoard";
@@ -83,7 +84,7 @@ function BoardsSkeleton() {
   );
 }
 
-/** The Overview's analytics: shared controls, then the Progression, Customers, Free consultations, Booking funnel and Marketing boards. */
+/** The Overview's analytics: shared controls, then the Progression, Customers, Free consultations, Churn, Booking funnel and Marketing boards. */
 export function AnalyticsBoards() {
   const [searchParams, setSearchParams] = useSearchParams();
   const today = todayInDublin();
@@ -96,9 +97,11 @@ export function AnalyticsBoards() {
   // Free consultations: own data, own Day / Week / Month choice; shares the
   // range, comparison and conversion window.
   const isConsultations = settings.board === "consultations";
+  // Churn: own data, monthly only; shares the range and comparison.
+  const isChurn = settings.board === "churn";
   const { data, error, isPending, isFetching, refetch } = useAdminAnalytics(
     analyticsQuery(settings),
-    !isFunnel && !isMarketing && !isConsultations
+    !isFunnel && !isMarketing && !isConsultations && !isChurn
   );
   const calendars = [...(data?.data.calendars ?? [])];
   // A calendar from a shared link that the list no longer has still shows.
@@ -146,7 +149,7 @@ export function AnalyticsBoards() {
               clampPresets
             />
           </div>
-          {!isFunnel && !isConsultations && (
+          {!isFunnel && !isConsultations && !isChurn && (
             <>
               <div className="space-y-1">
                 <span id="analytics-group" className="block text-xs font-medium">
@@ -235,7 +238,11 @@ export function AnalyticsBoards() {
           ))}
         </TabsList>
 
-        {isConsultations ? (
+        {isChurn ? (
+          <TabsContent value="churn" className="mt-0">
+            <ChurnBoard range={settings.range} compare={settings.compare} />
+          </TabsContent>
+        ) : isConsultations ? (
           <TabsContent value="consultations" className="mt-0">
             <ConsultationsBoard
               range={settings.range}

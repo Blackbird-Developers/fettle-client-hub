@@ -14,6 +14,10 @@
 //   GET ?action=marketing&from&to[&group][&compare]
 //       → the Marketing tab (ad spend and results from marketing_daily, filled
 //         by marketing-sync, against new customers; see ./marketing.ts)
+//   GET ?action=churn&from&to[&compare]
+//       → the Churn tab (counts only; see ./churn.ts)
+//   GET ?action=churn-customers&from&to
+//       → the clients behind the Churn tab's numbers (names and contact details)
 //
 // PRIVACY: the customers response holds client names, emails and phones for
 // admins; logs stay counts-only. All definitions live in ./logic.ts (tested).
@@ -40,6 +44,7 @@ import {
   returningMinGapDays,
   segmentMembers,
 } from "./logic.ts";
+import { churnReport, entriesIn, parseChurnParams, parseFollowups, therapyHistories } from "./churn.ts";
 import { consultationReport, parseConsultationParams, parseConsultationRows } from "./consultations.ts";
 import {
   adoptionPeriodTotals,
@@ -103,6 +108,24 @@ async function fetchPortalEmails(db: SupabaseClient): Promise<Set<string>> {
     if (!data || data.length < 1000) break;
   }
   return buildPortalEmailSet(emails);
+}
+
+/** Staff outcomes for the Churn tab; null when the follow-ups table isn't there yet. */
+async function fetchFollowups(db: SupabaseClient): Promise<unknown[] | null> {
+  const rows: unknown[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db
+      .from("customer_followups")
+      .select("customer_key, outcome, outcome_at, not_continuing_reasons, follow_up_due")
+      .order("customer_key")
+      .range(from, from + 999);
+    if (error) {
+      if (error.code === "42P01" || error.code === "42703") return null;
+      throw new Error(`Failed to read follow-ups: ${error.code}`);
+    }
+    rows.push(...(data ?? []));
+    if (!data || data.length < 1000) return rows;
+  }
 }
 
 /** Who made the booking, for the list. */
@@ -281,6 +304,77 @@ serve(async (req) => {
           historyFrom: acuityState.backfilled_from,
         },
         params: consultationParams,
+        ...report,
+      });
+    }
+
+    // Churn tab: paid therapy clients who went 30 days with nothing booked,
+    // from the Acuity copy plus the outcomes staff recorded.
+    if (search.get("action") === "churn" || search.get("action") === "churn-customers") {
+      const churnParams = parseChurnParams(search);
+      if (typeof churnParams === "string") return json({ error: churnParams }, 400);
+      const startedAt = Date.now();
+      const db = createClient(supabaseUrl, supabaseServiceKey);
+      const [
+        { data: acuityState, error: acuityStateError },
+        { data: rawSessions, error: sessionsError },
+        { data: rawCalendars, error: calendarsError },
+        rawFollowups,
+      ] = await Promise.all([
+        db.from("acuity_sync_state").select("last_refreshed_at, backfill_complete, backfilled_from").eq("id", true).maybeSingle(),
+        db.rpc("admin_analytics_sessions"),
+        db.rpc("admin_analytics_calendars"),
+        fetchFollowups(db),
+      ]);
+      if (acuityStateError) throw new Error(`Failed to read sync state: ${acuityStateError.code}`);
+      if (!acuityState?.last_refreshed_at) return json({ error: NOT_BUILT_MESSAGE });
+      if (sessionsError) throw new Error(`Failed to read sessions: ${sessionsError.code}`);
+      if (calendarsError) throw new Error(`Failed to read calendars: ${calendarsError.code}`);
+
+      const histories = buildHistories(parseSessionRows(rawSessions));
+      const followups = parseFollowups(rawFollowups ?? []);
+      const calendars = parseCalendars(rawCalendars);
+
+      if (search.get("action") === "churn-customers") {
+        const { entries } = entriesIn(therapyHistories(histories), churnParams.range, followups, startedAt);
+        const listed = entries.filter((e) => e.check.status === "churned" || e.check.status === "paused");
+        const details = await fetchAppointments(db, listed.map((e) => e.session.id));
+        const names = new Map(calendars.map((c) => [c.id, c.name]));
+        const customers = listed.map((e) => {
+          const row = details.get(e.session.id);
+          const name = [row?.first_name, row?.last_name].map((p) => (p ?? "").trim()).filter(Boolean).join(" ");
+          return {
+            customerKey: e.customerKey,
+            name: name || null,
+            email: normalizeEmail(row?.email),
+            phone: row?.phone ?? null,
+            lastSessionAt: row?.datetime ?? new Date(e.session.at).toISOString(),
+            sessionType: row?.type ?? null,
+            service: e.service,
+            calendarId: e.session.calendarId,
+            therapist: e.session.calendarId === null ? null : (names.get(e.session.calendarId) ?? null),
+            sessionNumber: e.sessionNumber,
+            status: e.check.status,
+            churnedOn: e.check.churnedOn,
+            reasons: e.check.reasons,
+            nextSessionAt: e.check.cameBackAt === null ? null : new Date(e.check.cameBackAt).toISOString(),
+          };
+        });
+        console.log("admin-analytics churn-customers", { rows: customers.length, durationMs: Date.now() - startedAt });
+        return json({ generatedAt: new Date(startedAt).toISOString(), range: churnParams.range, customers });
+      }
+
+      const report = churnReport({ histories, followups, calendars, params: churnParams, now: startedAt });
+      console.log("admin-analytics churn", { clients: report.totals.active, durationMs: Date.now() - startedAt });
+      return json({
+        generatedAt: new Date(startedAt).toISOString(),
+        data: {
+          lastRefreshedAt: acuityState.last_refreshed_at,
+          historyComplete: acuityState.backfill_complete,
+          historyFrom: acuityState.backfilled_from,
+          reasonsAvailable: rawFollowups !== null,
+        },
+        params: churnParams,
         ...report,
       });
     }

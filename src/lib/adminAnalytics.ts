@@ -186,6 +186,7 @@ export const BOARDS = [
   { id: "progression", label: "Progression" },
   { id: "customers", label: "Customers" },
   { id: "consultations", label: "Free consultations" },
+  { id: "churn", label: "Churn" },
   { id: "funnel", label: "Booking funnel" },
   { id: "marketing", label: "Marketing" },
 ] as const;
