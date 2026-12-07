@@ -4,19 +4,25 @@ import {
   useStripe,
   useElements,
 } from '@stripe/react-stripe-js';
+import type { Stripe, StripeElements } from '@stripe/stripe-js';
+import { ExpressCheckout } from '@/components/booking/ExpressCheckout';
+import { paymentElementOptions } from '@/lib/booking/expressCheckout';
 import { Button } from '@/components/ui/button';
 import { Loader2, Lock, CreditCard, CheckCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 
 interface PaymentFormProps {
+  /** The PaymentIntent's client secret, for the Apple Pay / Google Pay / Link buttons. */
+  clientSecret?: string;
+  stripePromise?: Promise<Stripe | null> | null;
   paymentIntentId: string;
   amount: number;
   onSuccess: (result: { appointment: any; receiptUrl?: string }) => void;
   onBack: () => void;
 }
 
-export function PaymentForm({ paymentIntentId, amount, onSuccess, onBack }: PaymentFormProps) {
+export function PaymentForm({ clientSecret, stripePromise, paymentIntentId, amount, onSuccess, onBack }: PaymentFormProps) {
   const stripe = useStripe();
   const elements = useElements();
   const { toast } = useToast();
@@ -31,10 +37,15 @@ export function PaymentForm({ paymentIntentId, amount, onSuccess, onBack }: Paym
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!stripe || !elements) return;
+    await payWith(stripe, elements);
+  };
 
-    if (!stripe || !elements) {
-      return;
-    }
+  /**
+   * Pays with the card form's Elements (Pay button) or the wallet buttons'
+   * own Elements group. True when the payment went through.
+   */
+  const payWith = async (stripe: Stripe, elements: StripeElements): Promise<boolean> => {
 
     setIsProcessing(true);
 
@@ -143,6 +154,7 @@ export function PaymentForm({ paymentIntentId, amount, onSuccess, onBack }: Paym
         console.error('[PaymentForm Debug] Unexpected status:', paymentIntent.status);
         throw new Error('Your payment could not be completed. Please try again or contact hello@fettle.ie for support.');
       }
+      return true;
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Something went wrong. Please contact hello@fettle.ie for support.';
       const isSlotError = errorMessage.toLowerCase().includes('time slot') || errorMessage.toLowerCase().includes('no longer available');
@@ -158,6 +170,7 @@ export function PaymentForm({ paymentIntentId, amount, onSuccess, onBack }: Paym
         variant: 'destructive',
       });
       setPaymentSucceeded(false);
+      return false;
     } finally {
       setIsProcessing(false);
     }
@@ -190,12 +203,17 @@ export function PaymentForm({ paymentIntentId, amount, onSuccess, onBack }: Paym
         </div>
       </div>
 
-      <div className="rounded-lg border border-border p-4">
-        <PaymentElement 
-          options={{
-            layout: 'tabs',
-          }}
+      {clientSecret && stripePromise && (
+        <ExpressCheckout
+          stripe={stripePromise}
+          clientSecret={clientSecret}
+          disabled={isProcessing}
+          onConfirm={(elements, stripe) => payWith(stripe, elements)}
         />
+      )}
+
+      <div className="rounded-lg border border-border p-4">
+        <PaymentElement options={paymentElementOptions({ layout: 'tabs' })} />
       </div>
 
       <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground">

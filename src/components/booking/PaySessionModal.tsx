@@ -292,6 +292,8 @@ export function PaySessionModal({ session, open, onOpenChange }: PaySessionModal
               },
             }}>
             <SettlePaymentForm
+              clientSecret={clientSecret}
+              stripePromise={stripePromise}
               paymentIntentId={paymentIntentId}
               appointmentId={session.id}
               amount={amount}
