@@ -78,6 +78,7 @@ import {
 } from "@/lib/contactOutcomes";
 import { formatDate, formatDateTime, matchesSearch } from "@/lib/customerInsights";
 import { initialSearchFromUrl } from "@/lib/salesTasks";
+import { WhatsAppMenuItem } from "./WhatsAppAction";
 import {
   type NoAnswerSequence,
   type SequenceStatus,
@@ -484,7 +485,8 @@ function RowActions({
             <MoreHorizontal className="h-4 w-4" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuContent align="end" className="w-64">
+          <WhatsAppMenuItem phone={row.phone} customerName={row.name} context="no_answer" />
           <DropdownMenuItem className="gap-2" onSelect={() => setHistoryOpen(true)}>
             <History className="h-4 w-4" />
             Contact history

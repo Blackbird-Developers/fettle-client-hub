@@ -248,6 +248,7 @@ export function PsychiatryFollowUps() {
                     </TableCell>
                     <TableCell>
                       <FollowupActions
+                        whatsapp="psychiatry"
                         customerKey={row.key}
                         customerName={row.name}
                         followup={followupsByKey.get(row.key)}

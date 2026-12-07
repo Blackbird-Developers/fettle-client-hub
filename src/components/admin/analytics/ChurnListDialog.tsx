@@ -125,6 +125,7 @@ export function ChurnListDialog({ request, onClose }: { request: ChurnListReques
                           </TableCell>
                           <TableCell>
                             <FollowupActions
+                              whatsapp="churn"
                               customerKey={c.customerKey}
                               customerName={c.name}
                               followup={byKey.get(c.customerKey)}

@@ -96,6 +96,19 @@ import { SEGMENT_LABELS, type BundleSegment } from "../../../supabase/functions/
 import { paginate } from "@/lib/pagination";
 import { CustomerCell, StatTile } from "./CustomerInsightsShared";
 import { TablePagination } from "./TablePagination";
+import { WhatsAppButton } from "./WhatsAppAction";
+import type { WhatsAppContext } from "@/lib/whatsapp";
+
+// The WhatsApp message to start from for each kind of task.
+const TASK_WHATSAPP: Record<SalesTaskKind, WhatsAppContext> = {
+  progression: "progression",
+  bundle: "bundles",
+  followup: "continue_later",
+  no_answer: "no_answer",
+  hot_lead: "hot_lead",
+  psychiatry: "psychiatry",
+  assessment: "assessment",
+};
 
 const PRIORITY_STYLES: Record<SalesPriority, string> = {
   high: "border-red-200 bg-red-50 text-red-700",
@@ -627,6 +640,11 @@ function TaskItem({ task, today, note }: { task: SalesTask; today: string; note:
             <StickyNote className="mr-2 h-4 w-4" />
             {note ? "Edit note" : "Add note"}
           </Button>
+          <WhatsAppButton
+            phone={task.customer_phone}
+            customerName={task.customer_name}
+            context={TASK_WHATSAPP[task.kind as SalesTaskKind] ?? "general"}
+          />
           <Button size="sm" variant="ghost" asChild>
             <Link to={sourceHref(task)}>
               <ExternalLink className="mr-2 h-4 w-4" />
