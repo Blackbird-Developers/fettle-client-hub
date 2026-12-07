@@ -11,6 +11,7 @@ import type { FunnelResponse } from "@/lib/adminFunnel";
 import type { MarketingResponse } from "@/lib/adminMarketing";
 import type { ConsultationsResponse } from "@/lib/adminConsultations";
 import type { ChurnCustomersResponse, ChurnResponse } from "@/lib/adminChurn";
+import type { CohortsResponse } from "@/lib/adminCohorts";
 import type { PeriodsResponse } from "@/lib/adminWorklists";
 import {
   type CustomerFollowup,
@@ -694,6 +695,20 @@ export function useAdminChurn(query: string, enabled = true) {
     queryKey: ["admin-analytics-churn", query],
     queryFn: () => fetchAdminFunction("admin-analytics", query),
     enabled: isAdmin === true && enabled,
+    placeholderData: keepPreviousData,
+    staleTime: 1000 * 60 * 5,
+    refetchOnWindowFocus: false,
+    retry: ACUITY_QUERY_OPTIONS.retry,
+  });
+}
+
+// The Churn section's Cohorts page (admin-analytics?action=cohorts).
+export function useAdminCohorts(query: string) {
+  const { data: isAdmin } = useIsAdmin();
+  return useQuery<CohortsResponse, ApiError>({
+    queryKey: ["admin-analytics-cohorts", query],
+    queryFn: () => fetchAdminFunction("admin-analytics", query),
+    enabled: isAdmin === true,
     placeholderData: keepPreviousData,
     staleTime: 1000 * 60 * 5,
     refetchOnWindowFocus: false,

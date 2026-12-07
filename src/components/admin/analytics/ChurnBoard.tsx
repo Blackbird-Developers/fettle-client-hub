@@ -275,8 +275,8 @@ export function ChurnBoard({ range, compare }: { range: DateRange; compare: Boar
               </ChartContainer>
               <p className="text-xs text-muted-foreground">
                 Each month counts the clients whose last paid session that month was followed by {CHURN_DAYS} days with
-                nothing booked. Hollow points are still maturing: some clients there haven't had their {CHURN_DAYS} days
-                yet. The whole-period rate above is higher than most months, because a client who stayed one month and
+                nothing booked. A client only counts once their {CHURN_DAYS} days are up, whether they stayed or left, so
+                hollow points (still maturing) are based on the clients decided so far. The whole-period rate above is higher than most months, because a client who stayed one month and
                 left a later one counts as lost for the period.
               </p>
               <div className="overflow-x-auto rounded-md border border-border/50">
@@ -299,7 +299,10 @@ export function ChurnBoard({ range, compare }: { range: DateRange; compare: Boar
                       <TableRow key={p.key}>
                         <TableCell className="whitespace-nowrap">{describePeriod(p.key, "month")}</TableCell>
                         <TableCell className="tabular-nums">{p.counts.active}</TableCell>
-                        <TableCell className="whitespace-nowrap tabular-nums">{rateCell(p.counts)}</TableCell>
+                        <TableCell className="whitespace-nowrap tabular-nums">
+                          {rateCell(p.counts)}
+                          {!p.final && p.counts.rate !== null && <span className="text-xs text-muted-foreground"> so far</span>}
+                        </TableCell>
                         {CHURN_SERVICES.map((s) => (
                           <TableCell key={s} className="whitespace-nowrap tabular-nums">
                             {rateCell(p.byService[s])}

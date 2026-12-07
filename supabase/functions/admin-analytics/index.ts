@@ -18,6 +18,8 @@
 //       → the Churn tab (counts only; see ./churn.ts)
 //   GET ?action=churn-customers&from&to
 //       → the clients behind the Churn tab's numbers (names and contact details)
+//   GET ?action=cohorts[&count][&service][&calendar]
+//       → the Cohorts page (counts only; see ./cohorts.ts)
 //
 // PRIVACY: the customers response holds client names, emails and phones for
 // admins; logs stay counts-only. All definitions live in ./logic.ts (tested).
@@ -44,6 +46,7 @@ import {
   returningMinGapDays,
   segmentMembers,
 } from "./logic.ts";
+import { cohortReport, parseCohortParams } from "./cohorts.ts";
 import { churnReport, entriesIn, parseChurnParams, parseFollowups, therapyHistories } from "./churn.ts";
 import { consultationReport, parseConsultationParams, parseConsultationRows } from "./consultations.ts";
 import {
@@ -125,6 +128,24 @@ async function fetchFollowups(db: SupabaseClient): Promise<unknown[] | null> {
     }
     rows.push(...(data ?? []));
     if (!data || data.length < 1000) return rows;
+  }
+}
+
+/** Ids of sessions booked with a bundle code, for the Cohorts page. */
+async function fetchBundleSessionIds(db: SupabaseClient): Promise<Set<number>> {
+  const ids = new Set<number>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db
+      .from("acuity_appointments")
+      .select("id")
+      .not("certificate", "is", null)
+      .neq("certificate", "")
+      .eq("canceled", false)
+      .order("id")
+      .range(from, from + 999);
+    if (error) throw new Error(`Failed to read bundle sessions: ${error.code}`);
+    for (const row of data ?? []) ids.add(row.id);
+    if (!data || data.length < 1000) return ids;
   }
 }
 
@@ -375,6 +396,59 @@ serve(async (req) => {
           reasonsAvailable: rawFollowups !== null,
         },
         params: churnParams,
+        ...report,
+      });
+    }
+
+    // Cohorts page: retention of clients grouped by their first paid month.
+    if (search.get("action") === "cohorts") {
+      const cohortParams = parseCohortParams(search);
+      if (typeof cohortParams === "string") return json({ error: cohortParams }, 400);
+      const startedAt = Date.now();
+      const db = createClient(supabaseUrl, supabaseServiceKey);
+      const [
+        { data: acuityState, error: acuityStateError },
+        { data: rawSessions, error: sessionsError },
+        { data: rawCalendars, error: calendarsError },
+        { data: rawCalls, error: callsError },
+        bundleSessionIds,
+        portalEmails,
+      ] = await Promise.all([
+        db.from("acuity_sync_state").select("last_refreshed_at, backfill_complete, backfilled_from").eq("id", true).maybeSingle(),
+        db.rpc("admin_analytics_sessions"),
+        db.rpc("admin_analytics_calendars"),
+        db.rpc("admin_analytics_consultations"),
+        fetchBundleSessionIds(db),
+        fetchPortalEmails(db),
+      ]);
+      if (acuityStateError) throw new Error(`Failed to read sync state: ${acuityStateError.code}`);
+      if (!acuityState?.last_refreshed_at) return json({ error: NOT_BUILT_MESSAGE });
+      if (sessionsError) throw new Error(`Failed to read sessions: ${sessionsError.code}`);
+      if (calendarsError) throw new Error(`Failed to read calendars: ${calendarsError.code}`);
+      if (callsError) throw new Error(`Failed to read free consultations: ${callsError.code}`);
+
+      const freeCalls = new Map<string, number[]>();
+      for (const call of parseConsultationRows(rawCalls)) {
+        if (call.canceled) continue;
+        if (!freeCalls.has(call.customerKey)) freeCalls.set(call.customerKey, []);
+        freeCalls.get(call.customerKey)!.push(call.at);
+      }
+      const report = cohortReport({
+        histories: buildHistories(parseSessionRows(rawSessions)),
+        extras: { bundleSessionIds, freeCalls, portalEmails },
+        calendars: parseCalendars(rawCalendars),
+        params: cohortParams,
+        now: startedAt,
+      });
+      console.log("admin-analytics cohorts", { clients: report.clients, durationMs: Date.now() - startedAt });
+      return json({
+        generatedAt: new Date(startedAt).toISOString(),
+        data: {
+          lastRefreshedAt: acuityState.last_refreshed_at,
+          historyComplete: acuityState.backfill_complete,
+          historyFrom: acuityState.backfilled_from,
+        },
+        params: cohortParams,
         ...report,
       });
     }

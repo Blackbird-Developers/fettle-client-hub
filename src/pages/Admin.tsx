@@ -5,6 +5,7 @@ import { AdminInvite } from "@/components/admin/AdminInvite";
 import { AdminNotificationsBell } from "@/components/admin/AdminNotificationsBell";
 import { AssessmentPipeline } from "@/components/admin/AssessmentPipeline";
 import { Availability } from "@/components/admin/Availability";
+import { ChurnSection } from "@/components/admin/analytics/ChurnSection";
 import { Bundles } from "@/components/admin/Bundles";
 import { Feedback } from "@/components/admin/Feedback";
 import { FollowUpsReport } from "@/components/admin/FollowUpsReport";
@@ -30,6 +31,7 @@ import { Loader2 } from "lucide-react";
 // already checked it's valid). Keyed by it, so each child page starts fresh.
 const SECTION_CONTENT: Record<AdminSectionId, (props: { subsectionId?: string }) => JSX.Element> = {
   overview: AdminDashboard,
+  churn: ({ subsectionId }) => <ChurnSection page={subsectionId === "cohorts" ? "cohorts" : "overview"} />,
   inbox: Inbox,
   availability: Availability,
   "sales-tasks": SalesTasks,
