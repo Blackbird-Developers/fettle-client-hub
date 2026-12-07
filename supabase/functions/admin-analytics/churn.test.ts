@@ -72,6 +72,20 @@ describe("checkAfter", () => {
     expect(e.check).toMatchObject({ status: "kept", switched: true });
   });
 
+  it("doesn't count a client who rebooked until their 30 days are up, so recent months aren't all stayers", () => {
+    const rows = [s("a", "2026-11-25T10:00Z"), s("a", "2026-12-02T10:00Z")];
+    const { entries } = entriesIn(history(rows), { from: "2026-11-01", to: "2026-11-30" }, new Map(), NOW);
+    expect(entries[0].check).toMatchObject({ status: "kept", windowClosed: false });
+    const params = parseChurnParams(new URLSearchParams("from=2026-11-01&to=2026-11-30&compare=off"));
+    if (typeof params === "string") throw new Error(params);
+    expect(churnReport({ histories: buildHistories(rows), followups: new Map(), calendars: [], params, now: NOW }).totals).toMatchObject({
+      active: 1,
+      kept: 0,
+      open: 1,
+      rate: null,
+    });
+  });
+
   it("leaves the window open until 30 days have passed", () => {
     expect(only([s("a", "2026-11-20T10:00Z")], undefined, { from: "2026-11-01", to: "2026-11-30" }).check.status).toBe("open");
   });

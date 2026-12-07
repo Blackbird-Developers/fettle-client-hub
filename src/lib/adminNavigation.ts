@@ -14,6 +14,7 @@ import {
   PhoneCall,
   PhoneMissed,
   Repeat,
+  UserMinus,
   UserPlus,
   type LucideIcon,
 } from "lucide-react";
@@ -23,6 +24,7 @@ import { PROGRESSION_RANGES } from "../../supabase/functions/admin-customer-insi
 // page; add new admin features here.
 export type AdminSectionId =
   | "overview"
+  | "churn"
   | "inbox"
   | "availability"
   | "sales-tasks"
@@ -77,6 +79,23 @@ const PROGRESSION_SUBSECTIONS: AdminSubsection[] = PROGRESSION_RANGES.map((from)
   description: `Customers who recently completed session ${from}, and whether they've completed or booked session ${from + 1}.`,
 }));
 
+const CHURN_SUBSECTIONS: AdminSubsection[] = [
+  {
+    id: "overview",
+    name: "Churn rate",
+    href: "/admin/churn/overview",
+    description:
+      "Clients who had a paid therapy session and then went 30 days with nothing booked: overall, by service and by therapist.",
+  },
+  {
+    id: "cohorts",
+    name: "Cohorts",
+    href: "/admin/churn/cohorts",
+    description:
+      "Clients grouped by the month they started, and how many come back each month after. Compare clients who did something with those who didn't.",
+  },
+];
+
 export const ADMIN_SECTIONS: AdminSection[] = [
   {
     id: "overview",
@@ -84,6 +103,14 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     href: "/admin",
     icon: LayoutDashboard,
     description: "Business metrics across sessions, packages and retention.",
+  },
+  {
+    id: "churn",
+    name: "Churn",
+    href: "/admin/churn",
+    icon: UserMinus,
+    description: "Which clients stop coming, and how each month's new clients keep coming back.",
+    children: CHURN_SUBSECTIONS,
   },
   {
     id: "inbox",

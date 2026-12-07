@@ -15,8 +15,11 @@
 //     its service, therapist and session number (1 = their first paid
 //     therapy session ever).
 //   - "Continue later" with a follow-up date still to come isn't churn yet.
-//   - The rate is churned ÷ decided (churned + kept). Clients whose window
-//     hasn't closed are still open and left out of the rate.
+//   - The rate is churned ÷ decided (churned + kept), counting only clients
+//     whose CHURN_DAYS have passed. Clients who rebooked early aren't counted
+//     before then either: otherwise a recent month would only contain the
+//     clients who stayed, and look like no one left.
+//     Until then a client is still open and left out of the rate.
 //   - Clients without an email can't be matched across bookings, so they're
 //     left out and counted separately (as on the other boards).
 
@@ -98,6 +101,8 @@ export type ChurnStatus = "open" | "paused" | "kept" | "churned";
 
 export interface ChurnCheck {
   status: ChurnStatus;
+  /** The CHURN_DAYS after the session have passed, so the outcome counts. */
+  windowClosed: boolean;
   /** Kept, but the next session is with another therapist. */
   switched: boolean;
   /** Dublin date the window closed, for churned clients. */
@@ -122,16 +127,17 @@ export function checkAfter(
   const deadline = session.at + CHURN_DAYS * DAY_MS;
   const next = later.find((s) => settledAt(s) <= deadline);
   const cameBackAt = later[0]?.at ?? null;
+  const windowClosed = deadline <= now;
   if (next) {
     const switched = next.calendarId !== null && session.calendarId !== null && next.calendarId !== session.calendarId;
-    return { status: "kept", switched, churnedOn: null, reasons: [], cameBackAt };
+    return { status: "kept", windowClosed, switched, churnedOn: null, reasons: [], cameBackAt };
   }
-  if (deadline > now) return { status: "open", switched: false, churnedOn: null, reasons: [], cameBackAt };
+  if (!windowClosed) return { status: "open", windowClosed, switched: false, churnedOn: null, reasons: [], cameBackAt };
 
   // Only an outcome recorded after this session describes this departure.
   const outcome = followup?.outcomeAt != null && followup.outcomeAt >= session.at ? followup : undefined;
   if (outcome?.outcome === "follow_up_later" && outcome.followUpDue && outcome.followUpDue >= dublinDate(now)) {
-    return { status: "paused", switched: false, churnedOn: null, reasons: [], cameBackAt };
+    return { status: "paused", windowClosed, switched: false, churnedOn: null, reasons: [], cameBackAt };
   }
   const reasons: ChurnReason[] =
     outcome?.outcome === "not_continuing"
@@ -145,7 +151,7 @@ export function checkAfter(
           : outcome?.outcome === "booked"
             ? ["marked_booked"]
             : ["no_reason"];
-  return { status: "churned", switched: false, churnedOn: dublinDate(deadline), reasons, cameBackAt };
+  return { status: "churned", windowClosed, switched: false, churnedOn: dublinDate(deadline), reasons, cameBackAt };
 }
 
 // ---------------------------------------------------------------------------
@@ -223,7 +229,7 @@ export interface ChurnCounts {
   switched: number;
   /** "Continue later" with the date still to come. */
   paused: number;
-  /** Window still open. */
+  /** Window still open (including clients who have already rebooked). */
   open: number;
   /** churned ÷ (churned + kept); null with nothing decided. */
   rate: number | null;
@@ -232,8 +238,9 @@ export interface ChurnCounts {
 export function countEntries(entries: ChurnEntry[]): ChurnCounts {
   const c: ChurnCounts = { active: entries.length, churned: 0, kept: 0, switched: 0, paused: 0, open: 0, rate: null };
   for (const { check } of entries) {
-    c[check.status === "churned" ? "churned" : check.status === "kept" ? "kept" : check.status]++;
-    if (check.switched) c.switched++;
+    if (check.status === "kept" && !check.windowClosed) c.open++;
+    else c[check.status]++;
+    if (check.switched && check.windowClosed) c.switched++;
   }
   const decided = c.churned + c.kept;
   c.rate = decided > 0 ? c.churned / decided : null;

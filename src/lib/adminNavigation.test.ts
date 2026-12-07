@@ -28,8 +28,8 @@ describe("progression navigation", () => {
     expect(parseProgressionRange(undefined)).toBeUndefined();
   });
 
-  it("gives only Progression a submenu", () => {
-    expect(ADMIN_SECTIONS.filter((s) => s.children).map((s) => s.id)).toEqual(["progression"]);
+  it("gives only Churn and Progression a submenu", () => {
+    expect(ADMIN_SECTIONS.filter((s) => s.children).map((s) => s.id)).toEqual(["churn", "progression"]);
   });
 });
 
