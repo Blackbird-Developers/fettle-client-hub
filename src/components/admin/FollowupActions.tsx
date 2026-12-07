@@ -57,6 +57,8 @@ import {
   OutcomeBadge,
 } from "./ContactOutcomes";
 import { OUTCOME_ICONS } from "./outcomeIcons";
+import { WhatsAppMenuItem } from "./WhatsAppAction";
+import type { WhatsAppContext } from "@/lib/whatsapp";
 
 const byLine = (email: string | null, at: string | null) =>
   [email && `by ${email}`, at && `on ${formatDateTime(at)}`].filter(Boolean).join(" ");
@@ -77,6 +79,7 @@ export function FollowupActions({
   acuityBooked,
   customerPhone,
   source,
+  whatsapp,
 }: {
   customerKey: string;
   customerName: string | null;
@@ -89,6 +92,8 @@ export function FollowupActions({
   customerPhone?: string | null;
   /** The page this is on; a No answer starts a sequence with this source. */
   source?: AttemptSource;
+  /** Which WhatsApp message to start from; worked out from `source` when not given. */
+  whatsapp?: WhatsAppContext;
 }) {
   const { toast } = useToast();
   const contactMutation = useUpdateFollowup();
@@ -283,6 +288,11 @@ export function FollowupActions({
               );
             })}
             <DropdownMenuSeparator />
+            <WhatsAppMenuItem
+              phone={customerPhone}
+              customerName={customerName}
+              context={whatsapp ?? (source === "hot_lead" ? "hot_lead" : source === "progression" ? "progression" : "general")}
+            />
             <DropdownMenuItem
               className="gap-2"
               disabled={Boolean(outcomeBlocked)}

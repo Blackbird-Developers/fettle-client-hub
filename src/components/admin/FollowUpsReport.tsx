@@ -172,6 +172,7 @@ export function FollowUpsReport() {
 
   const actionsCell = (c: ReportCustomer) => (
     <FollowupActions
+      whatsapp="continue_later"
       customerKey={c.key}
       customerName={c.name}
       followup={c.followup}

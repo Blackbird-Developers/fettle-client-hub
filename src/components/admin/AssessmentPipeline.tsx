@@ -245,6 +245,7 @@ export function AssessmentPipeline() {
                     </TableCell>
                     <TableCell>
                       <FollowupActions
+                        whatsapp="assessment"
                         customerKey={row.key}
                         customerName={row.name}
                         followup={followupsByKey.get(row.key)}

@@ -260,6 +260,7 @@ export function Bundles() {
                     </TableCell>
                     <TableCell>
                       <FollowupActions
+                        whatsapp="bundles"
                         customerKey={row.key}
                         customerName={row.name}
                         followup={followupsByKey.get(row.key)}
