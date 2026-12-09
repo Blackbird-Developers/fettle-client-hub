@@ -43,8 +43,11 @@ jobs:
             check) body='{"check": true}' ;;
             *) body='{"check": false}' ;;
           esac
-          response=$(curl -sS -w "
-%{http_code}" -X POST             -H "x-cron-secret: $CRON_SECRET"             -H "Content-Type: application/json"             -d "$body"             "https://gxeoillrmjezpehmcvrh.supabase.co/functions/v1/klaviyo-sync")
+          response=$(curl -sS -w "\n%{http_code}" -X POST \
+            -H "x-cron-secret: $CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            -d "$body" \
+            "https://gxeoillrmjezpehmcvrh.supabase.co/functions/v1/klaviyo-sync")
           status=$(echo "$response" | tail -1)
           echo "$response" | head -n -1
           test "$status" = "200"
