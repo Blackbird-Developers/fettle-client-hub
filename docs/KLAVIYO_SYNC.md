@@ -144,6 +144,8 @@ and how many would be new. Klaviyo bills by active profiles, so look at
 | `KLAVIYO_PRIVATE_KEY` | Klaviyo private API key with write access to profiles and events |
 | `KLAVIYO_SYNC_LIVE` | Exactly `true` to send. Anything else is a dry run |
 | `KLAVIYO_SYNC_MAX` | Optional. Profiles per run, can only lower the 300 cap |
+| `KLAVIYO_READ_KEY` | Read-only Klaviyo key for the admin Klaviyo pages: read access to flows, campaigns and metrics. Without it `KLAVIYO_PRIVATE_KEY` is tried |
+| `KLAVIYO_CONVERSION_METRIC_ID` | Optional. Metric counted as "booked after". Default: the metric named `Hub Session Booked` |
 
 ## Going live, in order
 
@@ -174,3 +176,15 @@ and how many would be new. Klaviyo bills by active profiles, so look at
 
 `klaviyo_events` records every event sent. A later change can show bookings,
 accounts and bundle use after each flow in the admin area. Not built yet.
+
+## Admin Klaviyo pages
+
+Admin area, Klaviyo, with two pages: Flows and Campaigns. The `admin-klaviyo`
+function (admin only) reads Klaviyo's own reports for a chosen period: sent,
+opened, clicked, unsubscribed and booked after, per flow, per flow email and
+per campaign. It is read-only and asks for totals only, never a profile.
+
+Klaviyo allows 2 report requests a minute and 225 a day, so the function
+keeps each answer for 10 minutes and the page for 15.
+
+Deploy: `npx supabase@latest functions deploy admin-klaviyo --project-ref gxeoillrmjezpehmcvrh --use-api`

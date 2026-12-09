@@ -42,6 +42,7 @@ Functions the app calls also check `x-app-version` (`_shared/appVersion.ts`). Th
 | `unpaid-sessions` | User JWT | The caller's own sessions only. |
 | `user-roles` | Admin | |
 | `admin-analytics`, `admin-clinical`, `admin-customer-insights`, `admin-leads`, `admin-metrics` | Admin | |
+| `admin-klaviyo` | Admin | Reads flow and campaign totals from Klaviyo. Read-only, no profile data. |
 | `chat-suggest-reply` | Admin | Sends chat text to Anthropic. Off unless `CHAT_AI_LIVE` is `true`. |
 | `admin-bundles`, `sales-tasks` | Admin or Cron secret | |
 | `acuity-appointments-mirror`, `klaviyo-sync`, `portal-adoption-emails`, `unpaid-session-reminders` | Cron secret | |
