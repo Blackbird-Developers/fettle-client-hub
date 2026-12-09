@@ -41,6 +41,8 @@ starts a flow.
 | `hub_bundle_name`, `hub_bundle_expires_on` | The bundle expiring soonest |
 | `hub_not_continuing` | Staff marked the client Not continuing |
 | `hub_unsubscribed` | Unsubscribed, bounced or complained in the hub |
+| `hub_stage` | enquiry, first_booked, first_done, active, lapsed or churned (see Gap flows) |
+| `hub_intro_call_date` | Date of the latest free intro call |
 | `hub_signup_url` | Sign-up link with the email filled in (empty once they have an account) |
 | `hub_book_url` | Link to book |
 
@@ -54,6 +56,9 @@ Nothing else leaves the hub: no notes, no reason for therapy, no payments.
 | Hub Session Booked | A client with nothing booked now has a session booked | Results |
 | Hub Portal Account Created | A hub account now exists for the email | Results |
 | Hub Bundle Used Up | The last session of an in-date bundle is used | "What next?" email |
+| Hub Intro Call Missed | A free call gets the No Show label | Missed free call (gap flow) |
+| Hub Quoted | An appointment gets the Quoted label | Quote follow-up (gap flow) |
+| Hub Session Cancelled | A paid session (upcoming or from the last 3 days) is cancelled | Cancelled session rebook (gap flow) |
 
 Each carries `sessions_completed`, `next_session_booked`,
 `has_portal_account` and `bundle_sessions_left`. The names are new on purpose:
@@ -75,6 +80,43 @@ No events are sent for clients who are unsubscribed or Not continuing.
   days, email.
 
 Gaps between emails across flows: Klaviyo's Smart Sending, set to 5 days.
+
+## Gap flows (only what Fettle doesn't send today)
+
+Art's scope (9 Dec 2026): Klaviyo only adds what's missing. Fettle's existing
+Klaviyo flows and the hub's own emails stay as they are. Six flows fill the
+gaps:
+
+| Flow | Starts on | Built |
+|---|---|---|
+| Hub \| Enquiry follow-up | Segment `hub_stage` = enquiry | In Klaviyo, draft |
+| Hub \| Churned check-in | Segment `hub_stage` = churned | In Klaviyo, draft |
+| Hub \| Bundle credits low | Segment `hub_bundle_sessions_left` = 1 | In Klaviyo, draft |
+| Hub \| Missed free call | Hub Intro Call Missed | `scripts/klaviyo/create-gap-event-flows.mjs` |
+| Hub \| Quote follow-up | Hub Quoted | same script |
+| Hub \| Cancelled session rebook | Hub Session Cancelled | same script |
+
+`hub_stage` counts only paid sessions (therapy and assessments); a free intro
+call makes someone an enquiry. 30 days matches the admin Churn tab.
+
+A segment-triggered flow only starts for people who join the segment after
+the flow is switched live, so the first fill of profiles can't start one.
+
+States saved before these fields existed have no `stage`, `intro_missed_id`,
+`quoted_id` or `last_cancelled_id`. They are treated as first sightings: no gap
+event is sent for them, and their profile is re-sent once (the state differs),
+over a few runs because of the 300 cap.
+
+Five more drafts in Klaviyo ("Hub | First session welcome", "After first
+session", "Win-back (lapsed)", "Bundle used up", "My Fettle Hub invitation")
+duplicate emails that already go out. They stay drafts. They currently read
+older `fettle_*` property names from a first attempt and would need
+re-pointing to `hub_*` before any use.
+
+Open point for review: the sessions query includes free intro calls (kind
+`intro`), so `hub_sessions_completed` counts them and Hub Session Completed
+fires after a free call. If that's not intended, the "Next session not booked"
+flow would email enquirers about their "session".
 
 ## Safety
 
@@ -109,8 +151,10 @@ and how many would be new. Klaviyo bills by active profiles, so look at
 4. Run the workflow by hand. It answers with counts only. Check `clients`
    against the Progression page.
 5. Send a sample to a team address: POST `{ "testEmail": "you@fettle.ie" }`.
-   This creates the properties and the four events in Klaviyo so the flows
-   can be built. Sample events carry `test: true`.
+   This creates the properties and the seven events in Klaviyo so the flows
+   can be built. Sample events carry `test: true`. Then run
+   `KLAVIYO_PRIVATE_KEY=... node scripts/klaviyo/create-gap-event-flows.mjs`
+   to create the three event gap flows as drafts.
 6. Set `KLAVIYO_SYNC_LIVE=true` and run by hand until `waitingForNextRun` is
    0. This fills every profile and sends no events, so no flow can start.
 7. Build the flows in Klaviyo as drafts. Art signs off.
