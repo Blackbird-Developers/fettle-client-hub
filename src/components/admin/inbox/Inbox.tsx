@@ -33,6 +33,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAdminList } from "@/hooks/useAdmin";
+import { MacroPicker } from "./MacroPicker";
 import {
   chatMessagesQueryKey,
   desktopAlertsState,
@@ -43,6 +44,7 @@ import {
   useSendChatMessage,
   useUpdateChatConversation,
 } from "@/hooks/useChatInbox";
+import { firstNameOf } from "@/lib/chatMacros";
 import { isMissingTableError } from "@/lib/customerFollowups";
 import { formatDateTime } from "@/lib/customerInsights";
 import {
@@ -554,6 +556,7 @@ function Thread({
   const [draft, setDraft] = useState("");
   const [detailsOpen, setDetailsOpen] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
+  const replyBox = useRef<HTMLTextAreaElement>(null);
   const closed = conversation.status === "closed";
 
   const days = useMemo(() => groupByDay(messages ?? []), [messages]);
@@ -598,6 +601,23 @@ function Thread({
         },
       }
     );
+  };
+
+  // The name visitors see on this person's replies (set by the database),
+  // taken from a reply they've already sent in this chat.
+  const myName = useMemo(
+    () =>
+      (messages ?? []).find(
+        (m) => m.sender === "admin" && m.sender_user_id === currentUserId && m.sender_name && m.sender_name !== "Fettle team"
+      )?.sender_name ?? null,
+    [messages, currentUserId]
+  );
+
+  // A saved reply only fills the box: it's read, edited and sent by hand.
+  const insertMacro = (text: string) => {
+    setDraft((current) => (current.trim() ? `${current.trimEnd()}\n\n${text}` : text));
+    sendTyping();
+    setTimeout(() => replyBox.current?.focus(), 0);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -756,7 +776,9 @@ function Thread({
         ) : (
           <div className="border-t border-border/60 p-3">
             <div className="flex items-end gap-2">
+              <MacroPicker firstName={firstNameOf(conversation.visitor_name)} myName={myName} onPick={insertMacro} />
               <Textarea
+                ref={replyBox}
                 value={draft}
                 onChange={(event) => {
                   setDraft(event.target.value);
@@ -765,7 +787,7 @@ function Thread({
                 onKeyDown={onKeyDown}
                 placeholder="Write a reply…"
                 aria-label="Reply"
-                rows={Math.min(6, Math.max(1, draft.split("\n").length))}
+                rows={Math.min(10, Math.max(1, draft.split("\n").length))}
                 maxLength={4000}
                 className="min-h-[44px] resize-none"
               />

@@ -59,6 +59,12 @@ Opening a conversation in the Inbox marks it read for the whole team; the read s
 
 If someone else has the same conversation open in their Inbox, it is marked read again for them straight away.
 
+## Saved replies (9 Dec 2026)
+
+The **Saved replies** button beside the reply box lists ready-made answers for the most common questions, grouped and searchable. Picking one fills the reply box with the visitor's first name (and the staff member's, once they have replied in that chat); nothing is sent until staff press Send, so it can be edited first. Text in [square brackets] is for staff to replace.
+
+The replies live in `src/lib/chatMacros.ts`, written from the team's own chat replies. Changing one is a code change. The picker is `src/components/admin/inbox/MacroPicker.tsx`.
+
 ## Alerts for staff
 
 - **Email:** every visitor message emails `CHAT_ALERT_EMAILS` with the message and a button that opens that chat in the Inbox (`/admin/inbox?c=<id>`). A message sent within 2 minutes of the previous one in the same chat doesn't send another email, so a visitor writing three lines in a row is one email. At most 30 alert emails go out in any hour across all chats (`ALERT_EMAILS_PER_HOUR`), because they share the Resend account with booking emails; past that, alerts appear under the bell only, and the 30th email says so. The email has no reply-to and marks the visitor's contact details as unverified: reply in the Inbox.
@@ -116,6 +122,6 @@ Live's migration history has been tracked since 5 Nov 2026, so `supabase db push
 ## Not built yet
 
 - Only admins can use the Inbox; there is no separate support role.
-- No file attachments, canned replies or business-hours message.
+- No file attachments or business-hours message.
 - No automatic deletion of old conversations. Decide a retention period before going site-wide.
 - Emailing the visitor a reply they missed (their email is collected, but replies are only shown in the widget).
