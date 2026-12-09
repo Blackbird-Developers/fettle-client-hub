@@ -12,7 +12,13 @@ name: Klaviyo sync
 on:
   # schedule:
   #   - cron: "35 6-19 * * *" # hourly, 20 minutes after the Acuity copy refresh
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "sync = a normal run. check = only count how many clients are already in Klaviyo (sends nothing)."
+        type: choice
+        options: [sync, check]
+        default: sync
 
 jobs:
   trigger:
@@ -24,7 +30,7 @@ jobs:
           response=$(curl -sS -w "\n%{http_code}" -X POST \
             -H "x-cron-secret: ${{ secrets.REMINDER_CRON_SECRET }}" \
             -H "Content-Type: application/json" \
-            -d '{}' \
+            -d '{"check": ${{ inputs.mode == 'check' }}}' \
             "https://gxeoillrmjezpehmcvrh.supabase.co/functions/v1/klaviyo-sync")
           status=$(echo "$response" | tail -1)
           echo "$response" | head -n -1
