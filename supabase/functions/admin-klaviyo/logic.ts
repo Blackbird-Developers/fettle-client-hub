@@ -152,7 +152,7 @@ function groupBy(rows: ReportRow[], key: string): Map<string, ReportRow[]> {
  * One row per flow, with its emails. Every flow Klaviyo lists is included,
  * so drafts show with zeros. Flows that sent come first, most sent on top.
  */
-export function buildFlowRows(flows: KlaviyoFlow[], report: ReportRow[]): FlowRow[] {
+export function buildFlowRows(flows: KlaviyoFlow[], report: ReportRow[], flowsListed = true): FlowRow[] {
   const byFlow = groupBy(report, "flow_id");
   const rows: FlowRow[] = [];
 
@@ -182,7 +182,8 @@ export function buildFlowRows(flows: KlaviyoFlow[], report: ReportRow[]): FlowRo
     rows.push({
       id,
       name: flowReport[0].groupings?.flow_name || "Deleted flow",
-      status: "unknown",
+      // Without Klaviyo's list of flows, a flow that sent is taken as live.
+      status: flowsListed ? "unknown" : "live",
       stats: sumStats(flowReport),
       emails: emailsOf(flowReport),
     });
@@ -229,6 +230,8 @@ export interface KlaviyoPerformanceResponse {
   timeframe: TimeframeKey;
   /** Name of the Klaviyo metric counted as "booked after". */
   conversionMetric: string;
+  /** Parts Klaviyo refused; the tables are still shown without them. */
+  warnings: string[];
   flows: { totals: EmailStats; rows: FlowRow[] };
   campaigns: { totals: EmailStats; rows: CampaignRow[] };
 }
@@ -241,11 +244,17 @@ export function formatRate(value: number | null): string {
   return percent < 10 ? `${percent.toFixed(1)}%` : `${Math.round(percent)}%`;
 }
 
-/** What to tell the admin when Klaviyo refuses a request. Status only, no detail. */
-export function klaviyoErrorMessage(status: number): string {
+/**
+ * What to tell the admin when Klaviyo refuses a request: which request, and
+ * Klaviyo's own reason when it gave one (it describes the request, never a person).
+ */
+export function klaviyoErrorMessage(status: number, step = "the request", detail = ""): string {
   if (status === 429) return "Klaviyo only allows a couple of report requests a minute. Wait a minute and try again.";
   if (status === 401 || status === 403) {
     return "The hub's Klaviyo key is not allowed to read reports. Set KLAVIYO_READ_KEY to a read-only key with access to flows, campaigns and metrics.";
   }
-  return `Klaviyo answered with an error (${status}). Try again in a few minutes.`;
+  if (status === 400) {
+    return `Klaviyo did not accept ${step} (400).${detail ? ` Its reason: ${detail}` : ""}`;
+  }
+  return `Klaviyo answered with an error on ${step} (${status}). Try again in a few minutes.`;
 }
