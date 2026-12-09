@@ -17,6 +17,9 @@
 //
 // Bodies:
 //   {}                        a normal run
+//   { "check": true }         read-only: counts how many of the hub's clients
+//                             already have a Klaviyo profile. Sends and saves
+//                             nothing, regardless of the live flag
 //   { "testEmail": "..." }    sends one made-up profile and one of each event
 //                             to that address only, to build the flows in
 //                             Klaviyo; works regardless of the live flag
@@ -55,6 +58,8 @@ const KLAVIYO_API = "https://a.klaviyo.com/api";
 const KLAVIYO_REVISION = "2024-10-15";
 const PAGE = 1000;
 const CONCURRENCY = 4;
+/** Emails per Klaviyo lookup in a check. */
+const CHECK_BATCH = 100;
 
 const logStep = (step: string, details?: unknown) => {
   const detailsStr = details ? ` - ${JSON.stringify(details)}` : "";
@@ -100,6 +105,36 @@ async function postToKlaviyo(key: string, path: string, body: unknown): Promise<
   }
 }
 
+/** How many of these emails already have a Klaviyo profile. Read-only. */
+async function countExistingProfiles(key: string, emails: string[]): Promise<number> {
+  const batches: string[][] = [];
+  for (let i = 0; i < emails.length; i += CHECK_BATCH) batches.push(emails.slice(i, i + CHECK_BATCH));
+  let found = 0;
+  const worker = async () => {
+    for (let batch = batches.shift(); batch; batch = batches.shift()) {
+      const filter = `any(email,[${batch.map((e) => JSON.stringify(e)).join(",")}])`;
+      const url = `${KLAVIYO_API}/profiles?filter=${encodeURIComponent(filter)}&fields[profile]=email&page[size]=${CHECK_BATCH}`;
+      for (let attempt = 0; ; attempt++) {
+        const res = await fetch(url, {
+          headers: { Authorization: `Klaviyo-API-Key ${key}`, revision: KLAVIYO_REVISION, Accept: "application/vnd.api+json" },
+        });
+        if (res.ok) {
+          const body = (await res.json()) as { data?: unknown[] };
+          found += body.data?.length ?? 0;
+          break;
+        }
+        if ((res.status === 429 || res.status >= 500) && attempt < 2) {
+          await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
+          continue;
+        }
+        throw new Error(`Klaviyo answered ${res.status} on profiles`);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+  return found;
+}
+
 /** Profile first, then its events. Throws if any call fails. */
 async function sendUpdate(key: string, update: PlannedUpdate, now: number): Promise<void> {
   await postToKlaviyo(key, "profile-import", klaviyoProfileBody(update.email, update.state));
@@ -119,7 +154,7 @@ serve(async (req) => {
     const klaviyoKey = Deno.env.get("KLAVIYO_PRIVATE_KEY") ?? "";
     const now = Date.now();
 
-    let body: { testEmail?: unknown } = {};
+    let body: { testEmail?: unknown; check?: unknown } = {};
     try {
       body = await req.json();
     } catch (_e) {
@@ -202,6 +237,17 @@ serve(async (req) => {
 
     // 2. What changed.
     const states = buildStates({ now, sessions, bundles, portalEmails, suppressed, notContinuing });
+
+    // Read-only question: are these people already in Klaviyo?
+    if (body.check === true) {
+      if (!klaviyoKey) return json({ error: "KLAVIYO_PRIVATE_KEY isn't set." }, 500);
+      const emails = [...states.keys()].filter((email) => /^[^\s@,"\\]+@[^\s@,"\\]+$/.test(email));
+      const alreadyInKlaviyo = await countExistingProfiles(klaviyoKey, emails);
+      const result = { check: true, clients: states.size, checked: emails.length, alreadyInKlaviyo, notInKlaviyo: emails.length - alreadyInKlaviyo };
+      logStep("Check", result);
+      return json(result);
+    }
+
     const plan = planSync(states, stored, now, config.max);
     const eventCounts: Record<string, number> = {};
     for (const update of plan.updates) for (const event of update.events) eventCounts[event.metric] = (eventCounts[event.metric] ?? 0) + 1;

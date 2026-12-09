@@ -86,6 +86,13 @@ Gaps between emails across flows: Klaviyo's Smart Sending, set to 5 days.
 - A client is only remembered as sent after Klaviyo accepted the profile and
   its events. Klaviyo ignores an event it already has (`unique_id`).
 
+## Checking who is already in Klaviyo
+
+Run the workflow with mode `check` (or POST `{ "check": true }`). It only
+reads: it counts how many of the hub's clients already have a Klaviyo profile
+and how many would be new. Klaviyo bills by active profiles, so look at
+`notInKlaviyo` before going live.
+
 ## Secrets (Supabase, Edge Functions)
 
 | Secret | Meaning |
