@@ -15,6 +15,8 @@ const state = vi.hoisted(() => ({
   data: undefined as unknown,
   error: null as unknown,
   timeframes: [] as string[],
+  bookings: undefined as unknown,
+  bookingsError: null as unknown,
 }));
 
 vi.mock("@/hooks/useAdmin", () => ({
@@ -22,6 +24,7 @@ vi.mock("@/hooks/useAdmin", () => ({
     state.timeframes.push(timeframe);
     return { data: state.data, error: state.error, isLoading: false, isFetching: false, refetch: vi.fn() };
   },
+  useKlaviyoBookings: () => ({ data: state.bookings, error: state.bookingsError, refetch: vi.fn() }),
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
@@ -65,6 +68,64 @@ describe("Klaviyo admin pages", () => {
     state.data = response();
     state.error = null;
     state.timeframes = [];
+    state.bookings = undefined;
+    state.bookingsError = null;
+  });
+
+  const bookings = () => ({
+    generatedAt: "2026-12-09T10:00:00Z",
+    timeframe: "last_30_days",
+    basis: "opened_or_clicked",
+    windowDays: 5,
+    warnings: [],
+    byMessage: { M1: { people: 6, afterClick: 2 }, M2: { people: 1, afterClick: 0 }, C1: { people: 19, afterClick: 4 } },
+    byFlow: { F2: { people: 7, afterClick: 2 } },
+    byCampaign: {},
+    flows: { people: 7, afterClick: 2 },
+    campaigns: { people: 19, afterClick: 4 },
+  });
+
+  it("shows the hub's own count of bookings after an email, not Klaviyo's", async () => {
+    state.bookings = bookings();
+    render(<KlaviyoPerformance page="flows" />);
+    // Klaviyo's report says 12 for this flow; the hub counted 7.
+    expect(screen.getByText("7")).toBeInTheDocument();
+    expect(screen.getByText("2 of them clicked")).toBeInTheDocument();
+    expect(screen.getByText("(7)")).toBeInTheDocument();
+    expect(screen.queryByText("(12)")).not.toBeInTheDocument();
+    // A draft flow that sent nothing shows no bookings.
+    await userEvent.click(screen.getByRole("button", { name: "Show the emails in Welcome" }));
+    expect(screen.getByText("(6)")).toBeInTheDocument();
+    expect(screen.getByText(/counted by the hub from\s+its own bookings/)).toBeInTheDocument();
+  });
+
+  it("shows the count for a campaign", () => {
+    state.bookings = bookings();
+    render(<KlaviyoPerformance page="campaigns" />);
+    expect(screen.getByText("(19)")).toBeInTheDocument();
+    expect(screen.getByText("4 of them clicked")).toBeInTheDocument();
+  });
+
+  it("shows the tables while bookings are still being counted", () => {
+    render(<KlaviyoPerformance page="flows" />);
+    expect(screen.getByText("Welcome")).toBeInTheDocument();
+    expect(screen.getByText("Counting from the hub's bookings")).toBeInTheDocument();
+    expect(screen.queryByText("(12)")).not.toBeInTheDocument();
+  });
+
+  it("does not break when an older function answers with the tables instead of the counts", () => {
+    state.bookings = response();
+    render(<KlaviyoPerformance page="flows" />);
+    expect(screen.getByText("Welcome")).toBeInTheDocument();
+    expect(screen.getByText("Could not be counted")).toBeInTheDocument();
+  });
+
+  it("keeps the tables and says so when bookings can't be counted", () => {
+    state.bookingsError = { type: "server_error", message: "The key can't read opens and clicks.", retryable: false };
+    render(<KlaviyoPerformance page="flows" />);
+    expect(screen.getByText('"Booked after" could not be counted')).toBeInTheDocument();
+    expect(screen.getByText("The key can't read opens and clicks.")).toBeInTheDocument();
+    expect(screen.getByText("Welcome")).toBeInTheDocument();
   });
 
   it("lists every flow with its status and numbers, and opens a flow to show its emails", async () => {

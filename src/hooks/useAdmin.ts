@@ -43,7 +43,7 @@ import type {
 import type { LeadsView } from "../../supabase/functions/admin-leads/logic.ts";
 import type { BundlesView } from "../../supabase/functions/admin-bundles/logic.ts";
 import type { AssessmentView, PsychiatryView } from "../../supabase/functions/admin-clinical/logic.ts";
-import type { KlaviyoPerformanceResponse, TimeframeKey } from "../../supabase/functions/admin-klaviyo/logic.ts";
+import type { KlaviyoBookingsResponse, KlaviyoPerformanceResponse, TimeframeKey } from "../../supabase/functions/admin-klaviyo/logic.ts";
 import type { RecentAttempt } from "@/lib/hotLeads";
 import type { EmailSendRow } from "@/lib/portalEmails";
 import { type NoAnswerSequence, countDue } from "@/lib/noAnswer";
@@ -569,6 +569,21 @@ export function useKlaviyoPerformance(timeframe: TimeframeKey) {
     queryFn: () => fetchAdminFunction("admin-klaviyo", `timeframe=${timeframe}`),
     enabled: isAdmin === true,
     placeholderData: keepPreviousData,
+    staleTime: 1000 * 60 * 15,
+    gcTime: 1000 * 60 * 60,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+}
+
+// "Booked after" for the Klaviyo pages, counted by the hub from its own
+// bookings. Slower than the tables, so it loads on its own and fills in.
+export function useKlaviyoBookings(timeframe: TimeframeKey) {
+  const { data: isAdmin } = useIsAdmin();
+  return useQuery<KlaviyoBookingsResponse, ApiError>({
+    queryKey: ["admin-klaviyo-bookings", timeframe],
+    queryFn: () => fetchAdminFunction("admin-klaviyo", `action=bookings&timeframe=${timeframe}`),
+    enabled: isAdmin === true,
     staleTime: 1000 * 60 * 15,
     gcTime: 1000 * 60 * 60,
     refetchOnWindowFocus: false,

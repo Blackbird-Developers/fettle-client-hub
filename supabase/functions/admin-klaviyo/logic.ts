@@ -3,7 +3,9 @@
 // campaign tables. No network or secrets here, so the browser can import the
 // types and the tests can run everything.
 //
-// PRIVACY: only totals leave Klaviyo. Nothing here reads or returns a profile.
+// PRIVACY: the tables hold totals only. "Booked after" is counted on the
+// server by matching who opened or clicked an email to the hub's own booking
+// records; only the resulting counts are returned, never a person.
 
 export const TIMEFRAMES = [
   { key: "last_7_days", label: "Last 7 days" },
@@ -234,6 +236,138 @@ export interface KlaviyoPerformanceResponse {
   warnings: string[];
   flows: { totals: EmailStats; rows: FlowRow[] };
   campaigns: { totals: EmailStats; rows: CampaignRow[] };
+}
+
+// ---------------------------------------------------------------------------
+// "Booked after", counted by the hub
+// ---------------------------------------------------------------------------
+
+/** How many days back each period reaches. */
+export const TIMEFRAME_DAYS: Record<TimeframeKey, number> = {
+  last_7_days: 7,
+  last_30_days: 30,
+  last_90_days: 90,
+  last_12_months: 365,
+};
+
+/** A booking counts when it was made within this many days of the email. Klaviyo's own default. */
+export const ATTRIBUTION_DAYS = 5;
+/** Opens are far more numerous than clicks, so they are only read for periods up to this long. */
+export const OPENS_MAX_DAYS = 90;
+
+export type BookedBasis = "opened_or_clicked" | "clicked";
+
+/** One real (not automatic) open or click of an email. */
+export interface Engagement {
+  email: string;
+  at: number;
+  messageId: string;
+  flowId: string | null;
+  campaignId: string | null;
+  click: boolean;
+}
+
+/** A Klaviyo "Opened Email" or "Clicked Email" event, as far as it is read. */
+export interface KlaviyoEngagementEvent {
+  attributes?: { datetime?: string; event_properties?: Record<string, unknown> };
+}
+
+const str = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+
+/** Null for an automatic open or click (Apple Mail, link scanners) or an event with no usable details. */
+export function parseEngagement(event: KlaviyoEngagementEvent, click: boolean): Engagement | null {
+  const props = event.attributes?.event_properties ?? {};
+  if (props.machine_open === true) return null;
+  const email = str(props["Recipient Email Address"]).toLowerCase();
+  const messageId = str(props.$message);
+  const at = Date.parse(event.attributes?.datetime ?? "");
+  if (!email || !messageId || Number.isNaN(at)) return null;
+  return { email, at, messageId, flowId: str(props.$flow) || null, campaignId: str(props.$campaign) || null, click };
+}
+
+export interface BookedCount {
+  /** People who booked within the window after opening or clicking. */
+  people: number;
+  /** Of those, the people who clicked. */
+  afterClick: number;
+}
+
+export interface BookedAfter {
+  /** By flow email id or campaign message id. */
+  byMessage: Record<string, BookedCount>;
+  byFlow: Record<string, BookedCount>;
+  byCampaign: Record<string, BookedCount>;
+  flows: BookedCount;
+  campaigns: BookedCount;
+}
+
+export const NO_BOOKINGS: BookedCount = { people: 0, afterClick: 0 };
+
+/**
+ * Who booked after an email. `bookings` is when each person (by lowercase
+ * email) made a booking. Each booking is credited to the last email that
+ * person opened or clicked in the window before it, as Klaviyo does, so one
+ * booking never counts for two emails. Returns counts only.
+ */
+export function countBookedAfter(
+  engagements: Engagement[],
+  bookings: Map<string, number[]>,
+  windowMs = ATTRIBUTION_DAYS * 24 * 60 * 60 * 1000
+): BookedAfter {
+  const byEmail = new Map<string, Engagement[]>();
+  for (const engagement of engagements) {
+    if (!bookings.has(engagement.email)) continue;
+    const list = byEmail.get(engagement.email);
+    if (list) list.push(engagement);
+    else byEmail.set(engagement.email, [engagement]);
+  }
+
+  const sets = new Map<string, { people: Set<string>; click: Set<string> }>();
+  const credit = (key: string, email: string, clicked: boolean) => {
+    let set = sets.get(key);
+    if (!set) sets.set(key, (set = { people: new Set(), click: new Set() }));
+    set.people.add(email);
+    if (clicked) set.click.add(email);
+  };
+
+  for (const [email, list] of byEmail) {
+    list.sort((a, b) => a.at - b.at);
+    for (const bookedAt of bookings.get(email) ?? []) {
+      const inWindow = list.filter((e) => e.at <= bookedAt && e.at >= bookedAt - windowMs);
+      const last = inWindow[inWindow.length - 1];
+      if (!last) continue;
+      const clicked = inWindow.some((e) => e.click && e.messageId === last.messageId);
+      credit(`m:${last.messageId}`, email, clicked);
+      if (last.flowId) {
+        credit(`f:${last.flowId}`, email, clicked);
+        credit("flows", email, clicked);
+      } else {
+        if (last.campaignId) credit(`c:${last.campaignId}`, email, clicked);
+        credit("campaigns", email, clicked);
+      }
+    }
+  }
+
+  const result: BookedAfter = { byMessage: {}, byFlow: {}, byCampaign: {}, flows: NO_BOOKINGS, campaigns: NO_BOOKINGS };
+  for (const [key, set] of sets) {
+    const value: BookedCount = { people: set.people.size, afterClick: set.click.size };
+    if (key === "flows") result.flows = value;
+    else if (key === "campaigns") result.campaigns = value;
+    else if (key.startsWith("m:")) result.byMessage[key.slice(2)] = value;
+    else if (key.startsWith("f:")) result.byFlow[key.slice(2)] = value;
+    else result.byCampaign[key.slice(2)] = value;
+  }
+  return result;
+}
+
+/** What admin-klaviyo returns for `?action=bookings`. Counts only. */
+export interface KlaviyoBookingsResponse extends BookedAfter {
+  generatedAt: string;
+  timeframe: TimeframeKey;
+  /** What counted as "after an email" for this period. */
+  basis: BookedBasis;
+  windowDays: number;
+  warnings: string[];
 }
 
 /** "34%", "0.4%" or a hyphen when there is nothing to divide by. */

@@ -7,11 +7,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useKlaviyoPerformance } from "@/hooks/useAdmin";
+import { useKlaviyoBookings, useKlaviyoPerformance } from "@/hooks/useAdmin";
 import { formatDate, formatDateTime } from "@/lib/customerInsights";
 import {
+  type BookedCount,
   DEFAULT_TIMEFRAME,
   type EmailStats,
+  type KlaviyoBookingsResponse,
+  NO_BOOKINGS,
   type FlowRow,
   TIMEFRAMES,
   type TimeframeKey,
@@ -21,6 +24,15 @@ import { StatTile } from "./CustomerInsightsShared";
 
 // The admin Klaviyo pages: Flows and Campaigns. Read-only numbers straight
 // from Klaviyo's reports (admin-klaviyo); nothing here changes Klaviyo.
+// "Booked after" is the hub's own count (people who opened or clicked, then
+// booked), loaded separately because it is slower. Counts only reach here.
+
+/** The hub's booked-after counts, or why there are none to show yet. */
+type Bookings = KlaviyoBookingsResponse | "loading" | "unavailable";
+type Booked = BookedCount | "loading" | "unavailable";
+
+const bookedFor = (bookings: Bookings, find: (b: KlaviyoBookingsResponse) => BookedCount | undefined): Booked =>
+  typeof bookings === "string" ? bookings : (find(bookings) ?? NO_BOOKINGS);
 
 const STATUS_LABEL: Record<string, string> = {
   live: "Live",
@@ -49,7 +61,7 @@ function CountAndRate({ value, rate }: { value: number; rate: number | null }) {
   );
 }
 
-function StatCells({ stats }: { stats: EmailStats }) {
+function StatCells({ stats, booked }: { stats: EmailStats; booked: Booked }) {
   return (
     <>
       <TableCell className="text-right tabular-nums">{count(stats.recipients)}</TableCell>
@@ -63,7 +75,15 @@ function StatCells({ stats }: { stats: EmailStats }) {
         <CountAndRate value={stats.unsubscribes} rate={stats.unsubscribeRate} />
       </TableCell>
       <TableCell className="text-right tabular-nums whitespace-nowrap">
-        <CountAndRate value={stats.conversions} rate={stats.conversionRate} />
+        {booked === "loading" ? (
+          <span className="text-muted-foreground" aria-label="Counting bookings">
+            …
+          </span>
+        ) : booked === "unavailable" ? (
+          "-"
+        ) : (
+          <CountAndRate value={booked.people} rate={stats.delivered > 0 ? booked.people / stats.delivered : null} />
+        )}
       </TableCell>
     </>
   );
@@ -81,7 +101,7 @@ function StatHeads() {
   );
 }
 
-function Totals({ stats }: { stats: EmailStats }) {
+function Totals({ stats, booked }: { stats: EmailStats; booked: Booked }) {
   return (
     <div className="grid gap-4 grid-cols-2 lg:grid-cols-5">
       <StatTile label="Emails sent" value={count(stats.recipients)} hint={`${count(stats.delivered)} delivered`} />
@@ -94,8 +114,14 @@ function Totals({ stats }: { stats: EmailStats }) {
       />
       <StatTile
         label="Booked a session after"
-        value={count(stats.conversions)}
-        hint={`${formatRate(stats.conversionRate)} of delivered`}
+        value={booked === "loading" ? "…" : booked === "unavailable" ? "-" : count(booked.people)}
+        hint={
+          booked === "loading"
+            ? "Counting from the hub's bookings"
+            : booked === "unavailable"
+              ? "Could not be counted"
+              : `${count(booked.afterClick)} of them clicked`
+        }
       />
     </div>
   );
@@ -126,7 +152,7 @@ function Empty({ text }: { text: string }) {
   );
 }
 
-function FlowsTable({ rows }: { rows: FlowRow[] }) {
+function FlowsTable({ rows, bookings }: { rows: FlowRow[]; bookings: Bookings }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toggle = (id: string) =>
     setOpen((current) => {
@@ -187,14 +213,14 @@ function FlowsTable({ rows }: { rows: FlowRow[] }) {
                 <TableCell>
                   <StatusBadge status={flow.status} />
                 </TableCell>
-                <StatCells stats={flow.stats} />
+                <StatCells stats={flow.stats} booked={bookedFor(bookings, (b) => b.byFlow[flow.id])} />
               </TableRow>
               {isOpen &&
                 flow.emails.map((email) => (
                   <TableRow key={email.id} className="bg-muted/30">
                     <TableCell className="pl-12 text-sm">{email.name}</TableCell>
                     <TableCell />
-                    <StatCells stats={email.stats} />
+                    <StatCells stats={email.stats} booked={bookedFor(bookings, (b) => b.byMessage[email.id])} />
                   </TableRow>
                 ))}
             </Fragment>
@@ -208,6 +234,12 @@ function FlowsTable({ rows }: { rows: FlowRow[] }) {
 export function KlaviyoPerformance({ page }: { page: "flows" | "campaigns" }) {
   const [timeframe, setTimeframe] = useState<TimeframeKey>(DEFAULT_TIMEFRAME);
   const { data, error, isLoading, isFetching, refetch } = useKlaviyoPerformance(timeframe);
+  const bookingsQuery = useKlaviyoBookings(timeframe);
+  // An older copy of the function ignores `action=bookings` and answers with
+  // the tables, so anything without the counts is treated as not available.
+  const counted = bookingsQuery.data?.byMessage ? bookingsQuery.data : undefined;
+  const bookings: Bookings =
+    counted ?? (bookingsQuery.error || bookingsQuery.data ? "unavailable" : "loading");
   const periodLabel = TIMEFRAMES.find((t) => t.key === timeframe)!.label.toLowerCase();
 
   return (
@@ -225,7 +257,15 @@ export function KlaviyoPerformance({ page }: { page: "flows" | "campaigns" }) {
             ))}
           </SelectContent>
         </Select>
-        <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            refetch();
+            bookingsQuery.refetch();
+          }}
+          disabled={isFetching}
+        >
           <RefreshCw className={`h-3 w-3 mr-2 ${isFetching ? "animate-spin" : ""}`} />
           Refresh
         </Button>
@@ -256,6 +296,18 @@ export function KlaviyoPerformance({ page }: { page: "flows" | "campaigns" }) {
         </Alert>
       )}
 
+      {data && (bookingsQuery.error || (counted?.warnings.length ?? 0) > 0) && (
+        <Alert>
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>"Booked after" {bookingsQuery.error ? "could not be counted" : "is not complete"}</AlertTitle>
+          <AlertDescription className="mt-2 space-y-1">
+            {bookingsQuery.error && <p>{bookingsQuery.error.message}</p>}
+            {counted?.warnings.map((warning) => <p key={warning}>{warning}</p>)}
+            <p>The other numbers are not affected.</p>
+          </AlertDescription>
+        </Alert>
+      )}
+
       {isLoading && (
         <div className="space-y-4" aria-label="Loading Klaviyo's numbers">
           <div className="grid gap-4 grid-cols-2 lg:grid-cols-5">
@@ -269,7 +321,7 @@ export function KlaviyoPerformance({ page }: { page: "flows" | "campaigns" }) {
 
       {data && page === "flows" && (
         <>
-          <Totals stats={data.flows.totals} />
+          <Totals stats={data.flows.totals} booked={bookedFor(bookings, (b) => b.flows)} />
           <Card className="border-border/50">
             <CardHeader>
               <CardTitle className="text-lg font-heading">Flows</CardTitle>
@@ -279,7 +331,7 @@ export function KlaviyoPerformance({ page }: { page: "flows" | "campaigns" }) {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <FlowsTable rows={data.flows.rows} />
+              <FlowsTable rows={data.flows.rows} bookings={bookings} />
             </CardContent>
           </Card>
         </>
@@ -287,7 +339,7 @@ export function KlaviyoPerformance({ page }: { page: "flows" | "campaigns" }) {
 
       {data && page === "campaigns" && (
         <>
-          <Totals stats={data.campaigns.totals} />
+          <Totals stats={data.campaigns.totals} booked={bookedFor(bookings, (b) => b.campaigns)} />
           <Card className="border-border/50">
             <CardHeader>
               <CardTitle className="text-lg font-heading">Campaigns</CardTitle>
@@ -320,7 +372,10 @@ export function KlaviyoPerformance({ page }: { page: "flows" | "campaigns" }) {
                         <TableCell className="whitespace-nowrap">
                           {campaign.sentAt ? formatDate(campaign.sentAt) : "-"}
                         </TableCell>
-                        <StatCells stats={campaign.stats} />
+                        <StatCells
+                          stats={campaign.stats}
+                          booked={bookedFor(bookings, (b) => b.byMessage[campaign.id] ?? b.byCampaign[campaign.id])}
+                        />
                       </TableRow>
                     ))}
                   </TableBody>
@@ -333,9 +388,16 @@ export function KlaviyoPerformance({ page }: { page: "flows" | "campaigns" }) {
 
       {data && (
         <p className="text-xs text-muted-foreground">
-          Opened, clicked and unsubscribed are counted per person and shown as a share of delivered emails. "Booked
-          after" is Klaviyo's count of people who booked a session ({data.conversionMetric}) after opening or clicking
-          an email. Apple Mail opens some emails automatically, so open rates run a little high.
+          Opened, clicked and unsubscribed are counted per person and shown as a share of delivered emails. Apple Mail
+          opens some emails automatically, so open rates run a little high. "Booked after" is counted by the hub from
+          its own bookings, not by Klaviyo: people who{" "}
+          {typeof bookings !== "string" && bookings.basis === "clicked" ? "clicked" : "opened or clicked"} an email and
+          then booked a session within {typeof bookings !== "string" ? bookings.windowDays : 5} days. Each booking
+          counts for the last email that person opened or clicked, and automatic opens are left out. It shows that a
+          booking followed an email, not that the email caused it.
+          {typeof bookings !== "string" && bookings.basis === "clicked" && timeframe === "last_12_months"
+            ? " Over 12 months only clicks are counted, because there are too many opens to read."
+            : ""}
         </p>
       )}
     </div>
