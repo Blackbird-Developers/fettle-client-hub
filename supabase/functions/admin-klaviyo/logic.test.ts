@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  type Engagement,
+  NO_BOOKINGS,
+  countBookedAfter,
+  parseEngagement,
   buildCampaignRows,
   buildFlowRows,
   formatRate,
@@ -120,6 +124,79 @@ describe("buildCampaignRows", () => {
     expect(rows.map((r) => r.name)).toEqual(["December news", "November news", "Mystery"]);
     expect(rows[0].stats.clickRate).toBeCloseTo(0.1);
     expect(rows[1].stats.openRate).toBeCloseTo(0.4);
+  });
+});
+
+const DAY = 24 * 60 * 60 * 1000;
+const T0 = Date.parse("2026-12-01T10:00:00Z");
+const touch = (email: string, days: number, messageId: string, extra: Partial<Engagement> = {}): Engagement => ({
+  email,
+  at: T0 + days * DAY,
+  messageId,
+  flowId: null,
+  campaignId: null,
+  click: false,
+  ...extra,
+});
+
+describe("parseEngagement", () => {
+  const event = (props: Record<string, unknown>) => ({
+    attributes: { datetime: "2026-12-01T10:00:00+00:00", event_properties: props },
+  });
+
+  it("reads who, when and which email, with the address in lower case", () => {
+    expect(
+      parseEngagement(event({ "Recipient Email Address": " A@Example.com ", $message: "M1", $flow: "F1" }), true)
+    ).toEqual({ email: "a@example.com", at: T0, messageId: "M1", flowId: "F1", campaignId: null, click: true });
+  });
+
+  it("leaves out automatic opens and events without an address or email id", () => {
+    expect(parseEngagement(event({ "Recipient Email Address": "a@example.com", $message: "M1", machine_open: true }), false)).toBeNull();
+    expect(parseEngagement(event({ $message: "M1" }), false)).toBeNull();
+    expect(parseEngagement(event({ "Recipient Email Address": "a@example.com" }), false)).toBeNull();
+  });
+});
+
+describe("countBookedAfter", () => {
+  it("counts a person who booked within 5 days of opening, and not one who booked later or before", () => {
+    const result = countBookedAfter(
+      [touch("a@x.ie", 0, "M1", { flowId: "F1" }), touch("b@x.ie", 0, "M1", { flowId: "F1" }), touch("c@x.ie", 0, "M1", { flowId: "F1" })],
+      new Map([
+        ["a@x.ie", [T0 + 2 * DAY]],
+        ["b@x.ie", [T0 + 6 * DAY]],
+        ["c@x.ie", [T0 - DAY]],
+      ])
+    );
+    expect(result.byMessage).toEqual({ M1: { people: 1, afterClick: 0 } });
+    expect(result.byFlow).toEqual({ F1: { people: 1, afterClick: 0 } });
+    expect(result.flows).toEqual({ people: 1, afterClick: 0 });
+    expect(result.campaigns).toEqual({ people: 0, afterClick: 0 });
+  });
+
+  it("credits a booking to the last email only, so it never counts twice", () => {
+    const result = countBookedAfter(
+      [touch("a@x.ie", 0, "C1", { campaignId: "K1" }), touch("a@x.ie", 2, "C2", { campaignId: "K2" })],
+      new Map([["a@x.ie", [T0 + 3 * DAY]]])
+    );
+    expect(result.byMessage).toEqual({ C2: { people: 1, afterClick: 0 } });
+    expect(result.byCampaign).toEqual({ K2: { people: 1, afterClick: 0 } });
+    expect(result.campaigns).toEqual({ people: 1, afterClick: 0 });
+  });
+
+  it("counts a person once however many sessions they booked, and notes who clicked", () => {
+    const result = countBookedAfter(
+      [touch("a@x.ie", 0, "M1", { flowId: "F1" }), touch("a@x.ie", 0.1, "M1", { flowId: "F1", click: true }), touch("b@x.ie", 0, "M1", { flowId: "F1" })],
+      new Map([
+        ["a@x.ie", [T0 + DAY, T0 + 2 * DAY]],
+        ["b@x.ie", [T0 + DAY]],
+      ])
+    );
+    expect(result.byMessage).toEqual({ M1: { people: 2, afterClick: 1 } });
+  });
+
+  it("is all zeros when nobody who engaged has a booking", () => {
+    const result = countBookedAfter([touch("a@x.ie", 0, "M1")], new Map([["z@x.ie", [T0 + DAY]]]));
+    expect(result).toEqual({ byMessage: {}, byFlow: {}, byCampaign: {}, flows: NO_BOOKINGS, campaigns: NO_BOOKINGS });
   });
 });
 

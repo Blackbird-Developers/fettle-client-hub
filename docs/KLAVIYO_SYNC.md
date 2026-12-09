@@ -144,7 +144,7 @@ and how many would be new. Klaviyo bills by active profiles, so look at
 | `KLAVIYO_PRIVATE_KEY` | Klaviyo private API key with write access to profiles and events |
 | `KLAVIYO_SYNC_LIVE` | Exactly `true` to send. Anything else is a dry run |
 | `KLAVIYO_SYNC_MAX` | Optional. Profiles per run, can only lower the 300 cap |
-| `KLAVIYO_READ_KEY` | Read-only Klaviyo key for the admin Klaviyo pages: read access to flows, campaigns and metrics. Without it `KLAVIYO_PRIVATE_KEY` is tried |
+| `KLAVIYO_READ_KEY` | Read-only Klaviyo key for the admin Klaviyo pages: read access to flows, campaigns, metrics and events. Without it `KLAVIYO_PRIVATE_KEY` is tried |
 | `KLAVIYO_CONVERSION_METRIC_ID` | Optional. Metric counted as "booked after". Default: the metric named `Hub Session Booked` |
 
 ## Going live, in order
@@ -182,7 +182,18 @@ accounts and bundle use after each flow in the admin area. Not built yet.
 Admin area, Klaviyo, with two pages: Flows and Campaigns. The `admin-klaviyo`
 function (admin only) reads Klaviyo's own reports for a chosen period: sent,
 opened, clicked, unsubscribed and booked after, per flow, per flow email and
-per campaign. It is read-only and asks for totals only, never a profile.
+per campaign. It is read-only and the tables are totals only.
+
+"Booked after" is counted by the hub, not by Klaviyo (`?action=bookings`).
+Klaviyo only learns about bookings once `klaviyo-sync` is live, and cannot
+count the past. So the function reads who really opened or clicked each email
+(Klaviyo's "Opened Email" and "Clicked Email" events, automatic opens left
+out), matches them in memory to `acuity_appointments.datetime_created`, and
+counts people who booked within 5 days. Each booking is credited to the last
+email that person opened or clicked. Only counts are returned; nothing about
+a person is stored or logged, and nothing is sent to Klaviyo. Opens are read
+for periods up to 90 days; over 12 months only clicks count. The key needs
+read access to events for this.
 
 Klaviyo allows 2 report requests a minute and 225 a day, so the function
 keeps each answer for 10 minutes and the page for 15.

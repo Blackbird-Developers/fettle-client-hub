@@ -6,8 +6,14 @@
 // READ-ONLY: every Klaviyo request here is a read (lists and reports). This
 // function never creates, changes, sends or switches on anything in Klaviyo.
 //
-// PRIVACY: only totals are requested and returned. No profile, email address
-// or event of any person is read. Logs carry counts and statuses only.
+// PRIVACY: the tables are totals from Klaviyo's reports. `?action=bookings`
+// also reads who opened or clicked each email, matches them in memory to the
+// hub's own booking records (acuity_appointments), and returns counts only.
+// Nothing about a person is stored, logged or returned, and nothing is sent
+// to Klaviyo.
+//
+//   GET ?timeframe=…                  → the flow and campaign tables
+//   GET ?action=bookings&timeframe=…  → "booked after" counts (slower)
 //
 // RATE LIMIT: Klaviyo allows 2 report requests a minute and 225 a day per
 // report type, so answers are kept for CACHE_MS and the page caches them too.
@@ -16,7 +22,15 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
+  ATTRIBUTION_DAYS,
+  type Engagement,
+  type KlaviyoBookingsResponse,
   type KlaviyoCampaign,
+  type KlaviyoEngagementEvent,
+  OPENS_MAX_DAYS,
+  TIMEFRAME_DAYS,
+  countBookedAfter,
+  parseEngagement,
   type KlaviyoFlow,
   type KlaviyoPerformanceResponse,
   type ReportKind,
@@ -49,6 +63,28 @@ const CACHE_MS = 10 * 60 * 1000;
 const MAX_PAGES = 10;
 
 const cache = new Map<TimeframeKey, { at: number; body: KlaviyoPerformanceResponse }>();
+const bookingsCache = new Map<TimeframeKey, { at: number; body: KlaviyoBookingsResponse }>();
+
+/** Klaviyo's own email metrics in Fettle's account. */
+const CLICKED_EMAIL_METRIC_ID = Deno.env.get("KLAVIYO_CLICKED_METRIC_ID") ?? "UFswTY";
+const OPENED_EMAIL_METRIC_ID = Deno.env.get("KLAVIYO_OPENED_METRIC_ID") ?? "ST2Dpv";
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Events are read in slices of this many days, a few slices at a time. */
+const SLICE_DAYS = 3;
+const SLICES_AT_ONCE = 4;
+/** How long reading clicks and opens may take before giving up on them. */
+const CLICKS_BUDGET_MS = 30_000;
+const OPENS_BUDGET_MS = 70_000;
+/** Only these parts of an event are asked for. */
+const EVENT_FIELDS = [
+  "datetime",
+  "event_properties.$message",
+  "event_properties.$flow",
+  "event_properties.$campaign",
+  "event_properties.machine_open",
+  "event_properties.Recipient Email Address",
+].join(",");
+const BOOKING_KINDS = ["therapy", "intro", "assessment"];
 
 class KlaviyoError extends Error {
   /** `step` is which request failed; `detail` is Klaviyo's own reason (about the request, never a person). */
@@ -122,6 +158,133 @@ async function klaviyoReport(
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 
+const klaviyoTime = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+
+/**
+ * Real opens or clicks between two moments, kept only for people in `wanted`
+ * (those with a booking). False when the time budget ran out first.
+ */
+async function readEngagements(
+  key: string,
+  metricId: string,
+  click: boolean,
+  startMs: number,
+  endMs: number,
+  wanted: Map<string, number[]>,
+  deadline: number,
+  out: Engagement[]
+): Promise<boolean> {
+  const step = click ? "email clicks" : "email opens";
+  const slices: [number, number][] = [];
+  for (let from = startMs; from < endMs; from += SLICE_DAYS * DAY_MS) {
+    slices.push([from, Math.min(from + SLICE_DAYS * DAY_MS, endMs)]);
+  }
+  let complete = true;
+  const worker = async () => {
+    for (let slice = slices.pop(); slice; slice = slices.pop()) {
+      const filter = `and(equals(metric_id,"${metricId}"),greater-or-equal(datetime,${klaviyoTime(slice[0])}),less-than(datetime,${klaviyoTime(slice[1])}))`;
+      let url: string | null | undefined =
+        `${KLAVIYO_API}/events?filter=${encodeURIComponent(filter)}&sort=datetime` +
+        `&${encodeURIComponent("page[size]")}=1000&${encodeURIComponent("fields[event]")}=${encodeURIComponent(EVENT_FIELDS)}`;
+      while (url) {
+        if (Date.now() > deadline) {
+          complete = false;
+          return;
+        }
+        const page = (await klaviyoFetch(key, step, url)) as {
+          data?: KlaviyoEngagementEvent[];
+          links?: { next?: string | null };
+        };
+        for (const event of page.data ?? []) {
+          const engagement = parseEngagement(event, click);
+          if (engagement && wanted.has(engagement.email)) out.push(engagement);
+        }
+        url = page.links?.next;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: SLICES_AT_ONCE }, worker));
+  return complete;
+}
+
+/** When each person (lowercase email) made a booking since `startMs`. Stays in memory. */
+async function readBookings(startMs: number): Promise<Map<string, number[]>> {
+  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const bookings = new Map<string, number[]>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db
+      .from("acuity_appointments")
+      .select("id, email, datetime_created")
+      .gte("datetime_created", new Date(startMs).toISOString())
+      .eq("canceled", false)
+      .in("kind", BOOKING_KINDS)
+      .not("email", "is", null)
+      .order("id")
+      .range(from, from + 999);
+    if (error) throw new Error(`Failed to read bookings: ${error.code}`);
+    for (const row of data ?? []) {
+      const email = String(row.email).trim().toLowerCase();
+      const at = Date.parse(row.datetime_created);
+      if (!email || Number.isNaN(at)) continue;
+      const times = bookings.get(email);
+      if (times) times.push(at);
+      else bookings.set(email, [at]);
+    }
+    if (!data || data.length < 1000) return bookings;
+  }
+}
+
+async function bookedAfter(key: string, timeframe: TimeframeKey): Promise<KlaviyoBookingsResponse> {
+  const startedAt = Date.now();
+  const days = TIMEFRAME_DAYS[timeframe];
+  const startMs = startedAt - days * DAY_MS;
+  const warnings: string[] = [];
+
+  const bookings = await readBookings(startMs);
+  const engagements: Engagement[] = [];
+  let basis: KlaviyoBookingsResponse["basis"] = "clicked";
+
+  if (bookings.size > 0) {
+    const clicksDone = await readEngagements(
+      key, CLICKED_EMAIL_METRIC_ID, true, startMs, startedAt, bookings, startedAt + CLICKS_BUDGET_MS, engagements
+    );
+    if (!clicksDone) warnings.push("There were too many clicks to read in time, so these counts are too low.");
+
+    if (days <= OPENS_MAX_DAYS && clicksDone) {
+      const opens: Engagement[] = [];
+      const opensDone = await readEngagements(
+        key, OPENED_EMAIL_METRIC_ID, false, startMs, startedAt, bookings, Date.now() + OPENS_BUDGET_MS, opens
+      );
+      if (opensDone) {
+        for (const open of opens) engagements.push(open);
+        basis = "opened_or_clicked";
+      } else {
+        warnings.push("There were too many opens to read in time, so this counts clicks only.");
+      }
+    }
+  }
+
+  const body: KlaviyoBookingsResponse = {
+    generatedAt: new Date().toISOString(),
+    timeframe,
+    basis,
+    windowDays: ATTRIBUTION_DAYS,
+    warnings,
+    ...countBookedAfter(engagements, bookings),
+  };
+  // Counts only: never who.
+  console.log("admin-klaviyo bookings completed", {
+    timeframe,
+    basis,
+    peopleWithBookings: bookings.size,
+    matchedEvents: engagements.length,
+    flows: body.flows.people,
+    campaigns: body.campaigns.people,
+    durationMs: Date.now() - startedAt,
+  });
+  return body;
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -158,6 +321,26 @@ serve(async (req) => {
     }
 
     const timeframe = parseTimeframe(new URL(req.url).searchParams.get("timeframe"));
+
+    if (new URL(req.url).searchParams.get("action") === "bookings") {
+      const kept = bookingsCache.get(timeframe);
+      if (kept && Date.now() - kept.at < CACHE_MS) return json(kept.body);
+      try {
+        const body = await bookedAfter(key, timeframe);
+        if (body.warnings.length === 0) bookingsCache.set(timeframe, { at: Date.now(), body });
+        return json(body);
+      } catch (error) {
+        if (!(error instanceof KlaviyoError)) throw error;
+        console.error("admin-klaviyo: Klaviyo refused", { step: error.step, status: error.status, detail: error.detail });
+        if (kept) return json(kept.body);
+        return json({
+          error:
+            error.status === 401 || error.status === 403
+              ? "The hub's Klaviyo key is not allowed to read email opens and clicks (events), so bookings after an email can't be counted."
+              : klaviyoErrorMessage(error.status, error.step, error.detail),
+        });
+      }
+    }
     const cached = cache.get(timeframe);
     if (cached && Date.now() - cached.at < CACHE_MS) {
       return json(cached.body);
