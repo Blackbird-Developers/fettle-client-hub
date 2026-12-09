@@ -76,4 +76,52 @@ describe("Portal adoption page", () => {
     expect(period).toHaveTextContent("67%");
     expect(period).toHaveTextContent("+16.7 pts vs previous period");
   });
+
+  const insights = (customers: ReturnType<typeof groupCustomers>) =>
+    ({
+      generatedAt: new Date(NOW).toISOString(),
+      activeWindowDays: 30,
+      progressionPeriods: [],
+      adoption: { ...buildAdoptionView(customers, new Set(), NOW), legend: [] },
+      progression: [],
+      dataIssues: { incompleteDates: [], unknownTypes: [], customersWithoutEmail: 0, customersWithoutPhone: 0, unverifiedHistory: 0 },
+      diagnostics: { windowAppointments: 0, customersInWindow: 0, historyLookups: 0, acuityRequests: 0, durationMs: 0 },
+    }) satisfies CustomerInsightsResponse;
+
+  it("shows new accounts in the period and offers All time from the first account", async () => {
+    state.data = insights(groupCustomers([session("Ann", 3)]));
+    state.periods = {
+      generatedAt: "",
+      data: { lastRefreshedAt: "" },
+      params: { list: "adoption" },
+      totals: TOTALS,
+      compare: TOTALS,
+      joins: { firstDay: "2025-12-20", total: 5, days: [{ day: new Date(NOW - 2 * DAY_MS).toISOString().slice(0, 10), count: 5 }] },
+    };
+    render(
+      <TooltipProvider>
+        <PortalAdoption />
+      </TooltipProvider>
+    );
+    expect(screen.getByText("New portal accounts")).toBeInTheDocument();
+    expect(screen.getByText(/^5 accounts created/)).toHaveTextContent("by day");
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /last 30 days/i }));
+    expect(screen.getByRole("button", { name: "All time" })).toBeInTheDocument();
+  });
+
+  it("stays as it was while admin-analytics has no new-accounts data", async () => {
+    state.data = insights(groupCustomers([session("Ann", 3)]));
+    state.periods = { generatedAt: "", data: { lastRefreshedAt: "" }, params: { list: "adoption" }, totals: TOTALS, compare: TOTALS };
+    render(
+      <TooltipProvider>
+        <PortalAdoption />
+      </TooltipProvider>
+    );
+    expect(screen.queryByText("New portal accounts")).toBeNull();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /last 30 days/i }));
+    expect(screen.queryByRole("button", { name: "All time" })).toBeNull();
+  });
 });
