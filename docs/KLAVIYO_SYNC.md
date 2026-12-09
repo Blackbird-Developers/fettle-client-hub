@@ -107,11 +107,9 @@ States saved before these fields existed have no `stage`, `intro_missed_id`,
 event is sent for them, and their profile is re-sent once (the state differs),
 over a few runs because of the 300 cap.
 
-Five more drafts in Klaviyo ("Hub | First session welcome", "After first
-session", "Win-back (lapsed)", "Bundle used up", "My Fettle Hub invitation")
-duplicate emails that already go out. They stay drafts. They currently read
-older `fettle_*` property names from a first attempt and would need
-re-pointing to `hub_*` before any use.
+Five drafts from a first attempt that duplicated emails already going out
+(first session welcome, after first session, win-back, bundle used up, hub
+invitation) were deleted on 9 Dec 2026. Their templates stay in Klaviyo.
 
 Open point for review: the sessions query includes free intro calls (kind
 `intro`), so `hub_sessions_completed` counts them and Hub Session Completed
