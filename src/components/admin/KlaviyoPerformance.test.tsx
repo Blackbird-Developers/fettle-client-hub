@@ -113,6 +113,13 @@ describe("Klaviyo admin pages", () => {
     expect(screen.queryByText("(12)")).not.toBeInTheDocument();
   });
 
+  it("does not break when an older function answers with the tables instead of the counts", () => {
+    state.bookings = response();
+    render(<KlaviyoPerformance page="flows" />);
+    expect(screen.getByText("Welcome")).toBeInTheDocument();
+    expect(screen.getByText("Could not be counted")).toBeInTheDocument();
+  });
+
   it("keeps the tables and says so when bookings can't be counted", () => {
     state.bookingsError = { type: "server_error", message: "The key can't read opens and clicks.", retryable: false };
     render(<KlaviyoPerformance page="flows" />);

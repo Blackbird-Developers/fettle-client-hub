@@ -235,7 +235,11 @@ export function KlaviyoPerformance({ page }: { page: "flows" | "campaigns" }) {
   const [timeframe, setTimeframe] = useState<TimeframeKey>(DEFAULT_TIMEFRAME);
   const { data, error, isLoading, isFetching, refetch } = useKlaviyoPerformance(timeframe);
   const bookingsQuery = useKlaviyoBookings(timeframe);
-  const bookings: Bookings = bookingsQuery.data ?? (bookingsQuery.error ? "unavailable" : "loading");
+  // An older copy of the function ignores `action=bookings` and answers with
+  // the tables, so anything without the counts is treated as not available.
+  const counted = bookingsQuery.data?.byMessage ? bookingsQuery.data : undefined;
+  const bookings: Bookings =
+    counted ?? (bookingsQuery.error || bookingsQuery.data ? "unavailable" : "loading");
   const periodLabel = TIMEFRAMES.find((t) => t.key === timeframe)!.label.toLowerCase();
 
   return (
@@ -292,13 +296,13 @@ export function KlaviyoPerformance({ page }: { page: "flows" | "campaigns" }) {
         </Alert>
       )}
 
-      {data && (bookingsQuery.error || (bookingsQuery.data?.warnings.length ?? 0) > 0) && (
+      {data && (bookingsQuery.error || (counted?.warnings.length ?? 0) > 0) && (
         <Alert>
           <AlertCircle className="h-4 w-4" />
           <AlertTitle>"Booked after" {bookingsQuery.error ? "could not be counted" : "is not complete"}</AlertTitle>
           <AlertDescription className="mt-2 space-y-1">
             {bookingsQuery.error && <p>{bookingsQuery.error.message}</p>}
-            {bookingsQuery.data?.warnings.map((warning) => <p key={warning}>{warning}</p>)}
+            {counted?.warnings.map((warning) => <p key={warning}>{warning}</p>)}
             <p>The other numbers are not affected.</p>
           </AlertDescription>
         </Alert>
