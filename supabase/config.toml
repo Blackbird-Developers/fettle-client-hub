@@ -170,7 +170,7 @@ verify_jwt = false
 [functions.chat-reply-emails]
 verify_jwt = false
 
-# Run on weekday mornings by the klaviyo-sync GitHub Actions workflow and
+# Run hourly by the klaviyo-sync GitHub Actions workflow and
 # authenticated by the x-cron-secret header.
 [functions.klaviyo-sync]
 verify_jwt = false

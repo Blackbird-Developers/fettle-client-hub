@@ -1,15 +1,17 @@
-# Weekday trigger for klaviyo-sync: the hub tells Klaviyo which client is due
-# which email (next session not booked, bundle expiring, portal account
-# missing). The edge function does all the deciding, including dry-run mode
-# until KLAVIYO_SYNC_LIVE=true is set in Supabase (docs/KLAVIYO_SYNC.md).
+# Keeps Klaviyo in step with the hub: klaviyo-sync sends Klaviyo whatever
+# changed about each client since its last run (sessions completed, next
+# session booked, portal account, bundle sessions left) and nothing when
+# nothing changed. Runs a little after each hourly refresh of the Acuity copy
+# (admin-snapshots.yml), which is when the hub's own picture changes.
 #
-# The schedule is OFF until the function and its migration are deployed and
-# Art has signed the flows off. Then uncomment the two schedule lines.
+# The edge function is a dry run until KLAVIYO_SYNC_LIVE=true is set in
+# Supabase (docs/KLAVIYO_SYNC.md). The schedule is OFF until the function and
+# its migration are deployed. Then uncomment the two schedule lines.
 name: Klaviyo sync
 
 on:
   # schedule:
-  #   - cron: "30 9 * * 1-5" # weekdays 09:30 UTC (10:30 Irish summer / 09:30 winter)
+  #   - cron: "35 6-19 * * *" # hourly, 20 minutes after the Acuity copy refresh
   workflow_dispatch: {}
 
 jobs:
