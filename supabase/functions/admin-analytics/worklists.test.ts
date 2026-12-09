@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  adoptionJoins,
   adoptionPeriodTotals,
   clinicalPeriodTotals,
   leadPeriodTotals,
@@ -128,6 +129,37 @@ describe("adoption period totals", () => {
       noEmail: 1,
       adoptionRate: 0.5,
     });
+  });
+});
+
+describe("adoption joins", () => {
+  it("counts new accounts per Dublin day in the period, and finds the first account's day", () => {
+    const joins = adoptionJoins(
+      [
+        ms("2025-12-20T09:00:00Z"), // the first account, before the period
+        ms("2026-11-03T10:00:00Z"),
+        ms("2026-11-03T18:30:00Z"),
+        ms("2026-11-01T00:30:00Z"),
+        // 23:30 UTC on 30 June is already 1 July in Dublin (summer time).
+        ms("2026-06-30T23:30:00Z"),
+        ms("2026-12-01T10:00:00Z"), // after the period
+        Number.NaN,
+      ],
+      NOVEMBER
+    );
+    expect(joins).toEqual({
+      firstDay: "2025-12-20",
+      total: 3,
+      days: [
+        { day: "2026-11-01", count: 1 },
+        { day: "2026-11-03", count: 2 },
+      ],
+    });
+    expect(adoptionJoins([ms("2026-06-30T23:30:00Z")], { from: "2026-07-01", to: "2026-07-01" }).total).toBe(1);
+  });
+
+  it("has no first day when there are no accounts", () => {
+    expect(adoptionJoins([], NOVEMBER)).toEqual({ firstDay: null, total: 0, days: [] });
   });
 });
 

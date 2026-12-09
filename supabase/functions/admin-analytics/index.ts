@@ -50,6 +50,8 @@ import { cohortReport, parseCohortParams } from "./cohorts.ts";
 import { churnReport, entriesIn, parseChurnParams, parseFollowups, therapyHistories } from "./churn.ts";
 import { consultationReport, parseConsultationParams, parseConsultationRows } from "./consultations.ts";
 import {
+  type AdoptionJoins,
+  adoptionJoins,
   adoptionPeriodTotals,
   clinicalPeriodTotals,
   leadPeriodTotals,
@@ -102,15 +104,24 @@ async function fetchAppointments(db: SupabaseClient, ids: number[]): Promise<Map
   return byId;
 }
 
-async function fetchPortalEmails(db: SupabaseClient): Promise<Set<string>> {
+/** Every hub account: its email, and when it was created (ms). */
+async function fetchPortalAccounts(db: SupabaseClient): Promise<{ emails: Set<string>; createdAt: number[] }> {
   const emails: string[] = [];
+  const createdAt: number[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await db.from("profiles").select("email").order("id").range(from, from + 999);
+    const { data, error } = await db.from("profiles").select("email, created_at").order("id").range(from, from + 999);
     if (error) throw new Error(`Failed to fetch profiles: ${error.message}`);
-    emails.push(...(data ?? []).map((p) => p.email));
+    for (const p of data ?? []) {
+      emails.push(p.email);
+      createdAt.push(Date.parse(p.created_at));
+    }
     if (!data || data.length < 1000) break;
   }
-  return buildPortalEmailSet(emails);
+  return { emails: buildPortalEmailSet(emails), createdAt };
+}
+
+async function fetchPortalEmails(db: SupabaseClient): Promise<Set<string>> {
+  return (await fetchPortalAccounts(db)).emails;
 }
 
 /** Staff outcomes for the Churn tab; null when the follow-ups table isn't there yet. */
@@ -472,6 +483,7 @@ serve(async (req) => {
       const { range, compareRange } = periodsParams;
       let totals: unknown;
       let compare: unknown;
+      let joins: AdoptionJoins | undefined;
       if (periodsParams.list === "leads") {
         const { data: raw, error } = await db.rpc("admin_analytics_lead_rows");
         if (error) throw new Error(`Failed to read lead rows: ${error.code}`);
@@ -485,14 +497,16 @@ serve(async (req) => {
         totals = clinicalPeriodTotals(rows, range, startedAt);
         compare = clinicalPeriodTotals(rows, compareRange, startedAt);
       } else {
-        const [{ data: raw, error }, portalEmails] = await Promise.all([
+        const [{ data: raw, error }, accounts] = await Promise.all([
           db.rpc("admin_analytics_sessions"),
-          fetchPortalEmails(db),
+          fetchPortalAccounts(db),
         ]);
         if (error) throw new Error(`Failed to read sessions: ${error.code}`);
         const histories = buildHistories(parseSessionRows(raw));
-        totals = adoptionPeriodTotals(histories, portalEmails, range, startedAt);
-        compare = adoptionPeriodTotals(histories, portalEmails, compareRange, startedAt);
+        totals = adoptionPeriodTotals(histories, accounts.emails, range, startedAt);
+        compare = adoptionPeriodTotals(histories, accounts.emails, compareRange, startedAt);
+        // New hub accounts per day, for the page's chart and its "All time" start.
+        joins = adoptionJoins(accounts.createdAt, range);
       }
       console.log("admin-analytics periods", { list: periodsParams.list, durationMs: Date.now() - startedAt });
       return json({
@@ -501,6 +515,7 @@ serve(async (req) => {
         params: periodsParams,
         totals,
         compare,
+        ...(joins ? { joins } : {}),
       });
     }
 

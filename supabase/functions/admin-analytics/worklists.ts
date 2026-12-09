@@ -216,6 +216,30 @@ export function adoptionPeriodTotals(
   return { ...totals, adoptionRate: rate(totals.withAccount, totals.withAccount + totals.withoutAccount) };
 }
 
+export interface AdoptionJoins {
+  /** The day the first hub account was created (Dublin); null with no accounts.
+   *  The page starts "All time" here. */
+  firstDay: string | null;
+  /** Accounts created in the period. */
+  total: number;
+  /** Days in the period with at least one new account, oldest first. */
+  days: { day: string; count: number }[];
+}
+
+/** New hub accounts per day (Dublin) in a period, from profiles.created_at. */
+export function adoptionJoins(createdAt: number[], range: DateRange): AdoptionJoins {
+  let firstDay: string | null = null;
+  const byDay = new Map<string, number>();
+  for (const ms of createdAt) {
+    if (!Number.isFinite(ms)) continue;
+    const day = dublinDate(ms);
+    if (firstDay === null || day < firstDay) firstDay = day;
+    if (day >= range.from && day <= range.to) byDay.set(day, (byDay.get(day) ?? 0) + 1);
+  }
+  const days = [...byDay].map(([day, count]) => ({ day, count })).sort((a, b) => (a.day < b.day ? -1 : 1));
+  return { firstDay, total: days.reduce((sum, d) => sum + d.count, 0), days };
+}
+
 // ---------------------------------------------------------------------------
 // Query string
 // ---------------------------------------------------------------------------

@@ -10,7 +10,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Search, UserX } from "lucide-react";
-import { useCustomerInsights } from "@/hooks/useAdmin";
+import { useCustomerInsights, useWorklistPeriods } from "@/hooks/useAdmin";
 import { daysAgoLabel, formatDate, formatDateTime, matchesSearch } from "@/lib/customerInsights";
 import { paginate } from "@/lib/pagination";
 import {
@@ -31,10 +31,11 @@ import {
   StatTile,
 } from "./CustomerInsightsShared";
 import { LIST_PRESETS, dayInRange, localDay, presetValue } from "@/lib/datePresets";
-import { liveWindowStart } from "@/lib/adminWorklists";
+import { adoptionPickerMin, isPeriodsResponse, liveWindowStart, periodsQuery } from "@/lib/adminWorklists";
 import { DateRangePicker, type DateRangeValue } from "./DateRangePicker";
 import { PeriodFigures } from "./PeriodFigures";
 import { PortalEmailsPanel } from "./PortalEmailsPanel";
+import { PortalJoinsChart } from "./PortalJoinsChart";
 import { TablePagination } from "./TablePagination";
 
 type SortKey = "grade" | "name" | "lastSession";
@@ -72,6 +73,15 @@ export function PortalAdoption() {
 
   const shown = paginate(rows, page, PAGE_SIZE);
 
+  const today = localDay(new Date().toISOString());
+  const windowStart = liveWindowStart(today, data?.activeWindowDays ?? 0);
+  const picked = dates ?? presetValue("last30", today, windowStart);
+  // The same query as the period figures and the chart below (one request).
+  // It also says when the first hub account was created, where "All time" starts.
+  const periods = useWorklistPeriods(data ? periodsQuery("adoption", picked.range, picked.compare) : null);
+  const firstAccountDay = isPeriodsResponse(periods.data) ? periods.data.joins?.firstDay : null;
+  const pickerMin = adoptionPickerMin(firstAccountDay, today, windowStart);
+
   // A new search or sort starts again from the first page.
   const onSort = (key: SortKey) => {
     setPage(1);
@@ -98,9 +108,6 @@ export function PortalAdoption() {
   const { totals } = data.adoption;
   const matchable = totals.withAccount + totals.withoutAccount;
   const adoptionRate = matchable > 0 ? Math.round((totals.withAccount / matchable) * 100) : 0;
-  const today = localDay(new Date().toISOString());
-  const windowStart = liveWindowStart(today, data.activeWindowDays);
-  const picked = dates ?? presetValue("last30", today, windowStart);
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -115,15 +122,20 @@ export function PortalAdoption() {
             setPage(1);
           }}
           today={today}
-          min={windowStart}
+          min={pickerMin}
+          // "All time" and the other long presets start at the first account.
+          clampPresets={!!firstAccountDay}
           compareMin="2010-01-01"
           presets={LIST_PRESETS}
         />
         <p className="text-xs text-muted-foreground">
-          The dates narrow the list (last {data.activeWindowDays} days, live from Acuity) by each customer's last
-          session. The figures at the top are always the last {data.activeWindowDays} days.
+          The dates set the new accounts chart and the "In this period" figures. They also narrow the list by each
+          customer's last session, but the list and the first row of figures only ever cover the last{" "}
+          {data.activeWindowDays} days (live from Acuity).
         </p>
       </div>
+
+      <PortalJoinsChart range={picked.range} compare={picked.compare} />
 
       <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
         <StatTile
