@@ -1,0 +1,29 @@
+# Weekday trigger for klaviyo-sync: the hub tells Klaviyo which client is due
+# which email (next session not booked, bundle expiring, portal account
+# missing). The edge function does all the deciding, including dry-run mode
+# until KLAVIYO_SYNC_LIVE=true is set in Supabase (docs/KLAVIYO_SYNC.md).
+#
+# The schedule is OFF until the function and its migration are deployed and
+# Art has signed the flows off. Then uncomment the two schedule lines.
+name: Klaviyo sync
+
+on:
+  # schedule:
+  #   - cron: "30 9 * * 1-5" # weekdays 09:30 UTC (10:30 Irish summer / 09:30 winter)
+  workflow_dispatch: {}
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Invoke klaviyo-sync
+        run: |
+          set -euo pipefail
+          response=$(curl -sS -w "\n%{http_code}" -X POST \
+            -H "x-cron-secret: ${{ secrets.REMINDER_CRON_SECRET }}" \
+            -H "Content-Type: application/json" \
+            -d '{}' \
+            "https://gxeoillrmjezpehmcvrh.supabase.co/functions/v1/klaviyo-sync")
+          status=$(echo "$response" | tail -1)
+          echo "$response" | head -n -1
+          test "$status" = "200"

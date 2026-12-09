@@ -43,7 +43,7 @@ Functions the app calls also check `x-app-version` (`_shared/appVersion.ts`). Th
 | `user-roles` | Admin | |
 | `admin-analytics`, `admin-clinical`, `admin-customer-insights`, `admin-leads`, `admin-metrics` | Admin | |
 | `admin-bundles`, `sales-tasks` | Admin or Cron secret | |
-| `acuity-appointments-mirror`, `portal-adoption-emails`, `unpaid-session-reminders` | Cron secret | |
+| `acuity-appointments-mirror`, `klaviyo-sync`, `portal-adoption-emails`, `unpaid-session-reminders` | Cron secret | |
 | `session-reminders` | Cron secret or Service role | Emails every client. Used to be public. |
 | `send-monthly-credit-summary` | Cron secret or Service role | Emails every bundle holder. Used to be public. See "Before deploying". |
 | `send-booking-confirmation`, `send-credit-used-confirmation`, `send-credits-depleted`, `send-package-confirmation` | Service role | Called by other functions. They used to be open email relays. |
