@@ -226,7 +226,12 @@ export function buildStates(input: StateInput): Map<string, ClientState> {
 
   const states = new Map<string, ClientState>();
   for (const [email, client] of clients) {
-    const last = client.completed[client.completed.length - 1] ?? null;
+    // Sessions are paid ones (therapy and assessments). A free intro call is
+    // not a session: it must not count, and must not start the next-session
+    // or portal emails. The therapist falls back to the one from the call.
+    const paid = client.completed.filter(isPaid);
+    const last = paid[paid.length - 1] ?? null;
+    const lastAny = client.completed[client.completed.length - 1] ?? null;
     const next = client.upcoming[0] ?? null;
     // Usable bundles: sessions left and not expired. The one that expires
     // soonest is the one the emails talk about.
@@ -241,11 +246,11 @@ export function buildStates(input: StateInput): Map<string, ClientState> {
     const quoted = all.filter((s) => hasLabel(s, QUOTED));
     states.set(email, {
       first_name: client.firstName,
-      sessions_completed: client.completed.length,
+      sessions_completed: paid.length,
       last_session_id: last?.id ?? null,
       last_session_date: last ? dublinDate(last.at) : null,
-      therapist_first_name: last ? therapistFirstName(last.calendar) : null,
-      service: last?.category ?? null,
+      therapist_first_name: therapistFirstName((last ?? lastAny)?.calendar ?? null),
+      service: (last ?? lastAny)?.category ?? null,
       next_session_booked: !!next,
       next_session_id: next?.id ?? null,
       next_session_date: next ? dublinDate(next.at) : null,

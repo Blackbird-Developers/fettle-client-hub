@@ -30,9 +30,9 @@ starts a flow.
 
 | Property | Meaning |
 |---|---|
-| `hub_sessions_completed` | Number of sessions completed |
-| `hub_last_session_date` | Date of the last one |
-| `hub_therapist_first_name` | Therapist at the last session |
+| `hub_sessions_completed` | Number of paid sessions completed (therapy and assessments). Free intro calls do not count |
+| `hub_last_session_date` | Date of the last paid one |
+| `hub_therapist_first_name` | Therapist at the last paid session, or at the free call when there is none yet |
 | `hub_service` | individual, couples, youth or assessment |
 | `hub_next_session_booked` | true or false |
 | `hub_next_session_date` | Date of the next one, if booked |
@@ -96,11 +96,10 @@ email, Smart Sending):
 | Plan 4 \| Quote follow-up | Hub Quoted. 2 days later | same script |
 
 `hub_stage` counts only paid sessions (therapy and assessments); a free intro
-call makes someone an enquiry. It is also useful to Plans 1 and 3: the
-sessions query includes free intro calls, so Hub Session Completed fires after
-a free call. Adding the flow filter `hub_stage` is not `enquiry` to Plans 1
-and 3 keeps enquirers out of "book your next session" and "set up your
-account" emails.
+call makes someone an enquiry. `hub_sessions_completed` and Hub Session
+Completed follow the same rule: a free call is not a session, so it never
+starts Plans 1 and 3 and never shifts the session number. The flow filter
+`hub_stage` is not `enquiry` on Plans 1 and 3 is a second safety net.
 
 A segment-triggered flow only starts for people who join the segment after
 it is switched live, so the first fill of profiles can't start one.

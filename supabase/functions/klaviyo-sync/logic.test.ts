@@ -389,3 +389,35 @@ describe("gap flows: events", () => {
   });
 
 });
+
+describe("free intro calls are not sessions", () => {
+  const paid = (days: number, extra: Partial<SessionInput> = {}) => session(EMAIL, days, extra);
+  const intro = (days: number, extra: Partial<SessionInput> = {}) => session(EMAIL, days, { kind: "intro", ...extra });
+
+  it("counts paid sessions only", () => {
+    expect(stateOf({ sessions: [intro(20), paid(10), paid(3)] }).sessions_completed).toBe(2);
+    expect(stateOf({ sessions: [paid(10, { kind: "assessment" })] }).sessions_completed).toBe(1);
+  });
+  it("a client with only a free call has no sessions and no last session", () => {
+    const state = stateOf({ sessions: [intro(2, { calendar: "Liam Walsh" })] });
+    expect(state).toMatchObject({ sessions_completed: 0, last_session_id: null, last_session_date: null, therapist_first_name: "Liam" });
+  });
+  it("the last session and therapist come from the last paid session", () => {
+    const first = paid(10, { calendar: "Sarah Murphy" });
+    const state = stateOf({ sessions: [first, intro(2, { calendar: "Liam Walsh" })] });
+    expect(state).toMatchObject({ last_session_id: first.id, therapist_first_name: "Sarah" });
+  });
+  it("a held free call sends no Session Completed event", () => {
+    const call = intro(-1);
+    const before = stateOf({ sessions: [call] });
+    const after = stateOf({ sessions: [{ ...call, at: daysAgo(1) }] });
+    expect(eventsBetween(EMAIL, before, after, NOW).map((e) => e.metric)).not.toContain(METRICS.session_completed);
+  });
+  it("the first paid session after a free call is session number 1", () => {
+    const call = intro(14);
+    const before = stateOf({ sessions: [call] });
+    const after = stateOf({ sessions: [call, paid(1)] });
+    const event = eventsBetween(EMAIL, before, after, NOW).find((e) => e.metric === METRICS.session_completed);
+    expect(event?.properties.session_number).toBe(1);
+  });
+});
