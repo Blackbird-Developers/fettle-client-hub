@@ -42,7 +42,7 @@ starts a flow.
 | `hub_not_continuing` | Staff marked the client Not continuing |
 | `hub_unsubscribed` | Unsubscribed, bounced or complained in the hub |
 | `hub_stage` | enquiry, first_booked, first_done, active, lapsed or churned (see Gap flows) |
-| `hub_intro_call_date` | Date of the latest free intro call |
+| `hub_intro_call_date` | Date of the latest free call (Let's Talk or Introduction Chat) in the last 180 days |
 | `hub_signup_url` | Sign-up link with the email filled in (empty once they have an account) |
 | `hub_book_url` | Link to book |
 
@@ -95,12 +95,22 @@ email, Smart Sending):
 | Plan 4 \| Missed free call | Hub Intro Call Missed. Next weekday 10:00 | `scripts/klaviyo/create-gap-event-flows.mjs` |
 | Plan 4 \| Quote follow-up | Hub Quoted. 2 days later | same script |
 
-`hub_stage` counts only paid sessions (therapy and assessments); a free intro
-call makes someone an enquiry. It is also useful to Plans 1 and 3: the
-sessions query includes free intro calls, so Hub Session Completed fires after
-a free call. Adding the flow filter `hub_stage` is not `enquiry` to Plans 1
-and 3 keeps enquirers out of "book your next session" and "set up your
-account" emails.
+What counts as what, the same as everywhere in the hub
+(`admin-customer-insights/logic.ts`):
+
+- **Sessions** are therapy, paid introductory calls (kind `intro`, a half
+  session with a therapist) and assessments. `hub_sessions_completed` and Hub
+  Session Completed use all three, so Klaviyo's count matches the hub's.
+- **Free calls** are the 20-minute "Let's Talk" and "Fettle Introduction
+  Chat" types. The hub files them as kind `excluded`. The sync reads the last
+  180 days of them apart from sessions, only for Plan 4: they set
+  `hub_intro_call_date`, make someone an `enquiry` (call booked, or held in
+  the last 60 days, and no session yet) and send Hub Intro Call Missed.
+
+Plans 1 and 3 need no `hub_stage` filter: a free call never sends Hub Session
+Completed. Plan 4 adds Klaviyo profiles for people who only had a free call
+in the last 180 days; check the `clients` count in a dry run against the
+Klaviyo plan's profile limit before going live.
 
 A segment-triggered flow only starts for people who join the segment after
 it is switched live, so the first fill of profiles can't start one.

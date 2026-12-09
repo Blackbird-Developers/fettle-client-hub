@@ -38,9 +38,12 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import { hasCronSecret } from "../_shared/auth.ts";
+import { freeCallType } from "../admin-analytics/consultations.ts";
 import {
   type ClientState,
   DAY_MS,
+  FREE_CALL,
+  FREE_CALL_LOOKBACK_DAYS,
   type PlannedUpdate,
   type SessionInput,
   buildStates,
@@ -198,6 +201,35 @@ serve(async (req) => {
       return json({ skipped: true, reason: sessionRows.length === 0 ? "No sessions in the Acuity copy." : "The Bundles snapshot is over a day old." });
     }
 
+    // Free 20-minute calls, for Plan 4 only. The hub files them as "excluded"
+    // (never a session), so they are read apart and marked FREE_CALL.
+    const callRows = (await readAll<{
+      id: number; customer_key: string; first_name: string | null; calendar: string | null; datetime: string;
+      type: string | null; labels: { name?: string | null }[] | null;
+    }>("acuity_appointments", (from, to) =>
+      admin
+        .from("acuity_appointments")
+        .select("id, customer_key, first_name, calendar, datetime, type, labels")
+        .eq("canceled", false)
+        .eq("kind", "excluded")
+        .gte("datetime", new Date(now - FREE_CALL_LOOKBACK_DAYS * DAY_MS).toISOString())
+        .like("customer_key", "email:%")
+        .order("id")
+        .range(from, to)
+    )).filter((row) => freeCallType(row.type) !== null);
+
+    const labelNames = (labels: { name?: string | null }[] | null) =>
+      (Array.isArray(labels) ? labels : []).map((l) => (l?.name ?? "").trim()).filter(Boolean);
+    const calls: SessionInput[] = callRows.map((row) => ({
+      id: row.id,
+      customerKey: row.customer_key,
+      firstName: row.first_name,
+      calendar: row.calendar,
+      category: null,
+      kind: FREE_CALL,
+      labels: labelNames(row.labels),
+      at: Date.parse(row.datetime),
+    }));
     const sessions: SessionInput[] = sessionRows.map((row) => ({
       id: row.id,
       customerKey: row.customer_key,
@@ -205,9 +237,9 @@ serve(async (req) => {
       calendar: row.calendar,
       category: row.category,
       kind: row.kind,
-      labels: (Array.isArray(row.labels) ? row.labels : []).map((l) => (l?.name ?? "").trim()).filter(Boolean),
+      labels: labelNames(row.labels),
       at: Date.parse(row.datetime),
-    }));
+    })).concat(calls);
 
     const bundles = parseBundleRows((snapshot?.data as { bundles?: { rows?: unknown } } | null)?.bundles?.rows);
 

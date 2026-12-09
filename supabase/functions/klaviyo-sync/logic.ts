@@ -32,9 +32,12 @@ export const METRICS = {
 } as const;
 
 /**
- * Where a client is, for Klaviyo segments. Only paid sessions (therapy and
- * assessments) count here; free intro calls make someone an enquiry.
- *   enquiry       free call booked or held, no paid session yet
+ * Where a client is, for Klaviyo segments. Sessions are what the hub counts
+ * as sessions everywhere: therapy, paid introductory calls (kind "intro") and
+ * assessments. The free 20-minute calls ("Let's Talk", "Fettle Introduction
+ * Chat") are not sessions; they come in as kind FREE_CALL and only feed the
+ * enquiry stage and the Plan 4 events.
+ *   enquiry       free call booked, or held in the last 60 days, no session yet
  *   first_booked  first paid session booked, none held yet
  *   first_done    one paid session held, nothing booked, within 30 days
  *   active        a paid session booked, or one held within 30 days
@@ -45,6 +48,12 @@ export const METRICS = {
 export type Stage = "enquiry" | "first_booked" | "first_done" | "active" | "lapsed" | "churned";
 export const LAPSED_AFTER_DAYS = 30;
 export const CHURNED_AFTER_DAYS = 90;
+/** The kind index.ts gives a free call. Never a session. */
+export const FREE_CALL = "free_call";
+/** A free call older than this no longer makes someone an enquiry. */
+export const ENQUIRY_DAYS = 60;
+/** How far back free calls are read. Bounds the profiles Plan 4 can add. */
+export const FREE_CALL_LOOKBACK_DAYS = 180;
 
 /** Most profiles one run sends. KLAVIYO_SYNC_MAX can lower it, never raise it. */
 export const MAX_PROFILES_CEILING = 300;
@@ -70,7 +79,7 @@ export function readConfig(env: (name: string) => string | undefined): RunConfig
 export interface SessionInput {
   id: number;
   customerKey: string;
-  /** therapy, intro or assessment. Missing means therapy (older callers). */
+  /** therapy, intro (a paid introductory call), assessment, or FREE_CALL. Missing means therapy. */
   kind?: string;
   /** Acuity label names, e.g. "No Show", "Quoted". */
   labels?: string[];
@@ -154,7 +163,7 @@ export interface Plan {
 
 const emailOfKey = (key: string) => (key.startsWith("email:") ? key.slice(6) : null);
 
-const isPaid = (s: SessionInput) => (s.kind ?? "therapy") !== "intro";
+const isPaid = (s: SessionInput) => s.kind !== FREE_CALL;
 const hasLabel = (s: SessionInput, re: RegExp) => (s.labels ?? []).some((l) => re.test(l.trim()));
 const NO_SHOW = /^no[\s-]?shows?$/i;
 const QUOTED = /^quoted$/i;
@@ -164,7 +173,10 @@ export function stageOf(completed: SessionInput[], upcoming: SessionInput[], now
   const heldPaid = completed.filter(isPaid);
   const bookedPaid = upcoming.filter(isPaid);
   if (heldPaid.length === 0 && bookedPaid.length === 0) {
-    return completed.length + upcoming.length > 0 ? "enquiry" : null;
+    const calls = [...completed, ...upcoming];
+    if (calls.length === 0) return null;
+    const latest = Math.max(...calls.map((c) => c.at));
+    return latest >= now || daysBetween(latest, now) <= ENQUIRY_DAYS ? "enquiry" : null;
   }
   if (heldPaid.length === 0) return "first_booked";
   if (bookedPaid.length > 0) return "active";
@@ -196,13 +208,15 @@ export function buildStates(input: StateInput): Map<string, ClientState> {
     firstName: string | null;
     completed: SessionInput[];
     upcoming: SessionInput[];
+    /** Free calls. Kept apart so they never count as sessions. */
+    calls: SessionInput[];
     bundles: BundleInput[];
   }
   const clients = new Map<string, Working>();
   const clientFor = (email: string, key: string): Working => {
     let client = clients.get(email);
     if (!client) {
-      client = { key, firstName: null, completed: [], upcoming: [], bundles: [] };
+      client = { key, firstName: null, completed: [], upcoming: [], calls: [], bundles: [] };
       clients.set(email, client);
     }
     return client;
@@ -212,7 +226,8 @@ export function buildStates(input: StateInput): Map<string, ClientState> {
     const email = emailOfKey(session.customerKey);
     if (!email) continue; // no email, nothing to sync
     const client = clientFor(email, session.customerKey);
-    if (session.at < now) client.completed.push(session);
+    if (!isPaid(session)) client.calls.push(session);
+    else if (session.at < now) client.completed.push(session);
     else client.upcoming.push(session);
     if (session.firstName?.trim()) client.firstName = session.firstName.trim();
   }
@@ -234,11 +249,13 @@ export function buildStates(input: StateInput): Map<string, ClientState> {
       .filter((b) => b.remainingCredits > 0 && (!b.expiresAt || Date.parse(b.expiresAt) > now))
       .sort((a, b) => (a.expiresAt ? Date.parse(a.expiresAt) : Infinity) - (b.expiresAt ? Date.parse(b.expiresAt) : Infinity));
     const bundle = usable[0] ?? null;
-    const all = [...client.completed, ...client.upcoming];
-    const intros = all.filter((s) => !isPaid(s));
-    const lastIntro = intros[intros.length - 1] ?? null;
-    const missed = client.completed.filter((s) => !isPaid(s) && hasLabel(s, NO_SHOW));
-    const quoted = all.filter((s) => hasLabel(s, QUOTED));
+    const heldCalls = client.calls.filter((s) => s.at < now);
+    const bookedCalls = client.calls.filter((s) => s.at >= now);
+    const lastIntro = client.calls[client.calls.length - 1] ?? null;
+    const missed = heldCalls.filter((s) => hasLabel(s, NO_SHOW));
+    const quoted = [...client.completed, ...client.upcoming, ...client.calls]
+      .filter((s) => hasLabel(s, QUOTED))
+      .sort((a, b) => a.at - b.at || a.id - b.id);
     states.set(email, {
       first_name: client.firstName,
       sessions_completed: client.completed.length,
@@ -256,7 +273,7 @@ export function buildStates(input: StateInput): Map<string, ClientState> {
       bundle_expires_on: bundle?.expiresAt ? dublinDate(Date.parse(bundle.expiresAt)) : null,
       not_continuing: input.notContinuing.has(client.key),
       unsubscribed: input.suppressed.has(email),
-      stage: stageOf(client.completed, client.upcoming, now),
+      stage: stageOf([...client.completed, ...heldCalls], [...client.upcoming, ...bookedCalls], now),
       intro_call_date: lastIntro ? dublinDate(lastIntro.at) : null,
       intro_missed_id: missed.length ? missed[missed.length - 1].id : null,
       quoted_id: quoted.length ? quoted[quoted.length - 1].id : null,
