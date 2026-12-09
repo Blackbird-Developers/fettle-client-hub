@@ -15,22 +15,38 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "sync = a normal run. check = only count how many clients are already in Klaviyo (sends nothing)."
+        description: "sync = a normal run. check = only count how many clients are already in Klaviyo (sends nothing). sample = send one made-up client to the team address below, so the flows can be built."
         type: choice
-        options: [sync, check]
+        options: [sync, check, sample]
         default: sync
+      sample_email:
+        description: "For sample only: a Fettle or Blackbird team address. Never a client's."
+        type: string
+        required: false
 
 jobs:
   trigger:
     runs-on: ubuntu-latest
     steps:
       - name: Invoke klaviyo-sync
+        env:
+          MODE: ${{ inputs.mode }}
+          SAMPLE_EMAIL: ${{ inputs.sample_email }}
+          CRON_SECRET: ${{ secrets.REMINDER_CRON_SECRET }}
         run: |
           set -euo pipefail
+          # Scheduled runs have no inputs: an empty MODE is a normal sync.
+          case "${MODE:-sync}" in
+            sample)
+              if [ -z "$SAMPLE_EMAIL" ]; then echo "Type a team address in sample_email."; exit 1; fi
+              body=$(jq -n --arg email "$SAMPLE_EMAIL" '{testEmail: $email}') ;;
+            check) body='{"check": true}' ;;
+            *) body='{"check": false}' ;;
+          esac
           response=$(curl -sS -w "\n%{http_code}" -X POST \
-            -H "x-cron-secret: ${{ secrets.REMINDER_CRON_SECRET }}" \
+            -H "x-cron-secret: $CRON_SECRET" \
             -H "Content-Type: application/json" \
-            -d '{"check": ${{ inputs.mode == 'check' }}}' \
+            -d "$body" \
             "https://gxeoillrmjezpehmcvrh.supabase.co/functions/v1/klaviyo-sync")
           status=$(echo "$response" | tail -1)
           echo "$response" | head -n -1
