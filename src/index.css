@@ -33,7 +33,8 @@
 
     /* Accent - Peachy coral */
     --accent: 18 85% 62%;
-    --accent-foreground: 25 30% 15%;
+    /* White on orange, the same as primary buttons. */
+    --accent-foreground: 35 40% 98%;
 
     --destructive: 0 72% 55%;
     --destructive-foreground: 0 0% 100%;

@@ -221,8 +221,21 @@ export function Inbox() {
               }
               aria-label="Conversation status"
             >
-              <ToggleGroupItem value="open" variant="outline">
-                Open ({counts.open})
+              <ToggleGroupItem
+                value="open"
+                variant="outline"
+                aria-label={`Open (${counts.open})`}
+                className="group gap-1.5 whitespace-nowrap"
+              >
+                Open
+                {counts.open > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold leading-none text-primary-foreground transition-colors group-hover:bg-white group-hover:text-primary group-data-[state=on]:bg-white group-data-[state=on]:text-primary"
+                  >
+                    {counts.open > 99 ? "99+" : counts.open}
+                  </span>
+                )}
               </ToggleGroupItem>
               <ToggleGroupItem value="closed" variant="outline">
                 Closed
