@@ -150,7 +150,7 @@ export function SortableHead<K extends string>({
 
 export function StatTile({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <Card className="border-border/50">
+    <Card className="border-border/50 transition-[transform,box-shadow,border-color] duration-200 ease-out hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md motion-reduce:transition-none motion-reduce:hover:translate-y-0">
       <CardContent className="p-4">
         <p className="text-2xl font-heading font-bold text-card-foreground">{value}</p>
         <p className="text-xs text-muted-foreground">{label}</p>
