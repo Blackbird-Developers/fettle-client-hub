@@ -6,6 +6,8 @@ import {
   type StateInput,
   DAY_MS,
   MAX_PROFILES_CEILING,
+  ENQUIRY_DAYS,
+  FREE_CALL,
   METRICS,
   buildStates,
   daysBetween,
@@ -327,10 +329,10 @@ describe("reading saved data back", () => {
 
 describe("gap flows: stage", () => {
   const paid = (days: number) => session(EMAIL, days);
-  const intro = (days: number) => session(EMAIL, days, { kind: "intro" });
+  const intro = (days: number) => session(EMAIL, days, { kind: FREE_CALL });
   const stage = (sessions: SessionInput[]) => stateOf({ sessions }).stage;
 
-  it("free calls only make an enquiry", () => {
+  it("recent free calls only make an enquiry", () => {
     expect(stage([intro(2)])).toBe("enquiry");
     expect(stage([intro(-1)])).toBe("enquiry");
   });
@@ -356,7 +358,7 @@ describe("gap flows: events", () => {
   const base = (sessions: SessionInput[]) => stateOf({ sessions });
 
   it("a No Show free call sends Intro Call Missed once", () => {
-    const call = session(EMAIL, 1, { kind: "intro" });
+    const call = session(EMAIL, 1, { kind: FREE_CALL });
     const before = base([call]);
     const after = base([{ ...call, labels: ["No Show"] }]);
     expect(eventsBetween(EMAIL, before, after, NOW).map((e) => e.metric)).toEqual([METRICS.intro_missed]);
@@ -364,7 +366,7 @@ describe("gap flows: events", () => {
   });
 
   it("a Quoted label sends Hub Quoted", () => {
-    const call = session(EMAIL, 1, { kind: "intro" });
+    const call = session(EMAIL, 1, { kind: FREE_CALL });
     const events = eventsBetween(EMAIL, base([call]), base([{ ...call, labels: ["Quoted"] }]), NOW);
     expect(events.map((e) => e.metric)).toEqual([METRICS.quoted]);
     expect(events[0].uniqueId).toBe(`quoted:${call.id}`);
@@ -373,7 +375,7 @@ describe("gap flows: events", () => {
 
 
   it("states saved before these fields existed never start a gap flow", () => {
-    const call = session(EMAIL, 1, { kind: "intro", labels: ["No Show", "Quoted"] });
+    const call = session(EMAIL, 1, { kind: FREE_CALL, labels: ["No Show", "Quoted"] });
     const now = base([call]);
     const old = { ...now } as Record<string, unknown>;
     for (const k of ["stage", "intro_call_date", "intro_missed_id", "quoted_id"]) delete old[k];
@@ -382,10 +384,45 @@ describe("gap flows: events", () => {
   });
 
   it("nothing for unsubscribed clients", () => {
-    const call = session(EMAIL, 1, { kind: "intro" });
+    const call = session(EMAIL, 1, { kind: FREE_CALL });
     const prev = base([call]);
     const next = { ...base([{ ...call, labels: ["No Show"] }]), unsubscribed: true };
     expect(eventsBetween(EMAIL, prev, next, NOW)).toEqual([]);
   });
 
+});
+
+describe("free calls and paid introductory calls", () => {
+  const call = (days: number, extra: Partial<SessionInput> = {}) => session(EMAIL, days, { kind: FREE_CALL, ...extra });
+  const paidIntro = (days: number) => session(EMAIL, days, { kind: "intro" });
+
+  it("a paid introductory call is a session, as in the hub", () => {
+    const state = stateOf({ sessions: [paidIntro(5)] });
+    expect(state).toMatchObject({ sessions_completed: 1, stage: "first_done", intro_call_date: null });
+  });
+  it("a free call never changes the session figures", () => {
+    const sessions = [session(EMAIL, 20), session(EMAIL, 6)];
+    const without = stateOf({ sessions });
+    const withCalls = stateOf({ sessions: [...sessions, call(30), call(-2)] });
+    for (const k of ["sessions_completed", "last_session_id", "last_session_date", "therapist_first_name", "next_session_booked", "next_session_id", "stage"] as const) {
+      expect(withCalls[k]).toEqual(without[k]);
+    }
+  });
+  it("someone with only a free call is an enquiry with no sessions", () => {
+    expect(stateOf({ sessions: [call(3)] })).toMatchObject({ sessions_completed: 0, last_session_id: null, next_session_booked: false, stage: "enquiry" });
+  });
+  it("an old free call is no longer an enquiry", () => {
+    expect(stateOf({ sessions: [call(ENQUIRY_DAYS + 1)] }).stage).toBeNull();
+    expect(stateOf({ sessions: [call(ENQUIRY_DAYS)] }).stage).toBe("enquiry");
+  });
+  it("a missed paid introductory call does not send Intro Call Missed", () => {
+    const s = paidIntro(1);
+    const events = eventsBetween(EMAIL, stateOf({ sessions: [s] }), stateOf({ sessions: [{ ...s, labels: ["No Show"] }] }), NOW);
+    expect(events.map((e) => e.metric)).not.toContain(METRICS.intro_missed);
+  });
+  it("a held free call sends no Session Completed", () => {
+    const c = call(-1);
+    const events = eventsBetween(EMAIL, stateOf({ sessions: [c] }), stateOf({ sessions: [{ ...c, at: daysAgo(1) }] }), NOW);
+    expect(events).toEqual([]);
+  });
 });
