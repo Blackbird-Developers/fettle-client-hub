@@ -209,22 +209,6 @@ serve(async (req) => {
       at: Date.parse(row.datetime),
     }));
 
-    // Cancelled paid sessions from the last 30 days and upcoming, for the
-    // "cancelled, rebook?" flow. Older ones can't start anything anyway.
-    const cancelledRows = await readAll<{ id: number; customer_key: string; datetime: string }>(
-      "acuity_appointments (cancelled)",
-      (from, to) =>
-        admin
-          .from("acuity_appointments")
-          .select("id, customer_key, datetime")
-          .eq("canceled", true)
-          .in("kind", ["therapy", "assessment"])
-          .like("customer_key", "email:%")
-          .gte("datetime", new Date(now - 30 * DAY_MS).toISOString())
-          .order("id")
-          .range(from, to)
-    );
-    const cancelled = cancelledRows.map((row) => ({ id: row.id, customerKey: row.customer_key, at: Date.parse(row.datetime) }));
     const bundles = parseBundleRows((snapshot?.data as { bundles?: { rows?: unknown } } | null)?.bundles?.rows);
 
     const profiles = await readAll<{ email: string | null }>("profiles", (from, to) =>
@@ -256,7 +240,7 @@ serve(async (req) => {
     }
 
     // 2. What changed.
-    const states = buildStates({ now, sessions, bundles, portalEmails, suppressed, notContinuing, cancelled });
+    const states = buildStates({ now, sessions, bundles, portalEmails, suppressed, notContinuing });
 
     // Read-only question: are these people already in Klaviyo?
     if (body.check === true) {

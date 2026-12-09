@@ -29,7 +29,6 @@ export const METRICS = {
   // For the flows Fettle doesn't have yet (docs/KLAVIYO_SYNC.md, "Gap flows").
   intro_missed: "Hub Intro Call Missed",
   quoted: "Hub Quoted",
-  session_cancelled: "Hub Session Cancelled",
 } as const;
 
 /**
@@ -117,15 +116,6 @@ export interface ClientState {
   intro_call_date?: string | null;
   intro_missed_id?: number | null;
   quoted_id?: number | null;
-  last_cancelled_id?: number | null;
-  last_cancelled_date?: string | null;
-}
-
-/** A cancelled paid session from the Acuity copy. */
-export interface CancelledInput {
-  id: number;
-  customerKey: string;
-  at: number;
 }
 
 export interface StateInput {
@@ -138,8 +128,6 @@ export interface StateInput {
   suppressed: Set<string>;
   /** Customer keys staff marked Not continuing. */
   notContinuing: Set<string>;
-  /** Cancelled paid sessions (recent and upcoming). Optional for older callers. */
-  cancelled?: CancelledInput[];
 }
 
 export interface PlannedEvent {
@@ -209,13 +197,12 @@ export function buildStates(input: StateInput): Map<string, ClientState> {
     completed: SessionInput[];
     upcoming: SessionInput[];
     bundles: BundleInput[];
-    cancelled: CancelledInput[];
   }
   const clients = new Map<string, Working>();
   const clientFor = (email: string, key: string): Working => {
     let client = clients.get(email);
     if (!client) {
-      client = { key, firstName: null, completed: [], upcoming: [], bundles: [], cancelled: [] };
+      client = { key, firstName: null, completed: [], upcoming: [], bundles: [] };
       clients.set(email, client);
     }
     return client;
@@ -228,12 +215,6 @@ export function buildStates(input: StateInput): Map<string, ClientState> {
     if (session.at < now) client.completed.push(session);
     else client.upcoming.push(session);
     if (session.firstName?.trim()) client.firstName = session.firstName.trim();
-  }
-  for (const c of input.cancelled ?? []) {
-    const email = emailOfKey(c.customerKey);
-    // Only for people already known from a session or bundle.
-    const client = email ? clients.get(email) : undefined;
-    if (client) client.cancelled.push(c);
   }
   for (const bundle of input.bundles) {
     const email = (bundle.email ?? "").trim().toLowerCase();
@@ -258,7 +239,6 @@ export function buildStates(input: StateInput): Map<string, ClientState> {
     const lastIntro = intros[intros.length - 1] ?? null;
     const missed = client.completed.filter((s) => !isPaid(s) && hasLabel(s, NO_SHOW));
     const quoted = all.filter((s) => hasLabel(s, QUOTED));
-    const lastCancelled = [...client.cancelled].sort((a, b) => a.id - b.id)[client.cancelled.length - 1] ?? null;
     states.set(email, {
       first_name: client.firstName,
       sessions_completed: client.completed.length,
@@ -280,8 +260,6 @@ export function buildStates(input: StateInput): Map<string, ClientState> {
       intro_call_date: lastIntro ? dublinDate(lastIntro.at) : null,
       intro_missed_id: missed.length ? missed[missed.length - 1].id : null,
       quoted_id: quoted.length ? quoted[quoted.length - 1].id : null,
-      last_cancelled_id: lastCancelled?.id ?? null,
-      last_cancelled_date: lastCancelled ? dublinDate(lastCancelled.at) : null,
     });
   }
   return states;
@@ -337,25 +315,13 @@ export function eventsBetween(email: string, prev: ClientState | null, next: Cli
   }
   // Gap flows. "prev.x === undefined" means the last state was saved before
   // these fields existed: treat it as a first sighting and send nothing.
-  const changedTo = (key: "intro_missed_id" | "quoted_id" | "last_cancelled_id") =>
+  const changedTo = (key: "intro_missed_id" | "quoted_id") =>
     prev[key] !== undefined && next[key] != null && next[key] !== prev[key];
   if (changedTo("intro_missed_id")) {
     events.push({ metric: METRICS.intro_missed, uniqueId: `missed:${next.intro_missed_id}`, properties: common });
   }
   if (changedTo("quoted_id")) {
     events.push({ metric: METRICS.quoted, uniqueId: `quoted:${next.quoted_id}`, properties: common });
-  }
-  // Only cancellations of a session that was still to come (or a few days
-  // back): an old one turning up in the copy is history.
-  const cancelledRecent =
-    !!next.last_cancelled_date &&
-    daysBetween(Date.parse(`${next.last_cancelled_date}T12:00:00Z`), now) <= SESSION_NEWS_DAYS;
-  if (changedTo("last_cancelled_id") && cancelledRecent) {
-    events.push({
-      metric: METRICS.session_cancelled,
-      uniqueId: `cancelled:${next.last_cancelled_id}`,
-      properties: { ...common, session_date: next.last_cancelled_date! },
-    });
   }
   return events;
 }
@@ -461,8 +427,6 @@ export function sampleUpdate(email: string, now: number): PlannedUpdate {
     intro_call_date: dublinDate(now - 14 * DAY_MS),
     intro_missed_id: null,
     quoted_id: null,
-    last_cancelled_id: null,
-    last_cancelled_date: null,
   };
   const common = { sessions_completed: 4, next_session_booked: false, has_portal_account: false, bundle_sessions_left: 3, test: true };
   const events: PlannedEvent[] = [
@@ -472,7 +436,6 @@ export function sampleUpdate(email: string, now: number): PlannedUpdate {
     { metric: METRICS.bundle_used_up, uniqueId: `test:usedup:${now}`, properties: { ...common, bundle_name: "6 x Individual Therapy" } },
     { metric: METRICS.intro_missed, uniqueId: `test:missed:${now}`, properties: common },
     { metric: METRICS.quoted, uniqueId: `test:quoted:${now}`, properties: common },
-    { metric: METRICS.session_cancelled, uniqueId: `test:cancelled:${now}`, properties: { ...common, session_date: dublinDate(now + 2 * DAY_MS) } },
   ];
   return { email, state, isNew: true, events };
 }

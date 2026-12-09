@@ -116,8 +116,6 @@ describe("buildStates", () => {
       intro_call_date: null,
       intro_missed_id: null,
       quoted_id: null,
-      last_cancelled_id: null,
-      last_cancelled_date: null,
     });
   });
 
@@ -355,7 +353,7 @@ describe("gap flows: stage", () => {
 });
 
 describe("gap flows: events", () => {
-  const base = (sessions: SessionInput[], cancelled: StateInput["cancelled"] = []) => stateOf({ sessions, cancelled });
+  const base = (sessions: SessionInput[]) => stateOf({ sessions });
 
   it("a No Show free call sends Intro Call Missed once", () => {
     const call = session(EMAIL, 1, { kind: "intro" });
@@ -372,26 +370,13 @@ describe("gap flows: events", () => {
     expect(events[0].uniqueId).toBe(`quoted:${call.id}`);
   });
 
-  it("a newly cancelled upcoming session sends Session Cancelled", () => {
-    const held = session(EMAIL, 10);
-    const before = base([held]);
-    const after = base([held], [{ id: 999, customerKey: `email:${EMAIL}`, at: NOW + 2 * DAY_MS }]);
-    const events = eventsBetween(EMAIL, before, after, NOW);
-    expect(events.map((e) => e.metric)).toEqual([METRICS.session_cancelled]);
-    expect(events[0].uniqueId).toBe("cancelled:999");
-  });
 
-  it("an old cancellation turning up is history", () => {
-    const held = session(EMAIL, 10);
-    const after = base([held], [{ id: 998, customerKey: `email:${EMAIL}`, at: daysAgo(20) }]);
-    expect(eventsBetween(EMAIL, base([held]), after, NOW)).toEqual([]);
-  });
 
   it("states saved before these fields existed never start a gap flow", () => {
     const call = session(EMAIL, 1, { kind: "intro", labels: ["No Show", "Quoted"] });
-    const now = base([call], [{ id: 997, customerKey: `email:${EMAIL}`, at: NOW + DAY_MS }]);
+    const now = base([call]);
     const old = { ...now } as Record<string, unknown>;
-    for (const k of ["stage", "intro_call_date", "intro_missed_id", "quoted_id", "last_cancelled_id", "last_cancelled_date"]) delete old[k];
+    for (const k of ["stage", "intro_call_date", "intro_missed_id", "quoted_id"]) delete old[k];
     const parsed = parseStoredState(old)!;
     expect(eventsBetween(EMAIL, parsed, now, NOW)).toEqual([]);
   });
@@ -403,8 +388,4 @@ describe("gap flows: events", () => {
     expect(eventsBetween(EMAIL, prev, next, NOW)).toEqual([]);
   });
 
-  it("cancellations for unknown emails are ignored", () => {
-    const states = buildStates(input({ cancelled: [{ id: 5, customerKey: "email:nobody@x.ie", at: NOW }] }));
-    expect(states.has("nobody@x.ie")).toBe(false);
-  });
 });

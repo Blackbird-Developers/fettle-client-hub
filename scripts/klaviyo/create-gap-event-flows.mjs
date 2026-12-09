@@ -1,9 +1,8 @@
 #!/usr/bin/env node
-// Creates the three event-triggered gap flows in Fettle's Klaviyo account, as
+// Creates the two event-triggered enquiry flows (Plan 4, beside Ben's Plans 1 to 3) in Fettle's Klaviyo account, as
 // DRAFTS (docs/KLAVIYO_SYNC.md, "Gap flows"):
-//   Hub | Missed free call        on Hub Intro Call Missed
-//   Hub | Quote follow-up         on Hub Quoted
-//   Hub | Cancelled session rebook on Hub Session Cancelled
+//   Plan 4 | Missed free call   on Hub Intro Call Missed
+//   Plan 4 | Quote follow-up    on Hub Quoted
 //
 // A flow can only start on a metric Klaviyo already has, and the hub's metrics
 // exist once klaviyo-sync has sent one of each. The function's test mode does
@@ -28,40 +27,35 @@ if (!KEY) {
   process.exit(1);
 }
 
-const FROM = { from_email: "hello@fettle.ie", from_label: "Fettle Therapy", reply_to_email: "hello@email.fettle.ie" };
+// Same sender and house rules as Ben's Plans 1 to 3 (weekdays 10:00 Dublin,
+// never to unsubscribed or Not continuing clients).
+const FROM = { from_email: "hello@fettle.ie", from_label: "Fettle Therapy", reply_to_email: "hello@fettle.ie" };
 const prop = (name, filter) => ({ type: "profile-property", property: `properties['${name}']`, filter });
 const notContinuing = prop("hub_not_continuing", { type: "boolean", operator: "equals", value: false });
+const subscribed = prop("hub_unsubscribed", { type: "boolean", operator: "equals", value: false });
+const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday"];
 
 const FLOWS = [
   {
-    name: "Hub | Missed free call",
+    name: "Plan 4 | Missed free call (DRAFT, do not turn on)",
     metric: "Hub Intro Call Missed",
-    template: { file: "missed-free-call.html", name: "Hub Flow - Missed free call" },
-    delay: { unit: "hours", value: 2 },
+    template: { file: "missed-free-call.html", name: "Plan 4 - Missed free call" },
+    delay: { unit: "days", value: 0 },
     subject: "Sorry we missed you",
     preview: "Pick a new time for your free call.",
     // Still an enquiry: nobody who has since booked a paid session.
-    conditions: [prop("hub_stage", { type: "string", operator: "equals", value: "enquiry" }), notContinuing],
+    conditions: [prop("hub_stage", { type: "string", operator: "equals", value: "enquiry" }), notContinuing, subscribed],
   },
   {
-    name: "Hub | Quote follow-up",
+    name: "Plan 4 | Quote follow-up (DRAFT, do not turn on)",
     metric: "Hub Quoted",
-    template: { file: "quote-follow-up.html", name: "Hub Flow - Quote follow-up" },
+    template: { file: "quote-follow-up.html", name: "Plan 4 - Quote follow-up" },
     delay: { unit: "days", value: 2 },
     subject: "Your Fettle options, in one place",
     preview: "Everything you need to decide.",
-    conditions: [prop("hub_stage", { type: "string", operator: "equals", value: "enquiry" }), notContinuing],
+    conditions: [prop("hub_stage", { type: "string", operator: "equals", value: "enquiry" }), notContinuing, subscribed],
   },
-  {
-    name: "Hub | Cancelled session rebook",
-    metric: "Hub Session Cancelled",
-    template: { file: "cancelled-session-rebook.html", name: "Hub Flow - Cancelled session rebook" },
-    delay: { unit: "days", value: 1 },
-    subject: "Want to find a new time?",
-    preview: "Rebooking takes a couple of minutes.",
-    // Only if nothing else is booked.
-    conditions: [prop("hub_next_session_booked", { type: "boolean", operator: "equals", value: false }), notContinuing],
-  },
+
 ];
 
 async function api(method, path, body) {
@@ -115,14 +109,14 @@ for (const f of FLOWS) {
           profile_filter: { condition_groups: f.conditions.map((c) => ({ conditions: [c] })) },
           entry_action_id: "d1",
           actions: [
-            { temporary_id: "d1", type: "time-delay", data: { ...f.delay, timezone: "profile" }, links: { next: "e1" } },
+            { temporary_id: "d1", type: "time-delay", data: { ...f.delay, delay_until_time: "10:00:00", delay_until_weekdays: WEEKDAYS, timezone: "Europe/Dublin" }, links: { next: "e1" } },
             {
               temporary_id: "e1",
               type: "send-email",
               data: {
                 status: "draft",
                 message: {
-                  name: f.name.replace("Hub | ", ""),
+                  name: f.name.replace("Plan 4 | ", "").replace(" (DRAFT, do not turn on)", ""),
                   ...FROM,
                   subject_line: f.subject,
                   preview_text: f.preview,

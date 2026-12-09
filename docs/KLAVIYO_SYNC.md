@@ -56,9 +56,8 @@ Nothing else leaves the hub: no notes, no reason for therapy, no payments.
 | Hub Session Booked | A client with nothing booked now has a session booked | Results |
 | Hub Portal Account Created | A hub account now exists for the email | Results |
 | Hub Bundle Used Up | The last session of an in-date bundle is used | "What next?" email |
-| Hub Intro Call Missed | A free call gets the No Show label | Missed free call (gap flow) |
-| Hub Quoted | An appointment gets the Quoted label | Quote follow-up (gap flow) |
-| Hub Session Cancelled | A paid session (upcoming or from the last 3 days) is cancelled | Cancelled session rebook (gap flow) |
+| Hub Intro Call Missed | A free call gets the No Show label | Plan 4 Missed free call |
+| Hub Quoted | An appointment gets the Quoted label | Plan 4 Quote follow-up |
 
 Each carries `sessions_completed`, `next_session_booked`,
 `has_portal_account` and `bundle_sessions_left`. The names are new on purpose:
@@ -81,40 +80,35 @@ No events are sent for clients who are unsubscribed or Not continuing.
 
 Gaps between emails across flows: Klaviyo's Smart Sending, set to 5 days.
 
-## Gap flows (only what Fettle doesn't send today)
+## Plan 4: enquiries (beside Ben's Plans 1 to 3)
 
-Art's scope (9 Dec 2026): Klaviyo only adds what's missing. Fettle's existing
-Klaviyo flows and the hub's own emails stay as they are. Six flows fill the
-gaps:
+Art's scope (9 Dec 2026): Klaviyo only adds what's missing. Ben's plan covers
+clients after a paid session (Plan 1 next session, Plan 2 bundle expiry,
+Plan 3 portal account). Nothing follows up people who had a free call but
+haven't booked. Plan 4 fills that gap, with the same house rules (weekdays
+10:00 Dublin, never to unsubscribed or Not continuing clients, a clear last
+email, Smart Sending):
 
 | Flow | Starts on | Built |
 |---|---|---|
-| Hub \| Enquiry follow-up | Segment `hub_stage` = enquiry | In Klaviyo, draft |
-| Hub \| Churned check-in | Segment `hub_stage` = churned | In Klaviyo, draft |
-| Hub \| Bundle credits low | Segment `hub_bundle_sessions_left` = 1 | In Klaviyo, draft |
-| Hub \| Missed free call | Hub Intro Call Missed | `scripts/klaviyo/create-gap-event-flows.mjs` |
-| Hub \| Quote follow-up | Hub Quoted | same script |
-| Hub \| Cancelled session rebook | Hub Session Cancelled | same script |
+| Plan 4 \| Enquiry follow-up | Segment "Hub \| Stage: enquiry" (`hub_stage` = enquiry). Day 1, day 7 (last) | In Klaviyo, draft |
+| Plan 4 \| Missed free call | Hub Intro Call Missed. Next weekday 10:00 | `scripts/klaviyo/create-gap-event-flows.mjs` |
+| Plan 4 \| Quote follow-up | Hub Quoted. 2 days later | same script |
 
 `hub_stage` counts only paid sessions (therapy and assessments); a free intro
-call makes someone an enquiry. 30 days matches the admin Churn tab.
+call makes someone an enquiry. It is also useful to Plans 1 and 3: the
+sessions query includes free intro calls, so Hub Session Completed fires after
+a free call. Adding the flow filter `hub_stage` is not `enquiry` to Plans 1
+and 3 keeps enquirers out of "book your next session" and "set up your
+account" emails.
 
 A segment-triggered flow only starts for people who join the segment after
-the flow is switched live, so the first fill of profiles can't start one.
+it is switched live, so the first fill of profiles can't start one.
 
-States saved before these fields existed have no `stage`, `intro_missed_id`,
-`quoted_id` or `last_cancelled_id`. They are treated as first sightings: no gap
-event is sent for them, and their profile is re-sent once (the state differs),
-over a few runs because of the 300 cap.
-
-Five drafts from a first attempt that duplicated emails already going out
-(first session welcome, after first session, win-back, bundle used up, hub
-invitation) were deleted on 9 Dec 2026. Their templates stay in Klaviyo.
-
-Open point for review: the sessions query includes free intro calls (kind
-`intro`), so `hub_sessions_completed` counts them and Hub Session Completed
-fires after a free call. If that's not intended, the "Next session not booked"
-flow would email enquirers about their "session".
+States saved before these fields existed have no `stage`, `intro_missed_id` or
+`quoted_id`. They are treated as first sightings: no Plan 4 event is sent for
+them, and their profile is re-sent once (the state differs), over a few runs
+because of the 300 cap.
 
 ## Safety
 
@@ -149,10 +143,10 @@ and how many would be new. Klaviyo bills by active profiles, so look at
 4. Run the workflow by hand. It answers with counts only. Check `clients`
    against the Progression page.
 5. Send a sample to a team address: POST `{ "testEmail": "you@fettle.ie" }`.
-   This creates the properties and the seven events in Klaviyo so the flows
+   This creates the properties and the six events in Klaviyo so the flows
    can be built. Sample events carry `test: true`. Then run
    `KLAVIYO_PRIVATE_KEY=... node scripts/klaviyo/create-gap-event-flows.mjs`
-   to create the three event gap flows as drafts.
+   to create the two Plan 4 event flows as drafts.
 6. Set `KLAVIYO_SYNC_LIVE=true` and run by hand until `waitingForNextRun` is
    0. This fills every profile and sends no events, so no flow can start.
 7. Build the flows in Klaviyo as drafts. Art signs off.
