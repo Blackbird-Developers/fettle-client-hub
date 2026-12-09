@@ -132,3 +132,26 @@ describe("Inbox read and unread", () => {
     expect(state.update).toHaveBeenCalledWith({ id: "c2", changes: { admin_unread_count: 1 } }, expect.anything());
   });
 });
+
+describe("saved replies", () => {
+  beforeEach(() => {
+    state.conversations = [conversation("c1", { visitor_name: "aoife byrne" })];
+    state.messages = [];
+  });
+
+  it("fills the reply box with the visitor's first name and does not send", async () => {
+    const user = userEvent.setup();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={["/admin/inbox?c=c1"]}>
+          <Inbox />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    await user.click(await screen.findByRole("button", { name: "Saved replies" }));
+    await user.click(await screen.findByText("Online or face to face"));
+    const box = screen.getByRole("textbox", { name: "Reply" }) as HTMLTextAreaElement;
+    expect(box.value).toMatch(/^Hi Aoife, all our sessions are online by video\./);
+    expect(screen.getByRole("button", { name: "Send reply" })).toBeEnabled();
+  });
+});
