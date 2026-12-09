@@ -33,7 +33,9 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAdminList } from "@/hooks/useAdmin";
+import { useChatSuggestEnabled } from "@/hooks/useChatSuggest";
 import { MacroPicker } from "./MacroPicker";
+import { SuggestReplyButton } from "./SuggestReplyButton";
 import {
   chatMessagesQueryKey,
   desktopAlertsState,
@@ -626,7 +628,10 @@ function Thread({
     [messages, currentUserId]
   );
 
-  // A saved reply only fills the box: it's read, edited and sent by hand.
+  // Off unless the team has switched suggested replies on (docs/CHAT_AI.md).
+  const suggestEnabled = useChatSuggestEnabled();
+
+  // A saved or suggested reply only fills the box: it's read, edited and sent by hand.
   const insertMacro = (text: string) => {
     setDraft((current) => (current.trim() ? `${current.trimEnd()}\n\n${text}` : text));
     sendTyping();
@@ -790,6 +795,7 @@ function Thread({
           <div className="border-t border-border/60 p-3">
             <div className="flex items-end gap-2">
               <MacroPicker firstName={firstNameOf(conversation.visitor_name)} myName={myName} onPick={insertMacro} />
+              {suggestEnabled && <SuggestReplyButton conversationId={conversation.id} onSuggestion={insertMacro} />}
               <Textarea
                 ref={replyBox}
                 value={draft}

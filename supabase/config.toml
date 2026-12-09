@@ -174,3 +174,8 @@ verify_jwt = false
 # authenticated by the x-cron-secret header.
 [functions.klaviyo-sync]
 verify_jwt = false
+
+# Drafts Inbox replies with Claude. Admin only (JWT and role checked in the
+# function). Off unless CHAT_AI_LIVE is "true": see docs/CHAT_AI.md.
+[functions.chat-suggest-reply]
+verify_jwt = false

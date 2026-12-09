@@ -12,6 +12,8 @@ const state = vi.hoisted(() => ({
   conversations: [] as ChatConversation[],
   messages: [] as ChatMessage[],
   update: vi.fn(),
+  suggestEnabled: false,
+  suggest: vi.fn(),
 }));
 
 vi.mock("@/hooks/useChatInbox", () => ({
@@ -25,6 +27,10 @@ vi.mock("@/hooks/useChatInbox", () => ({
   useUpdateChatConversation: () => ({ mutate: state.update }),
 }));
 vi.mock("@/hooks/useAdmin", () => ({ useAdminList: () => ({ data: [] }) }));
+vi.mock("@/hooks/useChatSuggest", () => ({
+  useChatSuggestEnabled: () => state.suggestEnabled,
+  useSuggestReply: () => ({ mutate: state.suggest, isPending: false }),
+}));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "me", email: "me@fettle.ie" } }) }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
@@ -96,6 +102,8 @@ beforeEach(() => {
   state.conversations = [];
   state.messages = [];
   state.update.mockReset();
+  state.suggestEnabled = false;
+  state.suggest.mockReset();
 });
 
 describe("Inbox read and unread", () => {
@@ -153,5 +161,29 @@ describe("saved replies", () => {
     const box = screen.getByRole("textbox", { name: "Reply" }) as HTMLTextAreaElement;
     expect(box.value).toMatch(/^Hi Aoife, all our sessions are online by video\./);
     expect(screen.getByRole("button", { name: "Send reply" })).toBeEnabled();
+  });
+});
+
+describe("suggested replies", () => {
+  beforeEach(() => {
+    state.conversations = [conversation("c1", { visitor_name: "aoife byrne" })];
+    state.messages = [message("visitor", 1)];
+  });
+
+  it("shows no button while the feature is switched off", () => {
+    renderInbox("/admin/inbox?c=c1");
+    expect(screen.getByRole("button", { name: "Saved replies" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Suggest a reply" })).not.toBeInTheDocument();
+  });
+
+  it("puts the draft in the reply box and does not send it", async () => {
+    state.suggestEnabled = true;
+    state.suggest.mockImplementation((_vars, options) => options.onSuccess({ suggestion: "Hi Aoife, happy to help." }));
+    const { user } = renderInbox("/admin/inbox?c=c1");
+
+    await user.click(screen.getByRole("button", { name: "Suggest a reply" }));
+
+    expect(state.suggest).toHaveBeenCalledWith({ conversationId: "c1" }, expect.anything());
+    expect((screen.getByRole("textbox", { name: "Reply" }) as HTMLTextAreaElement).value).toBe("Hi Aoife, happy to help.");
   });
 });
