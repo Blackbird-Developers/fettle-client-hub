@@ -21,7 +21,9 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
           Waits for the admin check so admins never see it flash up. */}
       {user && isAdmin === false && <OutageNoticeModal />}
 
-      <div className="flex flex-col xl:flex-row min-h-screen bg-background w-full overflow-x-hidden">
+      {/* overflow-x-clip, not -hidden: hidden turns this into a scroll
+          container, which stops the sidebar's sticky from following the page. */}
+      <div className="flex flex-col xl:flex-row min-h-screen bg-background w-full overflow-x-clip">
         {/* Mobile/Tablet Header */}
         <MobileHeader />
 
