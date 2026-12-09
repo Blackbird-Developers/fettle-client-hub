@@ -9,6 +9,7 @@ import {
   Package,
   LayoutDashboard,
   ListChecks,
+  Mail,
   MessageSquare,
   MonitorSmartphone,
   PhoneCall,
@@ -32,6 +33,7 @@ export type AdminSectionId =
   | "no-answer"
   | "adoption"
   | "bundles"
+  | "klaviyo"
   | "psychiatry"
   | "assessments"
   | "progression"
@@ -93,6 +95,22 @@ const CHURN_SUBSECTIONS: AdminSubsection[] = [
     href: "/admin/churn/cohorts",
     description:
       "Clients grouped by the month they started, and how many come back each month after. Compare clients who did something with those who didn't.",
+  },
+];
+
+const KLAVIYO_SUBSECTIONS: AdminSubsection[] = [
+  {
+    id: "flows",
+    name: "Flows",
+    href: "/admin/klaviyo/flows",
+    description:
+      "How each automated email flow in Klaviyo is doing: emails sent, opened and clicked, and sessions booked after.",
+  },
+  {
+    id: "campaigns",
+    name: "Campaigns",
+    href: "/admin/klaviyo/campaigns",
+    description: "How each one-off email campaign sent from Klaviyo did.",
   },
 ];
 
@@ -161,6 +179,14 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     href: "/admin/bundles",
     icon: Package,
     description: "Session bundles in Acuity: credits used and left, expiry, and who needs a call.",
+  },
+  {
+    id: "klaviyo",
+    name: "Klaviyo",
+    href: "/admin/klaviyo",
+    icon: Mail,
+    description: "Email performance from Klaviyo: flows and campaigns.",
+    children: KLAVIYO_SUBSECTIONS,
   },
   {
     id: "psychiatry",

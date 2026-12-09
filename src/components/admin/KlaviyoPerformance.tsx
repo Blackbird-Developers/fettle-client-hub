@@ -1,0 +1,330 @@
+import { Fragment, useState } from "react";
+import { AlertCircle, ChevronDown, ChevronRight, ExternalLink, Mail, RefreshCw } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useKlaviyoPerformance } from "@/hooks/useAdmin";
+import { formatDate, formatDateTime } from "@/lib/customerInsights";
+import {
+  DEFAULT_TIMEFRAME,
+  type EmailStats,
+  type FlowRow,
+  TIMEFRAMES,
+  type TimeframeKey,
+  formatRate,
+} from "../../../supabase/functions/admin-klaviyo/logic.ts";
+import { StatTile } from "./CustomerInsightsShared";
+
+// The admin Klaviyo pages: Flows and Campaigns. Read-only numbers straight
+// from Klaviyo's reports (admin-klaviyo); nothing here changes Klaviyo.
+
+const STATUS_LABEL: Record<string, string> = {
+  live: "Live",
+  draft: "Draft",
+  manual: "Manual",
+  unknown: "Deleted",
+};
+
+function StatusBadge({ status }: { status: string }) {
+  return (
+    <Badge variant={status === "live" ? "default" : "outline"} className="whitespace-nowrap">
+      {STATUS_LABEL[status] ?? status}
+    </Badge>
+  );
+}
+
+const count = (value: number) => value.toLocaleString("en-IE");
+
+/** "45 (34%)", or just the rate's hyphen when nothing was delivered. */
+function CountAndRate({ value, rate }: { value: number; rate: number | null }) {
+  return (
+    <>
+      {formatRate(rate)}
+      <span className="ml-1 text-xs text-muted-foreground">({count(value)})</span>
+    </>
+  );
+}
+
+function StatCells({ stats }: { stats: EmailStats }) {
+  return (
+    <>
+      <TableCell className="text-right tabular-nums">{count(stats.recipients)}</TableCell>
+      <TableCell className="text-right tabular-nums whitespace-nowrap">
+        <CountAndRate value={stats.opens} rate={stats.openRate} />
+      </TableCell>
+      <TableCell className="text-right tabular-nums whitespace-nowrap">
+        <CountAndRate value={stats.clicks} rate={stats.clickRate} />
+      </TableCell>
+      <TableCell className="text-right tabular-nums whitespace-nowrap">
+        <CountAndRate value={stats.unsubscribes} rate={stats.unsubscribeRate} />
+      </TableCell>
+      <TableCell className="text-right tabular-nums whitespace-nowrap">
+        <CountAndRate value={stats.conversions} rate={stats.conversionRate} />
+      </TableCell>
+    </>
+  );
+}
+
+function StatHeads() {
+  return (
+    <>
+      <TableHead className="text-right">Sent</TableHead>
+      <TableHead className="text-right">Opened</TableHead>
+      <TableHead className="text-right">Clicked</TableHead>
+      <TableHead className="text-right">Unsubscribed</TableHead>
+      <TableHead className="text-right">Booked after</TableHead>
+    </>
+  );
+}
+
+function Totals({ stats }: { stats: EmailStats }) {
+  return (
+    <div className="grid gap-4 grid-cols-2 lg:grid-cols-5">
+      <StatTile label="Emails sent" value={count(stats.recipients)} hint={`${count(stats.delivered)} delivered`} />
+      <StatTile label="Open rate" value={formatRate(stats.openRate)} hint={`${count(stats.opens)} people opened`} />
+      <StatTile label="Click rate" value={formatRate(stats.clickRate)} hint={`${count(stats.clicks)} people clicked`} />
+      <StatTile
+        label="Unsubscribed"
+        value={count(stats.unsubscribes)}
+        hint={`${formatRate(stats.unsubscribeRate)} of delivered`}
+      />
+      <StatTile
+        label="Booked a session after"
+        value={count(stats.conversions)}
+        hint={`${formatRate(stats.conversionRate)} of delivered`}
+      />
+    </div>
+  );
+}
+
+function KlaviyoLink({ href, label }: { href: string; label: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex items-center text-muted-foreground hover:text-foreground"
+      aria-label={label}
+      title={label}
+      onClick={(event) => event.stopPropagation()}
+    >
+      <ExternalLink className="h-3.5 w-3.5" />
+    </a>
+  );
+}
+
+function Empty({ text }: { text: string }) {
+  return (
+    <div className="flex flex-col items-center gap-2 py-10 text-center text-muted-foreground">
+      <Mail className="h-8 w-8" />
+      <p className="text-sm">{text}</p>
+    </div>
+  );
+}
+
+function FlowsTable({ rows }: { rows: FlowRow[] }) {
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggle = (id: string) =>
+    setOpen((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  if (rows.length === 0) return <Empty text="Klaviyo has no flows yet." />;
+
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Flow</TableHead>
+          <TableHead>Status</TableHead>
+          <StatHeads />
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((flow) => {
+          const expandable = flow.emails.length > 0;
+          const isOpen = open.has(flow.id);
+          return (
+            <Fragment key={flow.id}>
+              <TableRow
+                className={expandable ? "cursor-pointer" : undefined}
+                onClick={expandable ? () => toggle(flow.id) : undefined}
+              >
+                <TableCell>
+                  <div className="flex items-center gap-2">
+                    {expandable ? (
+                      <button
+                        type="button"
+                        className="rounded text-muted-foreground hover:text-foreground"
+                        aria-expanded={isOpen}
+                        aria-label={`${isOpen ? "Hide" : "Show"} the emails in ${flow.name}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          toggle(flow.id);
+                        }}
+                      >
+                        {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                      </button>
+                    ) : (
+                      <span className="w-4" />
+                    )}
+                    <span className="font-medium">{flow.name}</span>
+                    {flow.status !== "unknown" && (
+                      <KlaviyoLink
+                        href={`https://www.klaviyo.com/flow/${flow.id}/edit`}
+                        label={`Open ${flow.name} in Klaviyo`}
+                      />
+                    )}
+                  </div>
+                </TableCell>
+                <TableCell>
+                  <StatusBadge status={flow.status} />
+                </TableCell>
+                <StatCells stats={flow.stats} />
+              </TableRow>
+              {isOpen &&
+                flow.emails.map((email) => (
+                  <TableRow key={email.id} className="bg-muted/30">
+                    <TableCell className="pl-12 text-sm">{email.name}</TableCell>
+                    <TableCell />
+                    <StatCells stats={email.stats} />
+                  </TableRow>
+                ))}
+            </Fragment>
+          );
+        })}
+      </TableBody>
+    </Table>
+  );
+}
+
+export function KlaviyoPerformance({ page }: { page: "flows" | "campaigns" }) {
+  const [timeframe, setTimeframe] = useState<TimeframeKey>(DEFAULT_TIMEFRAME);
+  const { data, error, isLoading, isFetching, refetch } = useKlaviyoPerformance(timeframe);
+  const periodLabel = TIMEFRAMES.find((t) => t.key === timeframe)!.label.toLowerCase();
+
+  return (
+    <div className="space-y-6 animate-fade-in">
+      <div className="flex flex-wrap items-center gap-3">
+        <Select value={timeframe} onValueChange={(value) => setTimeframe(value as TimeframeKey)}>
+          <SelectTrigger className="w-48" aria-label="Period">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {TIMEFRAMES.map((t) => (
+              <SelectItem key={t.key} value={t.key}>
+                {t.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+          <RefreshCw className={`h-3 w-3 mr-2 ${isFetching ? "animate-spin" : ""}`} />
+          Refresh
+        </Button>
+        <p className="text-xs text-muted-foreground">
+          {data ? `From Klaviyo, as of ${formatDateTime(data.generatedAt)}. ` : ""}
+          Klaviyo's numbers update every 10 minutes at most. Nothing on this page changes Klaviyo.
+        </p>
+      </div>
+
+      {error && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Couldn't load Klaviyo's numbers</AlertTitle>
+          <AlertDescription className="mt-2">{error.message}</AlertDescription>
+        </Alert>
+      )}
+
+      {isLoading && (
+        <div className="space-y-4" aria-label="Loading Klaviyo's numbers">
+          <div className="grid gap-4 grid-cols-2 lg:grid-cols-5">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <Skeleton key={i} className="h-20" />
+            ))}
+          </div>
+          <Skeleton className="h-64" />
+        </div>
+      )}
+
+      {data && page === "flows" && (
+        <>
+          <Totals stats={data.flows.totals} />
+          <Card className="border-border/50">
+            <CardHeader>
+              <CardTitle className="text-lg font-heading">Flows</CardTitle>
+              <CardDescription>
+                Every flow in Klaviyo and what it sent in the {periodLabel}. Click a flow to see each of its emails.
+                Draft flows send nothing, so they show zeros.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <FlowsTable rows={data.flows.rows} />
+            </CardContent>
+          </Card>
+        </>
+      )}
+
+      {data && page === "campaigns" && (
+        <>
+          <Totals stats={data.campaigns.totals} />
+          <Card className="border-border/50">
+            <CardHeader>
+              <CardTitle className="text-lg font-heading">Campaigns</CardTitle>
+              <CardDescription>Email campaigns that sent in the {periodLabel}, newest first.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {data.campaigns.rows.length === 0 ? (
+                <Empty text={`No email campaigns were sent in the ${periodLabel}.`} />
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Campaign</TableHead>
+                      <TableHead>Sent on</TableHead>
+                      <StatHeads />
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {data.campaigns.rows.map((campaign) => (
+                      <TableRow key={campaign.id}>
+                        <TableCell>
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium">{campaign.name}</span>
+                            <KlaviyoLink
+                              href={`https://www.klaviyo.com/campaign/${campaign.id}/reports/overview`}
+                              label={`Open ${campaign.name} in Klaviyo`}
+                            />
+                          </div>
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          {campaign.sentAt ? formatDate(campaign.sentAt) : "-"}
+                        </TableCell>
+                        <StatCells stats={campaign.stats} />
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        </>
+      )}
+
+      {data && (
+        <p className="text-xs text-muted-foreground">
+          Opened, clicked and unsubscribed are counted per person and shown as a share of delivered emails. "Booked
+          after" is Klaviyo's count of people who booked a session ({data.conversionMetric}) after opening or clicking
+          an email. Apple Mail opens some emails automatically, so open rates run a little high.
+        </p>
+      )}
+    </div>
+  );
+}

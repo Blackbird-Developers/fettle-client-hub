@@ -1,0 +1,222 @@
+// admin-klaviyo — data for the admin "Klaviyo" pages: how each email flow and
+// each campaign performed over a chosen period. Admin-only: the caller's JWT
+// and admin role are checked before Klaviyo is asked anything. The Klaviyo
+// key stays server-side; the browser only receives the finished tables.
+//
+// READ-ONLY: every Klaviyo request here is a read (lists and reports). This
+// function never creates, changes, sends or switches on anything in Klaviyo.
+//
+// PRIVACY: only totals are requested and returned. No profile, email address
+// or event of any person is read. Logs carry counts and statuses only.
+//
+// RATE LIMIT: Klaviyo allows 2 report requests a minute and 225 a day per
+// report type, so answers are kept for CACHE_MS and the page caches them too.
+// All table rules live in ./logic.ts (tested).
+
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+  type KlaviyoCampaign,
+  type KlaviyoFlow,
+  type KlaviyoPerformanceResponse,
+  type ReportKind,
+  type ReportRow,
+  type TimeframeKey,
+  buildCampaignRows,
+  buildFlowRows,
+  klaviyoErrorMessage,
+  parseTimeframe,
+  reportBody,
+  sumStats,
+} from "./logic.ts";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "GET, OPTIONS",
+};
+
+const KLAVIYO_API = "https://a.klaviyo.com/api";
+const KLAVIYO_REVISION = "2026-10-15";
+/** The hub event counted as "booked after an email". */
+const CONVERSION_METRIC_NAME = "Hub Session Booked";
+/** How long an answer is reused before Klaviyo is asked again. */
+const CACHE_MS = 10 * 60 * 1000;
+/** Most list pages read per request, so a huge account can't stall the page. */
+const MAX_PAGES = 10;
+
+const cache = new Map<TimeframeKey, { at: number; body: KlaviyoPerformanceResponse }>();
+
+class KlaviyoError extends Error {
+  constructor(public status: number) {
+    super(`Klaviyo answered ${status}`);
+  }
+}
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+interface KlaviyoPage {
+  data?: { id: string; attributes?: Record<string, unknown> }[];
+  links?: { next?: string | null };
+}
+
+async function klaviyoFetch(key: string, url: string, body?: unknown): Promise<unknown> {
+  const res = await fetch(url, {
+    method: body ? "POST" : "GET",
+    headers: {
+      Authorization: `Klaviyo-API-Key ${key}`,
+      revision: KLAVIYO_REVISION,
+      Accept: "application/vnd.api+json",
+      ...(body ? { "Content-Type": "application/vnd.api+json" } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) {
+    await res.body?.cancel();
+    throw new KlaviyoError(res.status);
+  }
+  return await res.json();
+}
+
+/** Every item of a Klaviyo list, following its "next" links. */
+async function klaviyoList(key: string, path: string): Promise<NonNullable<KlaviyoPage["data"]>> {
+  const items: NonNullable<KlaviyoPage["data"]> = [];
+  let url: string | null | undefined = `${KLAVIYO_API}/${path}`;
+  for (let page = 0; url && page < MAX_PAGES; page++) {
+    const body = (await klaviyoFetch(key, url)) as KlaviyoPage;
+    items.push(...(body.data ?? []));
+    url = body.links?.next;
+  }
+  return items;
+}
+
+async function klaviyoReport(
+  key: string,
+  kind: ReportKind,
+  timeframe: TimeframeKey,
+  metricId: string
+): Promise<ReportRow[]> {
+  const body = (await klaviyoFetch(
+    key,
+    `${KLAVIYO_API}/${kind}-values-reports`,
+    reportBody(kind, timeframe, metricId)
+  )) as { data?: { attributes?: { results?: ReportRow[] } } };
+  return body.data?.attributes?.results ?? [];
+}
+
+const text = (value: unknown): string => (typeof value === "string" ? value : "");
+
+serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  try {
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader) {
+      return json({ error: "Missing authorization header" }, 401);
+    }
+
+    const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+      global: { headers: { Authorization: authHeader } },
+    });
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser();
+    if (userError || !user) {
+      return json({ error: "Unauthorized" }, 401);
+    }
+    const { data: hasAdminRole, error: roleError } = await supabase.rpc("has_role", { check_role: "admin" });
+    if (roleError || !hasAdminRole) {
+      return json({ error: "Forbidden: Admin access required" }, 403);
+    }
+
+    // Klaviyo key scopes can't be changed after a key is made, and the sync's
+    // key only writes profiles and events. So a separate read-only key can be
+    // set as KLAVIYO_READ_KEY; without it the sync's key is tried.
+    const key = Deno.env.get("KLAVIYO_READ_KEY") ?? Deno.env.get("KLAVIYO_PRIVATE_KEY");
+    if (!key) {
+      // 200 with an error message: the admin page shows the text as it is.
+      return json({ error: "The hub has no Klaviyo key set, so it can't read Klaviyo yet." });
+    }
+
+    const timeframe = parseTimeframe(new URL(req.url).searchParams.get("timeframe"));
+    const cached = cache.get(timeframe);
+    if (cached && Date.now() - cached.at < CACHE_MS) {
+      return json(cached.body);
+    }
+
+    const startedAt = Date.now();
+    try {
+      const metricOverride = Deno.env.get("KLAVIYO_CONVERSION_METRIC_ID");
+      const [flowItems, campaignItems, metricItems] = await Promise.all([
+        klaviyoList(key, "flows?fields[flow]=name,status,archived"),
+        klaviyoList(
+          key,
+          `campaigns?filter=${encodeURIComponent("equals(messages.channel,'email')")}&fields[campaign]=name,send_time&sort=-updated_at`
+        ),
+        metricOverride ? Promise.resolve([]) : klaviyoList(key, "metrics?fields[metric]=name"),
+      ]);
+
+      const metricId =
+        metricOverride ?? metricItems.find((metric) => metric.attributes?.name === CONVERSION_METRIC_NAME)?.id;
+      if (!metricId) {
+        return json({
+          error: `Klaviyo has no "${CONVERSION_METRIC_NAME}" metric yet, so bookings after an email can't be counted.`,
+        });
+      }
+
+      // One at a time: Klaviyo allows one report request a second.
+      const flowReport = await klaviyoReport(key, "flow", timeframe, metricId);
+      const campaignReport = await klaviyoReport(key, "campaign", timeframe, metricId);
+
+      const flows: KlaviyoFlow[] = flowItems.map((flow) => ({
+        id: flow.id,
+        name: text(flow.attributes?.name) || "Untitled flow",
+        status: text(flow.attributes?.status) || "unknown",
+        archived: flow.attributes?.archived === true,
+      }));
+      const campaigns: KlaviyoCampaign[] = campaignItems.map((campaign) => ({
+        id: campaign.id,
+        name: text(campaign.attributes?.name),
+        sentAt: text(campaign.attributes?.send_time) || null,
+      }));
+
+      const body: KlaviyoPerformanceResponse = {
+        generatedAt: new Date().toISOString(),
+        timeframe,
+        conversionMetric: CONVERSION_METRIC_NAME,
+        flows: { totals: sumStats(flowReport), rows: buildFlowRows(flows, flowReport) },
+        campaigns: { totals: sumStats(campaignReport), rows: buildCampaignRows(campaigns, campaignReport) },
+      };
+      cache.set(timeframe, { at: Date.now(), body });
+
+      console.log("admin-klaviyo completed", {
+        timeframe,
+        flows: body.flows.rows.length,
+        campaigns: body.campaigns.rows.length,
+        durationMs: Date.now() - startedAt,
+      });
+      return json(body);
+    } catch (error) {
+      if (error instanceof KlaviyoError) {
+        console.error("admin-klaviyo: Klaviyo refused", { status: error.status });
+        // An older answer is better than none when Klaviyo is rate limiting.
+        if (cached) return json(cached.body);
+        return json({ error: klaviyoErrorMessage(error.status) });
+      }
+      throw error;
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown error occurred";
+    console.error("admin-klaviyo failed:", message);
+    return json({ error: message }, 500);
+  }
+});

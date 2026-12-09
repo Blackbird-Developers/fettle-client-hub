@@ -28,8 +28,16 @@ describe("progression navigation", () => {
     expect(parseProgressionRange(undefined)).toBeUndefined();
   });
 
-  it("gives only Churn and Progression a submenu", () => {
-    expect(ADMIN_SECTIONS.filter((s) => s.children).map((s) => s.id)).toEqual(["churn", "progression"]);
+  it("gives only Churn, Klaviyo and Progression a submenu", () => {
+    expect(ADMIN_SECTIONS.filter((s) => s.children).map((s) => s.id)).toEqual(["churn", "klaviyo", "progression"]);
+  });
+
+  it("opens Klaviyo on Flows, with Campaigns beside it", () => {
+    expect(resolveAdminRoute("klaviyo", undefined)).toEqual({ redirect: "/admin/klaviyo/flows" });
+    expect(resolveAdminRoute("klaviyo", "campaigns")).toMatchObject({
+      section: { id: "klaviyo" },
+      subsection: { id: "campaigns" },
+    });
   });
 });
 

@@ -43,6 +43,7 @@ import type {
 import type { LeadsView } from "../../supabase/functions/admin-leads/logic.ts";
 import type { BundlesView } from "../../supabase/functions/admin-bundles/logic.ts";
 import type { AssessmentView, PsychiatryView } from "../../supabase/functions/admin-clinical/logic.ts";
+import type { KlaviyoPerformanceResponse, TimeframeKey } from "../../supabase/functions/admin-klaviyo/logic.ts";
 import type { RecentAttempt } from "@/lib/hotLeads";
 import type { EmailSendRow } from "@/lib/portalEmails";
 import { type NoAnswerSequence, countDue } from "@/lib/noAnswer";
@@ -556,6 +557,23 @@ export function useBundles() {
   const { user } = useAuth();
 
   return useQuery({ ...bundlesQuery(user?.id), enabled: isAdmin === true });
+}
+
+// Flow and campaign totals from Klaviyo for one period (admin-klaviyo).
+// Klaviyo allows very few report requests, so an answer stays fresh for 15
+// minutes and is never refetched on window focus or retried.
+export function useKlaviyoPerformance(timeframe: TimeframeKey) {
+  const { data: isAdmin } = useIsAdmin();
+  return useQuery<KlaviyoPerformanceResponse, ApiError>({
+    queryKey: ["admin-klaviyo", timeframe],
+    queryFn: () => fetchAdminFunction("admin-klaviyo", `timeframe=${timeframe}`),
+    enabled: isAdmin === true,
+    placeholderData: keepPreviousData,
+    staleTime: 1000 * 60 * 15,
+    gcTime: 1000 * 60 * 60,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
 }
 
 // Response of the admin-clinical edge function.
