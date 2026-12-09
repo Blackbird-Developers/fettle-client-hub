@@ -65,6 +65,10 @@ The **Saved replies** button beside the reply box lists ready-made answers for t
 
 The replies live in `src/lib/chatMacros.ts`, written from the team's own chat replies. Changing one is a code change. The picker is `src/components/admin/inbox/MacroPicker.tsx`.
 
+## Suggested replies (built 9 Dec 2026, switched off)
+
+A **Suggest** button that drafts a reply with Claude. It is off and invisible until the team switches it on. See [CHAT_AI.md](CHAT_AI.md).
+
 ## Alerts for staff
 
 - **Email:** every visitor message emails `CHAT_ALERT_EMAILS` with the message and a button that opens that chat in the Inbox (`/admin/inbox?c=<id>`). A message sent within 2 minutes of the previous one in the same chat doesn't send another email, so a visitor writing three lines in a row is one email. At most 30 alert emails go out in any hour across all chats (`ALERT_EMAILS_PER_HOUR`), because they share the Resend account with booking emails; past that, alerts appear under the bell only, and the 30th email says so. The email has no reply-to and marks the visitor's contact details as unverified: reply in the Inbox.
