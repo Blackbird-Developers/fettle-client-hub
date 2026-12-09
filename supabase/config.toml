@@ -169,3 +169,8 @@ verify_jwt = false
 # authenticated by the x-cron-secret header (or our service-role key).
 [functions.chat-reply-emails]
 verify_jwt = false
+
+# Run hourly by the klaviyo-sync GitHub Actions workflow and
+# authenticated by the x-cron-secret header.
+[functions.klaviyo-sync]
+verify_jwt = false
