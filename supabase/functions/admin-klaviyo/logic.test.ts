@@ -91,6 +91,18 @@ describe("buildFlowRows", () => {
   });
 });
 
+describe("buildFlowRows without Klaviyo's list of flows", () => {
+  it("still lists flows that sent, named from the report and taken as live", () => {
+    const rows = buildFlowRows(
+      [],
+      [row({ flow_id: "F2", flow_name: "Welcome", flow_message_id: "M1", flow_message_name: "Email 1" }, { recipients: 20, delivered: 20 })],
+      false
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ name: "Welcome", status: "live" });
+  });
+});
+
 describe("buildCampaignRows", () => {
   it("lists campaigns that sent, newest first, with names from Klaviyo", () => {
     const rows = buildCampaignRows(
@@ -125,5 +137,8 @@ describe("klaviyoErrorMessage", () => {
     expect(klaviyoErrorMessage(429)).toMatch(/Wait a minute/);
     expect(klaviyoErrorMessage(403)).toMatch(/KLAVIYO_READ_KEY/);
     expect(klaviyoErrorMessage(500)).toMatch(/500/);
+    expect(klaviyoErrorMessage(400, "the list of campaigns", "Invalid sort.")).toBe(
+      "Klaviyo did not accept the list of campaigns (400). Its reason: Invalid sort."
+    );
   });
 });

@@ -43,6 +43,7 @@ const response = (): KlaviyoPerformanceResponse => ({
   generatedAt: "2026-12-09T10:00:00Z",
   timeframe: "last_30_days",
   conversionMetric: "Hub Session Booked",
+  warnings: [],
   flows: {
     totals: sumStats(flowReport),
     rows: buildFlowRows(
@@ -111,6 +112,14 @@ describe("Klaviyo admin pages", () => {
     expect(screen.getByText("Couldn't load Klaviyo's numbers")).toBeInTheDocument();
     expect(screen.getByText("Wait a minute and try again.")).toBeInTheDocument();
     expect(screen.queryByText("Flows")).not.toBeInTheDocument();
+  });
+
+  it("keeps the tables and says what is missing when Klaviyo refuses a list", () => {
+    state.data = { ...response(), warnings: ["Klaviyo did not accept the list of campaigns (400)."] };
+    render(<KlaviyoPerformance page="flows" />);
+    expect(screen.getByText("Some details are missing")).toBeInTheDocument();
+    expect(screen.getByText("Klaviyo did not accept the list of campaigns (400).")).toBeInTheDocument();
+    expect(screen.getByText("Welcome")).toBeInTheDocument();
   });
 
   it("starts on the last 30 days", () => {

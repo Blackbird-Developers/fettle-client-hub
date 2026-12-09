@@ -41,6 +41,8 @@ const KLAVIYO_API = "https://a.klaviyo.com/api";
 const KLAVIYO_REVISION = "2026-10-15";
 /** The hub event counted as "booked after an email". */
 const CONVERSION_METRIC_NAME = "Hub Session Booked";
+/** That metric's id in Fettle's Klaviyo account, used when the metric list can't be read. */
+const CONVERSION_METRIC_FALLBACK_ID = "UgjbuH";
 /** How long an answer is reused before Klaviyo is asked again. */
 const CACHE_MS = 10 * 60 * 1000;
 /** Most list pages read per request, so a huge account can't stall the page. */
@@ -49,8 +51,9 @@ const MAX_PAGES = 10;
 const cache = new Map<TimeframeKey, { at: number; body: KlaviyoPerformanceResponse }>();
 
 class KlaviyoError extends Error {
-  constructor(public status: number) {
-    super(`Klaviyo answered ${status}`);
+  /** `step` is which request failed; `detail` is Klaviyo's own reason (about the request, never a person). */
+  constructor(public status: number, public step: string, public detail: string) {
+    super(`Klaviyo answered ${status} on ${step}`);
   }
 }
 
@@ -66,7 +69,7 @@ interface KlaviyoPage {
   links?: { next?: string | null };
 }
 
-async function klaviyoFetch(key: string, url: string, body?: unknown): Promise<unknown> {
+async function klaviyoFetch(key: string, step: string, url: string, body?: unknown): Promise<unknown> {
   const res = await fetch(url, {
     method: body ? "POST" : "GET",
     headers: {
@@ -78,18 +81,24 @@ async function klaviyoFetch(key: string, url: string, body?: unknown): Promise<u
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) {
-    await res.body?.cancel();
-    throw new KlaviyoError(res.status);
+    let detail = "";
+    try {
+      const failed = (await res.json()) as { errors?: { detail?: string }[] };
+      detail = String(failed.errors?.[0]?.detail ?? "").slice(0, 300);
+    } catch (_e) {
+      // No readable reason; the status is enough.
+    }
+    throw new KlaviyoError(res.status, step, detail);
   }
   return await res.json();
 }
 
 /** Every item of a Klaviyo list, following its "next" links. */
-async function klaviyoList(key: string, path: string): Promise<NonNullable<KlaviyoPage["data"]>> {
+async function klaviyoList(key: string, step: string, path: string): Promise<NonNullable<KlaviyoPage["data"]>> {
   const items: NonNullable<KlaviyoPage["data"]> = [];
   let url: string | null | undefined = `${KLAVIYO_API}/${path}`;
   for (let page = 0; url && page < MAX_PAGES; page++) {
-    const body = (await klaviyoFetch(key, url)) as KlaviyoPage;
+    const body = (await klaviyoFetch(key, step, url)) as KlaviyoPage;
     items.push(...(body.data ?? []));
     url = body.links?.next;
   }
@@ -104,6 +113,7 @@ async function klaviyoReport(
 ): Promise<ReportRow[]> {
   const body = (await klaviyoFetch(
     key,
+    `the ${kind} report`,
     `${KLAVIYO_API}/${kind}-values-reports`,
     reportBody(kind, timeframe, metricId)
   )) as { data?: { attributes?: { results?: ReportRow[] } } };
@@ -156,17 +166,34 @@ serve(async (req) => {
     const startedAt = Date.now();
     try {
       const metricOverride = Deno.env.get("KLAVIYO_CONVERSION_METRIC_ID");
+      // The reports alone can fill both tables. The two lists only add each
+      // flow's status, flows that sent nothing, and campaign send dates, so a
+      // list Klaviyo refuses becomes a note on the page instead of an error.
+      const warnings: string[] = [];
+      const optionalList = async (step: string, path: string) => {
+        try {
+          return await klaviyoList(key, step, path);
+        } catch (error) {
+          if (!(error instanceof KlaviyoError)) throw error;
+          console.error("admin-klaviyo: list refused", { step, status: error.status, detail: error.detail });
+          warnings.push(klaviyoErrorMessage(error.status, error.step, error.detail));
+          return null;
+        }
+      };
       const [flowItems, campaignItems, metricItems] = await Promise.all([
-        klaviyoList(key, "flows?fields[flow]=name,status,archived"),
-        klaviyoList(
-          key,
-          `campaigns?filter=${encodeURIComponent("equals(messages.channel,'email')")}&fields[campaign]=name,send_time&sort=-updated_at`
+        optionalList("the list of flows", "flows"),
+        optionalList(
+          "the list of campaigns",
+          `campaigns?filter=${encodeURIComponent("equals(messages.channel,'email')")}`
         ),
-        metricOverride ? Promise.resolve([]) : klaviyoList(key, "metrics?fields[metric]=name"),
+        metricOverride ? Promise.resolve([]) : optionalList("the list of metrics", "metrics"),
       ]);
 
       const metricId =
-        metricOverride ?? metricItems.find((metric) => metric.attributes?.name === CONVERSION_METRIC_NAME)?.id;
+        metricOverride ??
+        (metricItems === null
+          ? CONVERSION_METRIC_FALLBACK_ID
+          : metricItems.find((metric) => metric.attributes?.name === CONVERSION_METRIC_NAME)?.id);
       if (!metricId) {
         return json({
           error: `Klaviyo has no "${CONVERSION_METRIC_NAME}" metric yet, so bookings after an email can't be counted.`,
@@ -177,13 +204,13 @@ serve(async (req) => {
       const flowReport = await klaviyoReport(key, "flow", timeframe, metricId);
       const campaignReport = await klaviyoReport(key, "campaign", timeframe, metricId);
 
-      const flows: KlaviyoFlow[] = flowItems.map((flow) => ({
+      const flows: KlaviyoFlow[] = (flowItems ?? []).map((flow) => ({
         id: flow.id,
         name: text(flow.attributes?.name) || "Untitled flow",
         status: text(flow.attributes?.status) || "unknown",
         archived: flow.attributes?.archived === true,
       }));
-      const campaigns: KlaviyoCampaign[] = campaignItems.map((campaign) => ({
+      const campaigns: KlaviyoCampaign[] = (campaignItems ?? []).map((campaign) => ({
         id: campaign.id,
         name: text(campaign.attributes?.name),
         sentAt: text(campaign.attributes?.send_time) || null,
@@ -193,10 +220,12 @@ serve(async (req) => {
         generatedAt: new Date().toISOString(),
         timeframe,
         conversionMetric: CONVERSION_METRIC_NAME,
-        flows: { totals: sumStats(flowReport), rows: buildFlowRows(flows, flowReport) },
+        warnings,
+        flows: { totals: sumStats(flowReport), rows: buildFlowRows(flows, flowReport, flowItems !== null) },
         campaigns: { totals: sumStats(campaignReport), rows: buildCampaignRows(campaigns, campaignReport) },
       };
-      cache.set(timeframe, { at: Date.now(), body });
+      // A partial answer is not kept, so the next visit tries the lists again.
+      if (warnings.length === 0) cache.set(timeframe, { at: Date.now(), body });
 
       console.log("admin-klaviyo completed", {
         timeframe,
@@ -207,10 +236,10 @@ serve(async (req) => {
       return json(body);
     } catch (error) {
       if (error instanceof KlaviyoError) {
-        console.error("admin-klaviyo: Klaviyo refused", { status: error.status });
+        console.error("admin-klaviyo: Klaviyo refused", { step: error.step, status: error.status, detail: error.detail });
         // An older answer is better than none when Klaviyo is rate limiting.
         if (cached) return json(cached.body);
-        return json({ error: klaviyoErrorMessage(error.status) });
+        return json({ error: klaviyoErrorMessage(error.status, error.step, error.detail) });
       }
       throw error;
     }

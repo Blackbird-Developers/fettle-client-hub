@@ -243,6 +243,19 @@ export function KlaviyoPerformance({ page }: { page: "flows" | "campaigns" }) {
         </Alert>
       )}
 
+      {data && data.warnings?.length > 0 && (
+        <Alert>
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Some details are missing</AlertTitle>
+          <AlertDescription className="mt-2 space-y-1">
+            {data.warnings.map((warning) => (
+              <p key={warning}>{warning}</p>
+            ))}
+            <p>The numbers below are still correct. Flow statuses, flows that sent nothing or send dates may be missing.</p>
+          </AlertDescription>
+        </Alert>
+      )}
+
       {isLoading && (
         <div className="space-y-4" aria-label="Loading Klaviyo's numbers">
           <div className="grid gap-4 grid-cols-2 lg:grid-cols-5">
