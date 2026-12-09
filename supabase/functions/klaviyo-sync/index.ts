@@ -175,10 +175,11 @@ serve(async (req) => {
     // 1. What the hub knows.
     const sessionRows = await readAll<{
       id: number; customer_key: string; first_name: string | null; calendar: string | null; category: string | null; datetime: string;
+      kind: string; labels: { name?: string | null }[] | null;
     }>("acuity_appointments", (from, to) =>
       admin
         .from("acuity_appointments")
-        .select("id, customer_key, first_name, calendar, category, datetime")
+        .select("id, customer_key, first_name, calendar, category, datetime, kind, labels")
         .eq("canceled", false)
         .in("kind", ["therapy", "intro", "assessment"])
         .like("customer_key", "email:%")
@@ -203,8 +204,11 @@ serve(async (req) => {
       firstName: row.first_name,
       calendar: row.calendar,
       category: row.category,
+      kind: row.kind,
+      labels: (Array.isArray(row.labels) ? row.labels : []).map((l) => (l?.name ?? "").trim()).filter(Boolean),
       at: Date.parse(row.datetime),
     }));
+
     const bundles = parseBundleRows((snapshot?.data as { bundles?: { rows?: unknown } } | null)?.bundles?.rows);
 
     const profiles = await readAll<{ email: string | null }>("profiles", (from, to) =>

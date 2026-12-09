@@ -26,7 +26,25 @@ export const METRICS = {
   session_booked: "Hub Session Booked",
   account_created: "Hub Portal Account Created",
   bundle_used_up: "Hub Bundle Used Up",
+  // For the flows Fettle doesn't have yet (docs/KLAVIYO_SYNC.md, "Gap flows").
+  intro_missed: "Hub Intro Call Missed",
+  quoted: "Hub Quoted",
 } as const;
+
+/**
+ * Where a client is, for Klaviyo segments. Only paid sessions (therapy and
+ * assessments) count here; free intro calls make someone an enquiry.
+ *   enquiry       free call booked or held, no paid session yet
+ *   first_booked  first paid session booked, none held yet
+ *   first_done    one paid session held, nothing booked, within 30 days
+ *   active        a paid session booked, or one held within 30 days
+ *   lapsed        nothing booked, last paid session 31 to 90 days ago
+ *   churned       nothing booked, last paid session over 90 days ago
+ * 30 days matches the admin Churn tab (admin-analytics/churn.ts).
+ */
+export type Stage = "enquiry" | "first_booked" | "first_done" | "active" | "lapsed" | "churned";
+export const LAPSED_AFTER_DAYS = 30;
+export const CHURNED_AFTER_DAYS = 90;
 
 /** Most profiles one run sends. KLAVIYO_SYNC_MAX can lower it, never raise it. */
 export const MAX_PROFILES_CEILING = 300;
@@ -52,6 +70,10 @@ export function readConfig(env: (name: string) => string | undefined): RunConfig
 export interface SessionInput {
   id: number;
   customerKey: string;
+  /** therapy, intro or assessment. Missing means therapy (older callers). */
+  kind?: string;
+  /** Acuity label names, e.g. "No Show", "Quoted". */
+  labels?: string[];
   firstName: string | null;
   /** The therapist's calendar name, e.g. "Sarah Murphy". */
   calendar: string | null;
@@ -88,6 +110,12 @@ export interface ClientState {
   bundle_expires_on: string | null;
   not_continuing: boolean;
   unsubscribed: boolean;
+  // Added for the gap flows. Optional so states saved before them still
+  // parse; a missing field means "not known yet" and never starts a flow.
+  stage?: Stage | null;
+  intro_call_date?: string | null;
+  intro_missed_id?: number | null;
+  quoted_id?: number | null;
 }
 
 export interface StateInput {
@@ -125,6 +153,25 @@ export interface Plan {
 }
 
 const emailOfKey = (key: string) => (key.startsWith("email:") ? key.slice(6) : null);
+
+const isPaid = (s: SessionInput) => (s.kind ?? "therapy") !== "intro";
+const hasLabel = (s: SessionInput, re: RegExp) => (s.labels ?? []).some((l) => re.test(l.trim()));
+const NO_SHOW = /^no[\s-]?shows?$/i;
+const QUOTED = /^quoted$/i;
+
+/** The client's stage from their (not cancelled) sessions. */
+export function stageOf(completed: SessionInput[], upcoming: SessionInput[], now: number): Stage | null {
+  const heldPaid = completed.filter(isPaid);
+  const bookedPaid = upcoming.filter(isPaid);
+  if (heldPaid.length === 0 && bookedPaid.length === 0) {
+    return completed.length + upcoming.length > 0 ? "enquiry" : null;
+  }
+  if (heldPaid.length === 0) return "first_booked";
+  if (bookedPaid.length > 0) return "active";
+  const since = daysBetween(heldPaid[heldPaid.length - 1].at, now);
+  if (since <= LAPSED_AFTER_DAYS) return heldPaid.length === 1 ? "first_done" : "active";
+  return since <= CHURNED_AFTER_DAYS ? "lapsed" : "churned";
+}
 
 const dayNumber = (ms: number) => Math.round(Date.parse(`${dublinDate(ms)}T00:00:00Z`) / DAY_MS);
 /** Whole Dublin calendar days from `from` to `to` (negative when `to` is earlier). */
@@ -187,6 +234,11 @@ export function buildStates(input: StateInput): Map<string, ClientState> {
       .filter((b) => b.remainingCredits > 0 && (!b.expiresAt || Date.parse(b.expiresAt) > now))
       .sort((a, b) => (a.expiresAt ? Date.parse(a.expiresAt) : Infinity) - (b.expiresAt ? Date.parse(b.expiresAt) : Infinity));
     const bundle = usable[0] ?? null;
+    const all = [...client.completed, ...client.upcoming];
+    const intros = all.filter((s) => !isPaid(s));
+    const lastIntro = intros[intros.length - 1] ?? null;
+    const missed = client.completed.filter((s) => !isPaid(s) && hasLabel(s, NO_SHOW));
+    const quoted = all.filter((s) => hasLabel(s, QUOTED));
     states.set(email, {
       first_name: client.firstName,
       sessions_completed: client.completed.length,
@@ -204,6 +256,10 @@ export function buildStates(input: StateInput): Map<string, ClientState> {
       bundle_expires_on: bundle?.expiresAt ? dublinDate(Date.parse(bundle.expiresAt)) : null,
       not_continuing: input.notContinuing.has(client.key),
       unsubscribed: input.suppressed.has(email),
+      stage: stageOf(client.completed, client.upcoming, now),
+      intro_call_date: lastIntro ? dublinDate(lastIntro.at) : null,
+      intro_missed_id: missed.length ? missed[missed.length - 1].id : null,
+      quoted_id: quoted.length ? quoted[quoted.length - 1].id : null,
     });
   }
   return states;
@@ -257,6 +313,16 @@ export function eventsBetween(email: string, prev: ClientState | null, next: Cli
       properties: { ...common, ...(prev.bundle_name ? { bundle_name: prev.bundle_name } : {}) },
     });
   }
+  // Gap flows. "prev.x === undefined" means the last state was saved before
+  // these fields existed: treat it as a first sighting and send nothing.
+  const changedTo = (key: "intro_missed_id" | "quoted_id") =>
+    prev[key] !== undefined && next[key] != null && next[key] !== prev[key];
+  if (changedTo("intro_missed_id")) {
+    events.push({ metric: METRICS.intro_missed, uniqueId: `missed:${next.intro_missed_id}`, properties: common });
+  }
+  if (changedTo("quoted_id")) {
+    events.push({ metric: METRICS.quoted, uniqueId: `quoted:${next.quoted_id}`, properties: common });
+  }
   return events;
 }
 
@@ -301,6 +367,8 @@ export function profileProperties(email: string, state: ClientState): Record<str
     hub_bundle_expires_on: state.bundle_expires_on,
     hub_not_continuing: state.not_continuing,
     hub_unsubscribed: state.unsubscribed,
+    hub_stage: state.stage ?? null,
+    hub_intro_call_date: state.intro_call_date ?? null,
     hub_signup_url: state.has_portal_account ? null : signupUrl(email),
     hub_book_url: `${HUB_URL}/sessions`,
   };
@@ -355,6 +423,10 @@ export function sampleUpdate(email: string, now: number): PlannedUpdate {
     bundle_expires_on: dublinDate(now + 30 * DAY_MS),
     not_continuing: false,
     unsubscribed: false,
+    stage: "first_done",
+    intro_call_date: dublinDate(now - 14 * DAY_MS),
+    intro_missed_id: null,
+    quoted_id: null,
   };
   const common = { sessions_completed: 4, next_session_booked: false, has_portal_account: false, bundle_sessions_left: 3, test: true };
   const events: PlannedEvent[] = [
@@ -362,6 +434,8 @@ export function sampleUpdate(email: string, now: number): PlannedUpdate {
     { metric: METRICS.session_booked, uniqueId: `test:booked:${now}`, properties: { ...common, session_date: dublinDate(now + 7 * DAY_MS) } },
     { metric: METRICS.account_created, uniqueId: `test:account:${now}`, properties: common },
     { metric: METRICS.bundle_used_up, uniqueId: `test:usedup:${now}`, properties: { ...common, bundle_name: "6 x Individual Therapy" } },
+    { metric: METRICS.intro_missed, uniqueId: `test:missed:${now}`, properties: common },
+    { metric: METRICS.quoted, uniqueId: `test:quoted:${now}`, properties: common },
   ];
   return { email, state, isNew: true, events };
 }

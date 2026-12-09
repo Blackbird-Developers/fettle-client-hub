@@ -20,6 +20,7 @@ import {
   readConfig,
   sampleUpdate,
   signupUrl,
+  stageOf,
   stateKey,
   therapistFirstName,
 } from "./logic.ts";
@@ -111,6 +112,10 @@ describe("buildStates", () => {
       bundle_expires_on: null,
       not_continuing: false,
       unsubscribed: false,
+      stage: "active",
+      intro_call_date: null,
+      intro_missed_id: null,
+      quoted_id: null,
     });
   });
 
@@ -318,4 +323,69 @@ describe("reading saved data back", () => {
     expect(parseStoredState({ sessions_completed: "3" })).toBeNull();
     expect(parseStoredState(null)).toBeNull();
   });
+});
+
+describe("gap flows: stage", () => {
+  const paid = (days: number) => session(EMAIL, days);
+  const intro = (days: number) => session(EMAIL, days, { kind: "intro" });
+  const stage = (sessions: SessionInput[]) => stateOf({ sessions }).stage;
+
+  it("free calls only make an enquiry", () => {
+    expect(stage([intro(2)])).toBe("enquiry");
+    expect(stage([intro(-1)])).toBe("enquiry");
+  });
+  it("first booked, first done, active", () => {
+    expect(stage([intro(10), paid(-3)])).toBe("first_booked");
+    expect(stage([paid(5)])).toBe("first_done");
+    expect(stage([paid(40), paid(5)])).toBe("active");
+    expect(stage([paid(5), paid(-2)])).toBe("active");
+  });
+  it("lapsed after 30 days, churned after 90", () => {
+    expect(stage([paid(60), paid(45)])).toBe("lapsed");
+    expect(stage([paid(200)])).toBe("churned");
+  });
+  it("older callers without kind count as therapy", () => {
+    expect(stageOf([{ ...paid(5), kind: undefined }], [], NOW)).toBe("first_done");
+  });
+  it("is published as hub_stage", () => {
+    expect(profileProperties(EMAIL, stateOf({ sessions: [paid(5)] })).hub_stage).toBe("first_done");
+  });
+});
+
+describe("gap flows: events", () => {
+  const base = (sessions: SessionInput[]) => stateOf({ sessions });
+
+  it("a No Show free call sends Intro Call Missed once", () => {
+    const call = session(EMAIL, 1, { kind: "intro" });
+    const before = base([call]);
+    const after = base([{ ...call, labels: ["No Show"] }]);
+    expect(eventsBetween(EMAIL, before, after, NOW).map((e) => e.metric)).toEqual([METRICS.intro_missed]);
+    expect(eventsBetween(EMAIL, after, after, NOW)).toEqual([]);
+  });
+
+  it("a Quoted label sends Hub Quoted", () => {
+    const call = session(EMAIL, 1, { kind: "intro" });
+    const events = eventsBetween(EMAIL, base([call]), base([{ ...call, labels: ["Quoted"] }]), NOW);
+    expect(events.map((e) => e.metric)).toEqual([METRICS.quoted]);
+    expect(events[0].uniqueId).toBe(`quoted:${call.id}`);
+  });
+
+
+
+  it("states saved before these fields existed never start a gap flow", () => {
+    const call = session(EMAIL, 1, { kind: "intro", labels: ["No Show", "Quoted"] });
+    const now = base([call]);
+    const old = { ...now } as Record<string, unknown>;
+    for (const k of ["stage", "intro_call_date", "intro_missed_id", "quoted_id"]) delete old[k];
+    const parsed = parseStoredState(old)!;
+    expect(eventsBetween(EMAIL, parsed, now, NOW)).toEqual([]);
+  });
+
+  it("nothing for unsubscribed clients", () => {
+    const call = session(EMAIL, 1, { kind: "intro" });
+    const prev = base([call]);
+    const next = { ...base([{ ...call, labels: ["No Show"] }]), unsubscribed: true };
+    expect(eventsBetween(EMAIL, prev, next, NOW)).toEqual([]);
+  });
+
 });
