@@ -49,11 +49,29 @@ const base: AvailabilityInsightsResponse = {
   },
   days: [day("2026-12-09"), day("2026-12-10", { fillRate: 80 })],
   bands: null,
-  timeOfDay: [
-    { part: "morning", supply: 30, supplyShare: 60, booked: 2, bookedShare: 20 },
-    { part: "afternoon", supply: 15, supplyShare: 30, booked: 3, bookedShare: 30 },
-    { part: "evening", supply: 5, supplyShare: 10, booked: 5, bookedShare: 50 },
-  ],
+  slots: {
+    snapshotDays: 2,
+    fromLatestOnly: false,
+    supplyTotal: 100,
+    demandTotal: 10,
+    cells: Array.from({ length: 21 }, (_, i) => ({
+      day: Math.floor(i / 3),
+      part: (["morning", "afternoon", "evening"] as const)[i % 3]!,
+      supply: i % 3 === 0 ? 10 : 2,
+      supplyShare: i % 3 === 0 ? 10 : 2,
+      demand: i === 5 ? 4 : 0,
+      demandShare: i === 5 ? 40 : 0,
+      balance: i === 5 ? ("short" as const) : ("balanced" as const),
+    })),
+    dayTypes: [
+      { type: "weekday", part: "morning", supply: 50, supplyShare: 50, demand: 2, demandShare: 20, balance: "plenty" },
+      { type: "weekday", part: "afternoon", supply: 10, supplyShare: 10, demand: 1, demandShare: 10, balance: "balanced" },
+      { type: "weekday", part: "evening", supply: 10, supplyShare: 10, demand: 5, demandShare: 50, balance: "short" },
+      { type: "weekend", part: "morning", supply: 20, supplyShare: 20, demand: 1, demandShare: 10, balance: "plenty" },
+      { type: "weekend", part: "afternoon", supply: 5, supplyShare: 5, demand: 1, demandShare: 10, balance: "balanced" },
+      { type: "weekend", part: "evening", supply: 5, supplyShare: 5, demand: 0, demandShare: 0, balance: "balanced" },
+    ],
+  },
   therapists: [
     {
       therapistId: "1",
@@ -82,7 +100,9 @@ describe("AvailabilityInsights", () => {
     expect(screen.getByText("1.5 days")).toBeTruthy();
     expect(screen.getByText("80%")).toBeTruthy();
     expect(screen.getByText(/needs at least 9 days with a snapshot in the period \(2 so far\)/)).toBeTruthy();
-    expect(screen.getByText(/Evenings take a bigger share of bookings than of open times/)).toBeTruthy();
+    expect(screen.getByText(/Tuesday evenings \(40% of bookings, 2% of open times\)/)).toBeTruthy();
+    // Most booked first: weekday evenings lead.
+    expect(screen.getAllByText(/^Weekday (mornings|afternoons|evenings)$/)[0]!.textContent).toBe("Weekday evenings");
     const row = within(screen.getAllByRole("table").at(-1)!).getByText("Ann Byrne").closest("tr")!;
     expect(row.textContent).toContain("Short of times");
     expect(row.textContent).toContain("Individual, Couples");
@@ -90,7 +110,7 @@ describe("AvailabilityInsights", () => {
   });
 
   it("explains that history starts with the first snapshot", () => {
-    state.data = { ...base, trackingSince: null, latest: null, therapists: [], days: [day("2026-12-10", { openSlots7: null, fillRate: null })] };
+    state.data = { ...base, trackingSince: null, latest: null, slots: null, therapists: [], days: [day("2026-12-10", { openSlots7: null, fillRate: null })] };
     render(<AvailabilityInsights />);
     expect(screen.getByText(/the first snapshot hasn't been taken yet/)).toBeTruthy();
   });

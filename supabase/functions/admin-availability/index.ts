@@ -57,7 +57,7 @@ async function fetchSnapshots(db: SupabaseClient, fromDay: string): Promise<Snap
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await db
       .from("availability_snapshots")
-      .select("taken_at, taken_on, therapist_id, therapist, service, calendar_id, slots_7d, slots_14d, days_open_14d, morning_14d, afternoon_14d, evening_14d, first_slot_at, error")
+      .select("taken_at, taken_on, therapist_id, therapist, service, calendar_id, slots_7d, slots_14d, days_open_14d, morning_14d, afternoon_14d, evening_14d, slots_by_time_14d, first_slot_at, error")
       .gte("taken_on", fromDay)
       .order("id")
       .range(from, from + PAGE - 1);
