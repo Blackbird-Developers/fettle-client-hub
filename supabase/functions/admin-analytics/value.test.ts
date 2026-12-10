@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildHistories, type SessionRow } from "./logic";
 import type { MarketingDay } from "./marketing";
-import { parsePaymentRows, parseValueParams, valueReport, type Payment } from "./value";
+import { parsePayRows, parsePaymentRows, parseValueParams, valueReport, type Payment } from "./value";
 
 const at = (iso: string) => Date.parse(iso);
 const session = (id: number, key: string, when: string, over: Partial<SessionRow> = {}): SessionRow => ({
@@ -78,7 +78,36 @@ describe("valueReport", () => {
     const oct = report.months[0];
     expect(oct.spendIncVat).toBe(369);
     expect(oct.costPerClient).toBe(184.5);
-    expect(oct.payback).toBe(1.69);
+    expect(oct.cashPayback).toBe(1.69);
+  });
+
+  it("takes therapist pay for the sessions held in the 30 days off the cash", () => {
+    const oct = report.months[0];
+    // Ann's 5 Oct and Bob's 12 Oct sessions at the €45 default; Ann's 20 Nov is outside her 30 days.
+    expect(oct.sessions).toBe(2);
+    expect(oct.therapistPay).toBe(90);
+    expect(oct.grossProfit).toBe(533);
+    expect(oct.grossProfitPerClient).toBe(266.5);
+    expect(oct.payback).toBe(1.44);
+    expect(report.defaultPayTherapists).toBe(1);
+  });
+
+  it("uses each therapist's own pay where it's set", () => {
+    const withPay = valueReport({
+      histories,
+      payments,
+      days: [spend("2026-10-01", 300)],
+      range: { from: "2026-10-01", to: "2026-10-31" },
+      now: at("2026-12-10T00:00:00Z"),
+      pay: parsePayRows([{ calendar_id: 1, pay_per_session: "60.00" }]),
+    });
+    expect(withPay.months[0].therapistPay).toBe(120);
+    expect(withPay.defaultPayTherapists).toBe(0);
+  });
+
+  it("doesn't count sessions that haven't happened yet", () => {
+    const early = valueReport({ histories, payments, days: [], range: { from: "2026-10-01", to: "2026-10-31" }, now: at("2026-10-08T00:00:00Z") });
+    expect(early.months[0].sessions).toBe(1);
   });
 
   it("marks months whose 30 days aren't over", () => {

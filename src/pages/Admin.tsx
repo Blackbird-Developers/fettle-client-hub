@@ -19,6 +19,7 @@ import { PortalAdoption } from "@/components/admin/PortalAdoption";
 import { PsychiatryFollowUps } from "@/components/admin/PsychiatryFollowUps";
 import { SalesTasks } from "@/components/admin/SalesTasks";
 import { SessionProgression } from "@/components/admin/SessionProgression";
+import { TherapistPay } from "@/components/admin/TherapistPay";
 import { useIsAdmin, usePreloadAdminData } from "@/hooks/useAdmin";
 import {
   type AdminSectionId,
@@ -35,6 +36,7 @@ const SECTION_CONTENT: Record<AdminSectionId, (props: { subsectionId?: string })
   churn: ({ subsectionId }) => <ChurnSection page={subsectionId === "cohorts" ? "cohorts" : "overview"} />,
   inbox: Inbox,
   availability: Availability,
+  "therapist-pay": TherapistPay,
   "sales-tasks": SalesTasks,
   leads: HotLeads,
   "no-answer": NoAnswer,

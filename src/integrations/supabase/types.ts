@@ -457,6 +457,27 @@ export type Database = {
         }
         Relationships: []
       }
+      therapist_pay: {
+        Row: {
+          calendar_id: number
+          pay_per_session: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          calendar_id: number
+          pay_per_session: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          calendar_id?: number
+          pay_per_session?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       hub_feedback: {
         Row: {
           category: string
@@ -939,6 +960,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_therapist_pay: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       admin_activity_actors: {
         Args: Record<PropertyKey, never>
         Returns: { actor_email: string }[]
