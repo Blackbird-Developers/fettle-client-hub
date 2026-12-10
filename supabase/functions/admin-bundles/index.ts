@@ -60,6 +60,7 @@ import {
   uniqueCertificates,
   withFoundByEmail,
 } from "./logic.ts";
+import { type BundleTrends, type TrendAppointment, TREND_MONTHS, buildBundleTrends, monthStart } from "./trends.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -142,6 +143,99 @@ function hubNamesByEmail(profiles: HubProfile[]): Map<string, string> {
     if (email && name) names.set(email, name);
   }
   return names;
+}
+
+/** Months of mirror history read before the trends window, for sessions
+ *  that used credits on bundles bought earlier. */
+const TREND_HISTORY_EXTRA_MONTHS = 3;
+const PAGE = 1000;
+const COLUMNS = "id, email, first_name, last_name, datetime, datetime_created, canceled, type, certificate";
+
+interface MirrorRow {
+  id: number;
+  email: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  datetime: string;
+  datetime_created: string | null;
+  canceled: boolean;
+  type: string | null;
+  certificate: string | null;
+}
+
+const fromMirror = (row: MirrorRow): TrendAppointment => ({
+  id: Number(row.id),
+  email: row.email,
+  firstName: row.first_name,
+  lastName: row.last_name,
+  datetime: row.datetime,
+  datetimeCreated: row.datetime_created,
+  canceled: row.canceled,
+  type: row.type,
+  certificate: row.certificate,
+});
+
+/**
+ * The bundles' sessions from the acuity_appointments mirror, which keeps
+ * full history (the Acuity fetch above only goes back LOOKBACK_DAYS):
+ * sessions booked with a bundle code, and the bundle holders' own sessions.
+ */
+async function fetchBundleHistory(
+  adminClient: SupabaseClient,
+  since: string,
+  keys: BundleMatchKeys
+): Promise<TrendAppointment[]> {
+  const rows: MirrorRow[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await adminClient
+      .from("acuity_appointments")
+      .select(COLUMNS)
+      .gte("datetime", since)
+      .not("certificate", "is", null)
+      .neq("certificate", "")
+      .order("id")
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(`Failed to read coded sessions: ${error.code}`);
+    rows.push(...((data ?? []) as MirrorRow[]));
+    if (!data || data.length < PAGE) break;
+  }
+  const customerKeys = keys.emails.map((email) => `email:${email}`);
+  for (let i = 0; i < customerKeys.length; i += 100) {
+    const chunk = customerKeys.slice(i, i + 100);
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await adminClient
+        .from("acuity_appointments")
+        .select(COLUMNS)
+        .gte("datetime", since)
+        .in("customer_key", chunk)
+        .order("id")
+        .range(from, from + PAGE - 1);
+      if (error) throw new Error(`Failed to read bundle holders' sessions: ${error.code}`);
+      rows.push(...((data ?? []) as MirrorRow[]));
+      if (!data || data.length < PAGE) break;
+    }
+  }
+  return appointmentsForBundles(rows.map(fromMirror), keys);
+}
+
+/** Month-by-month figures; null (and logged) if the history can't be read. */
+async function buildTrends(
+  adminClient: SupabaseClient,
+  certificates: AcuityCertificate[],
+  recent: AcuityAppointment[],
+  now: number
+): Promise<BundleTrends | null> {
+  try {
+    const since = toDateString(monthStart(now, -(TREND_MONTHS - 1 + TREND_HISTORY_EXTRA_MONTHS)));
+    const history = await fetchBundleHistory(adminClient, since, bundleMatchKeys(certificates));
+    // The recent Acuity fetch wins for an appointment in both (it's newer).
+    const byId = new Map<number, TrendAppointment>(history.map((appt) => [appt.id, appt]));
+    for (const appt of recent) byId.set(appt.id, { ...byId.get(appt.id), ...appt });
+    return buildBundleTrends(certificates, [...byId.values()], now);
+  } catch (error) {
+    console.error("admin-bundles trends failed:", error instanceof Error ? error.message : error);
+    return null;
+  }
 }
 
 serve(async (req) => {
@@ -234,10 +328,13 @@ serve(async (req) => {
         hubNamesByEmail(profiles)
       );
 
+      const trends = await buildTrends(adminClient, certificates, appointments as AcuityAppointment[], startedAt);
+
       const snapshot = {
         generatedAt: new Date(startedAt).toISOString(),
         lookbackDays: LOOKBACK_DAYS,
         bundles,
+        trends,
         dataIssues: {
           incompleteDates: [...new Set(incompleteDates)].sort(),
           bundlesWithoutEmail: bundles.rows.filter((row) => !row.email).length,

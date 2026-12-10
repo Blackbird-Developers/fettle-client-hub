@@ -43,6 +43,7 @@ import type {
 import type { LeadsView } from "../../supabase/functions/admin-leads/logic.ts";
 import type { BundlesView } from "../../supabase/functions/admin-bundles/logic.ts";
 import type { AvailabilityReport } from "../../supabase/functions/admin-availability/logic.ts";
+import type { BundleTrends } from "../../supabase/functions/admin-bundles/trends.ts";
 import type { AssessmentView, PsychiatryView } from "../../supabase/functions/admin-clinical/logic.ts";
 import type { KlaviyoBookingsResponse, KlaviyoPerformanceResponse, TimeframeKey } from "../../supabase/functions/admin-klaviyo/logic.ts";
 import type { RecentAttempt } from "@/lib/hotLeads";
@@ -539,6 +540,8 @@ export interface BundlesResponse {
   fromSnapshot?: boolean;
   lookbackDays: number;
   bundles: BundlesView;
+  /** Month-by-month figures; null when the history couldn't be read, absent from older snapshots. */
+  trends?: BundleTrends | null;
   dataIssues: {
     incompleteDates: string[];
     bundlesWithoutEmail: number;
