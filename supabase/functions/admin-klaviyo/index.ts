@@ -23,6 +23,8 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
   ATTRIBUTION_DAYS,
+  type Booking,
+  bookingService,
   type Engagement,
   type KlaviyoBookingsResponse,
   type KlaviyoCampaign,
@@ -170,7 +172,7 @@ async function readEngagements(
   click: boolean,
   startMs: number,
   endMs: number,
-  wanted: Map<string, number[]>,
+  wanted: Map<string, Booking[]>,
   deadline: number,
   out: Engagement[]
 ): Promise<boolean> {
@@ -207,14 +209,14 @@ async function readEngagements(
   return complete;
 }
 
-/** When each person (lowercase email) made a booking since `startMs`. Stays in memory. */
-async function readBookings(startMs: number): Promise<Map<string, number[]>> {
+/** What each person (lowercase email) booked since `startMs`, and when. Stays in memory. */
+async function readBookings(startMs: number): Promise<Map<string, Booking[]>> {
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  const bookings = new Map<string, number[]>();
+  const bookings = new Map<string, Booking[]>();
   for (let from = 0; ; from += 1000) {
     const { data, error } = await db
       .from("acuity_appointments")
-      .select("id, email, datetime_created")
+      .select("id, email, datetime_created, kind, category")
       .gte("datetime_created", new Date(startMs).toISOString())
       .eq("canceled", false)
       .in("kind", BOOKING_KINDS)
@@ -226,9 +228,10 @@ async function readBookings(startMs: number): Promise<Map<string, number[]>> {
       const email = String(row.email).trim().toLowerCase();
       const at = Date.parse(row.datetime_created);
       if (!email || Number.isNaN(at)) continue;
-      const times = bookings.get(email);
-      if (times) times.push(at);
-      else bookings.set(email, [at]);
+      const booking: Booking = { at, service: bookingService(row.kind, row.category) };
+      const list = bookings.get(email);
+      if (list) list.push(booking);
+      else bookings.set(email, [booking]);
     }
     if (!data || data.length < 1000) return bookings;
   }
@@ -365,10 +368,9 @@ serve(async (req) => {
       };
       const [flowItems, campaignItems, metricItems] = await Promise.all([
         optionalList("the list of flows", "flows"),
-        optionalList(
-          "the list of campaigns",
-          `campaigns?filter=${encodeURIComponent("equals(messages.channel,'email')")}`
-        ),
+        // No filter: this version of Klaviyo's API refuses one on the channel.
+        // Only campaigns in the email report are shown, so other channels drop out.
+        optionalList("the list of campaigns", "campaigns"),
         metricOverride ? Promise.resolve([]) : optionalList("the list of metrics", "metrics"),
       ]);
 

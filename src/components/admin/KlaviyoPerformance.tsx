@@ -15,6 +15,8 @@ import {
   type EmailStats,
   type KlaviyoBookingsResponse,
   NO_BOOKINGS,
+  SERVICE_LABELS,
+  type ServiceKey,
   type FlowRow,
   TIMEFRAMES,
   type TimeframeKey,
@@ -61,6 +63,21 @@ function CountAndRate({ value, rate }: { value: number; rate: number | null }) {
   );
 }
 
+/** "8 individual therapy, 2 free intro call", most booked first; empty when nothing was booked. */
+function servicesText(booked: Booked): string {
+  if (typeof booked === "string") return "";
+  return (Object.entries(booked.services ?? {}) as [ServiceKey, number][])
+    .sort((a, b) => b[1] - a[1])
+    .map(([service, n]) => `${count(n)} ${SERVICE_LABELS[service].toLowerCase()}`)
+    .join(", ");
+}
+
+/** A muted line under a row's name saying what was booked after it. */
+function ServicesLine({ booked }: { booked: Booked }) {
+  const text = servicesText(booked);
+  return text ? <p className="text-xs text-muted-foreground">Booked: {text}</p> : null;
+}
+
 function StatCells({ stats, booked }: { stats: EmailStats; booked: Booked }) {
   return (
     <>
@@ -82,7 +99,10 @@ function StatCells({ stats, booked }: { stats: EmailStats; booked: Booked }) {
         ) : booked === "unavailable" ? (
           "-"
         ) : (
-          <CountAndRate value={booked.people} rate={stats.delivered > 0 ? booked.people / stats.delivered : null} />
+          <>
+            {count(booked.people)}
+            <span className="ml-1 text-xs text-muted-foreground">({count(booked.afterClick)} clicked)</span>
+          </>
         )}
       </TableCell>
     </>
@@ -123,6 +143,11 @@ function Totals({ stats, booked }: { stats: EmailStats; booked: Booked }) {
               : `${count(booked.afterClick)} of them clicked`
         }
       />
+      {servicesText(booked) && (
+        <p className="col-span-2 lg:col-span-5 text-sm text-muted-foreground">
+          What they booked: {servicesText(booked)}.
+        </p>
+      )}
     </div>
   );
 }
@@ -201,7 +226,10 @@ function FlowsTable({ rows, bookings }: { rows: FlowRow[]; bookings: Bookings })
                     ) : (
                       <span className="w-4" />
                     )}
-                    <span className="font-medium">{flow.name}</span>
+                    <div>
+                      <span className="font-medium">{flow.name}</span>
+                      <ServicesLine booked={bookedFor(bookings, (b) => b.byFlow[flow.id])} />
+                    </div>
                     {flow.status !== "unknown" && (
                       <KlaviyoLink
                         href={`https://www.klaviyo.com/flow/${flow.id}/edit`}
@@ -218,7 +246,10 @@ function FlowsTable({ rows, bookings }: { rows: FlowRow[]; bookings: Bookings })
               {isOpen &&
                 flow.emails.map((email) => (
                   <TableRow key={email.id} className="bg-muted/30">
-                    <TableCell className="pl-12 text-sm">{email.name}</TableCell>
+                    <TableCell className="pl-12 text-sm">
+                      {email.name}
+                      <ServicesLine booked={bookedFor(bookings, (b) => b.byMessage[email.id])} />
+                    </TableCell>
                     <TableCell />
                     <StatCells stats={email.stats} booked={bookedFor(bookings, (b) => b.byMessage[email.id])} />
                   </TableRow>
@@ -362,7 +393,12 @@ export function KlaviyoPerformance({ page }: { page: "flows" | "campaigns" }) {
                       <TableRow key={campaign.id}>
                         <TableCell>
                           <div className="flex items-center gap-2">
-                            <span className="font-medium">{campaign.name}</span>
+                            <div>
+                              <span className="font-medium">{campaign.name}</span>
+                              <ServicesLine
+                                booked={bookedFor(bookings, (b) => b.byMessage[campaign.id] ?? b.byCampaign[campaign.id])}
+                              />
+                            </div>
                             <KlaviyoLink
                               href={`https://www.klaviyo.com/campaign/${campaign.id}/reports/overview`}
                               label={`Open ${campaign.name} in Klaviyo`}
@@ -393,8 +429,9 @@ export function KlaviyoPerformance({ page }: { page: "flows" | "campaigns" }) {
           its own bookings, not by Klaviyo: people who{" "}
           {typeof bookings !== "string" && bookings.basis === "clicked" ? "clicked" : "opened or clicked"} an email and
           then booked a session within {typeof bookings !== "string" ? bookings.windowDays : 5} days. Each booking
-          counts for the last email that person opened or clicked, and automatic opens are left out. It shows that a
-          booking followed an email, not that the email caused it.
+          counts for the last email that person opened or clicked, and automatic opens are left out. The number in
+          brackets is how many of them clicked, which is the stronger sign the email led to the booking. An open
+          followed by a booking is often a regular client booking their usual session.
           {typeof bookings !== "string" && bookings.basis === "clicked" && timeframe === "last_12_months"
             ? " Over 12 months only clicks are counted, because there are too many opens to read."
             : ""}

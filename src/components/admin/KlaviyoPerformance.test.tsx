@@ -78,31 +78,37 @@ describe("Klaviyo admin pages", () => {
     basis: "opened_or_clicked",
     windowDays: 5,
     warnings: [],
-    byMessage: { M1: { people: 6, afterClick: 2 }, M2: { people: 1, afterClick: 0 }, C1: { people: 19, afterClick: 4 } },
-    byFlow: { F2: { people: 7, afterClick: 2 } },
+    byMessage: { M1: { people: 6, afterClick: 2, services: { individual: 5, intro: 1 } }, M2: { people: 1, afterClick: 0, services: { couples: 1 } }, C1: { people: 19, afterClick: 4, services: { individual: 20 } } },
+    byFlow: { F2: { people: 7, afterClick: 2, services: { individual: 5, intro: 1, couples: 1 } } },
     byCampaign: {},
-    flows: { people: 7, afterClick: 2 },
-    campaigns: { people: 19, afterClick: 4 },
+    flows: { people: 7, afterClick: 2, services: { individual: 5, intro: 1, couples: 1 } },
+    campaigns: { people: 19, afterClick: 4, services: { individual: 20 } },
   });
 
   it("shows the hub's own count of bookings after an email, not Klaviyo's", async () => {
     state.bookings = bookings();
     render(<KlaviyoPerformance page="flows" />);
     // Klaviyo's report says 12 for this flow; the hub counted 7.
-    expect(screen.getByText("7")).toBeInTheDocument();
+    expect(screen.getAllByText("7").length).toBe(2);
     expect(screen.getByText("2 of them clicked")).toBeInTheDocument();
-    expect(screen.getByText("(7)")).toBeInTheDocument();
+    expect(screen.getByText("(2 clicked)")).toBeInTheDocument();
+    // What was booked, for the page and for the flow.
+    expect(
+      screen.getByText("What they booked: 5 individual therapy, 1 free intro call, 1 couples therapy.")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Booked: 5 individual therapy, 1 free intro call, 1 couples therapy")).toBeInTheDocument();
     expect(screen.queryByText("(12)")).not.toBeInTheDocument();
     // A draft flow that sent nothing shows no bookings.
     await userEvent.click(screen.getByRole("button", { name: "Show the emails in Welcome" }));
-    expect(screen.getByText("(6)")).toBeInTheDocument();
+    expect(screen.getByText("Booked: 1 couples therapy")).toBeInTheDocument();
     expect(screen.getByText(/counted by the hub from\s+its own bookings/)).toBeInTheDocument();
   });
 
   it("shows the count for a campaign", () => {
     state.bookings = bookings();
     render(<KlaviyoPerformance page="campaigns" />);
-    expect(screen.getByText("(19)")).toBeInTheDocument();
+    expect(screen.getByText("(4 clicked)")).toBeInTheDocument();
+    expect(screen.getByText("Booked: 20 individual therapy")).toBeInTheDocument();
     expect(screen.getByText("4 of them clicked")).toBeInTheDocument();
   });
 
