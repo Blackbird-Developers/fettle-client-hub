@@ -25,6 +25,12 @@
 //       → the clients behind the Churn tab's numbers (names and contact details)
 //   GET ?action=cohorts[&count][&service][&calendar]
 //       → the Cohorts page (counts only; see ./cohorts.ts)
+//   GET ?action=ltv[&count]
+//       → the Lifetime value page: each month's new clients' sessions, cash
+//         and gross profit 6, 12 and 24 months on (see ./ltv.ts)
+//   GET ?action=therapists&from&to[&calendar]
+//       → the Therapists page: retention, churn and sessions per client for
+//         each therapist against the Fettle average (see ./therapistStats.ts)
 //
 // PRIVACY: the customers response holds client names, emails and phones for
 // admins; logs stay counts-only. All definitions live in ./logic.ts (tested).
@@ -42,6 +48,7 @@ import {
   buildHistories,
   customerSeries,
   customerTotals,
+  dublinDate,
   parseAnalyticsParams,
   parseCalendars,
   parseSessionRows,
@@ -68,6 +75,8 @@ import {
 import { funnelReport, parseFunnelParams, parseFunnelRows, queryBounds } from "./funnel.ts";
 import { marketingReport, parseMarketingParams, parseMarketingRows, parseSyncState, spanningRange } from "./marketing.ts";
 import { parsePayRows, parsePaymentRows, parseValueParams, valueReport } from "./value.ts";
+import { ltvMonths, ltvReport, parseLtvParams } from "./ltv.ts";
+import { parseTherapistStatsParams, therapistStatsReport } from "./therapistStats.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -490,6 +499,116 @@ serve(async (req) => {
           reasonsAvailable: rawFollowups !== null,
         },
         params: churnParams,
+        ...report,
+      });
+    }
+
+    // Lifetime value page: what each month's new clients are worth 6, 12 and 24 months on.
+    if (search.get("action") === "ltv") {
+      const ltvParams = parseLtvParams(search);
+      if (typeof ltvParams === "string") return json({ error: ltvParams }, 400);
+      const startedAt = Date.now();
+      const months = ltvMonths(ltvParams.count, startedAt);
+      const db = createClient(supabaseUrl, supabaseServiceKey);
+      const [
+        { data: acuityState, error: acuityStateError },
+        { data: paymentsState, error: paymentsStateError },
+        { data: rawSessions, error: sessionsError },
+        { data: rawPayments, error: paymentsError },
+        { data: rawDays, error: daysError },
+        { data: rawPay, error: payError },
+      ] = await Promise.all([
+        db.from("acuity_sync_state").select("last_refreshed_at, backfill_complete, backfilled_from").eq("id", true).maybeSingle(),
+        db
+          .from("stripe_payments_sync_state")
+          .select("last_refreshed_at, backfilled_from, backfill_complete")
+          .eq("id", true)
+          .maybeSingle(),
+        db.rpc("admin_analytics_sessions"),
+        db.rpc("admin_stripe_payments"),
+        db.rpc("admin_marketing_daily", { p_from: months[0], p_to: dublinDate(startedAt) }),
+        db.from("therapist_pay").select("calendar_id, pay_per_session"),
+      ]);
+      if (acuityStateError) throw new Error(`Failed to read sync state: ${acuityStateError.code}`);
+      if (!acuityState?.last_refreshed_at) return json({ error: NOT_BUILT_MESSAGE });
+      if (paymentsStateError) throw new Error(`Failed to read payments sync state: ${paymentsStateError.code}`);
+      if (sessionsError) throw new Error(`Failed to read sessions: ${sessionsError.code}`);
+      if (daysError) throw new Error(`Failed to read marketing figures: ${daysError.code}`);
+      if (payError && payError.code !== "42P01") throw new Error(`Failed to read therapist pay: ${payError.code}`);
+      // Without the Stripe copy the page still shows sessions; cash stays blank.
+      const paymentsReady = !!paymentsState?.last_refreshed_at && !paymentsError;
+      const paymentsFrom = !paymentsReady
+        ? "9999-12-31"
+        : paymentsState.backfill_complete
+          ? null
+          : (paymentsState.backfilled_from as string | null)?.slice(0, 10) ?? null;
+
+      const report = ltvReport({
+        histories: buildHistories(parseSessionRows(rawSessions)),
+        payments: paymentsReady ? parsePaymentRows(rawPayments) : [],
+        days: parseMarketingRows(rawDays),
+        params: ltvParams,
+        now: startedAt,
+        pay: parsePayRows(rawPay),
+        paymentsFrom,
+      });
+      console.log("admin-analytics ltv", { cohorts: report.cohorts.length, durationMs: Date.now() - startedAt });
+      return json({
+        generatedAt: new Date(startedAt).toISOString(),
+        data: {
+          lastRefreshedAt: acuityState.last_refreshed_at,
+          historyComplete: acuityState.backfill_complete,
+          historyFrom: acuityState.backfilled_from,
+          paymentsRefreshedAt: paymentsReady ? paymentsState.last_refreshed_at : null,
+          paymentsFrom: paymentsReady ? paymentsFrom : null,
+          paymentsReady,
+        },
+        params: ltvParams,
+        ...report,
+      });
+    }
+
+    // Therapists page: each therapist's retention, churn and sessions per client.
+    if (search.get("action") === "therapists") {
+      const statsParams = parseTherapistStatsParams(search);
+      if (typeof statsParams === "string") return json({ error: statsParams }, 400);
+      const startedAt = Date.now();
+      const db = createClient(supabaseUrl, supabaseServiceKey);
+      const [
+        { data: acuityState, error: acuityStateError },
+        { data: rawSessions, error: sessionsError },
+        { data: rawCalendars, error: calendarsError },
+        { data: rawPay, error: payError },
+        rawFollowups,
+      ] = await Promise.all([
+        db.from("acuity_sync_state").select("last_refreshed_at, backfill_complete, backfilled_from").eq("id", true).maybeSingle(),
+        db.rpc("admin_analytics_sessions"),
+        db.rpc("admin_analytics_calendars"),
+        db.from("therapist_pay").select("calendar_id, pay_per_session"),
+        fetchFollowups(db),
+      ]);
+      if (acuityStateError) throw new Error(`Failed to read sync state: ${acuityStateError.code}`);
+      if (!acuityState?.last_refreshed_at) return json({ error: NOT_BUILT_MESSAGE });
+      if (sessionsError) throw new Error(`Failed to read sessions: ${sessionsError.code}`);
+      if (calendarsError) throw new Error(`Failed to read calendars: ${calendarsError.code}`);
+      if (payError && payError.code !== "42P01") throw new Error(`Failed to read therapist pay: ${payError.code}`);
+
+      const report = therapistStatsReport({
+        histories: buildHistories(parseSessionRows(rawSessions)),
+        followups: parseFollowups(rawFollowups ?? []),
+        calendars: parseCalendars(rawCalendars),
+        params: statsParams,
+        now: startedAt,
+        pay: parsePayRows(rawPay),
+      });
+      console.log("admin-analytics therapists", { therapists: report.therapists.length, durationMs: Date.now() - startedAt });
+      return json({
+        generatedAt: new Date(startedAt).toISOString(),
+        data: {
+          lastRefreshedAt: acuityState.last_refreshed_at,
+          historyComplete: acuityState.backfill_complete,
+          historyFrom: acuityState.backfilled_from,
+        },
         ...report,
       });
     }

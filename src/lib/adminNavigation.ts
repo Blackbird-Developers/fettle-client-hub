@@ -16,6 +16,7 @@ import {
   PhoneCall,
   PhoneMissed,
   Repeat,
+  Stethoscope,
   UserMinus,
   UserPlus,
   type LucideIcon,
@@ -27,6 +28,7 @@ import { PROGRESSION_RANGES } from "../../supabase/functions/admin-customer-insi
 export type AdminSectionId =
   | "overview"
   | "churn"
+  | "therapists"
   | "inbox"
   | "availability"
   | "therapist-pay"
@@ -98,6 +100,13 @@ const CHURN_SUBSECTIONS: AdminSubsection[] = [
     description:
       "Clients grouped by the month they started, and how many come back each month after. Compare clients who did something with those who didn't.",
   },
+  {
+    id: "ltv",
+    name: "Lifetime value",
+    href: "/admin/churn/ltv",
+    description:
+      "What each month's new clients are worth 6, 12 and 24 months on: sessions, cash and gross profit per client, against what it cost to win them.",
+  },
 ];
 
 const KLAVIYO_SUBSECTIONS: AdminSubsection[] = [
@@ -131,6 +140,13 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     icon: UserMinus,
     description: "Which clients stop coming, and how each month's new clients keep coming back.",
     children: CHURN_SUBSECTIONS,
+  },
+  {
+    id: "therapists",
+    name: "Therapists",
+    href: "/admin/therapists",
+    icon: Stethoscope,
+    description: "Each therapist's retention, churn and sessions per client, against the Fettle average.",
   },
   {
     id: "inbox",

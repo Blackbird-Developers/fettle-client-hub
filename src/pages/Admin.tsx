@@ -20,6 +20,7 @@ import { PsychiatryFollowUps } from "@/components/admin/PsychiatryFollowUps";
 import { SalesTasks } from "@/components/admin/SalesTasks";
 import { SessionProgression } from "@/components/admin/SessionProgression";
 import { TherapistPay } from "@/components/admin/TherapistPay";
+import { TherapistStats } from "@/components/admin/TherapistStats";
 import { useIsAdmin, usePreloadAdminData } from "@/hooks/useAdmin";
 import {
   type AdminSectionId,
@@ -33,7 +34,10 @@ import { Loader2 } from "lucide-react";
 // already checked it's valid). Keyed by it, so each child page starts fresh.
 const SECTION_CONTENT: Record<AdminSectionId, (props: { subsectionId?: string }) => JSX.Element> = {
   overview: AdminDashboard,
-  churn: ({ subsectionId }) => <ChurnSection page={subsectionId === "cohorts" ? "cohorts" : "overview"} />,
+  churn: ({ subsectionId }) => (
+    <ChurnSection page={subsectionId === "cohorts" || subsectionId === "ltv" ? subsectionId : "overview"} />
+  ),
+  therapists: TherapistStats,
   inbox: Inbox,
   availability: Availability,
   "therapist-pay": TherapistPay,
