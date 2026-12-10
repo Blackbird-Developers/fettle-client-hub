@@ -13,18 +13,20 @@ import {
 import { TRACKING_START } from "../../../../supabase/functions/admin-analytics/logic.ts";
 import { ChurnBoard } from "./ChurnBoard";
 import { CohortsBoard } from "./CohortsBoard";
+import { LtvBoard } from "./LtvBoard";
 
 /** Comparisons can reach back before TRACKING_START: the copy holds every appointment. */
 const COMPARE_MIN = "2010-01-01";
 const DATE_KEYS = ["range", "from", "to", "compare", "cfrom", "cto"];
 
-/** The Churn section's pages: the churn rate (with its own dates) and cohorts. */
-export function ChurnSection({ page }: { page: "overview" | "cohorts" }) {
+/** The Churn section's pages: the churn rate (with its own dates), cohorts and lifetime value. */
+export function ChurnSection({ page }: { page: "overview" | "cohorts" | "ltv" }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const today = todayInDublin();
   const settings = useMemo(() => readBoardSettings(searchParams, today), [searchParams, today]);
 
   if (page === "cohorts") return <CohortsBoard />;
+  if (page === "ltv") return <LtvBoard />;
 
   const update = (patch: Partial<BoardSettings>) => {
     const next = boardSettingsToSearch({ ...settings, ...patch });
