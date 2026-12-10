@@ -197,11 +197,23 @@ describe("countBookedAfter", () => {
     expect(result.campaigns).toEqual({ people: 1, afterClick: 0, services: { individual: 1 } });
   });
 
+  it("counts only the first booking after an email, with anything booked in the same sitting", () => {
+    const result = countBookedAfter(
+      [touch("a@x.ie", 0, "M1", { flowId: "F1" })],
+      new Map([
+        // Two sessions booked together a day later, then another two days after that.
+        ["a@x.ie", [b(T0 + 3 * DAY, "youth"), b(T0 + DAY), b(T0 + DAY + 10 * 60 * 1000, "couples")]],
+      ])
+    );
+    expect(result.byMessage).toEqual({ M1: { people: 1, afterClick: 0, services: { individual: 1, couples: 1 } } });
+    expect(result.flows.services).toEqual({ individual: 1, couples: 1 });
+  });
+
   it("counts a person once however many sessions they booked, and notes who clicked", () => {
     const result = countBookedAfter(
       [touch("a@x.ie", 0, "M1", { flowId: "F1" }), touch("a@x.ie", 0.1, "M1", { flowId: "F1", click: true }), touch("b@x.ie", 0, "M1", { flowId: "F1" })],
       new Map([
-        ["a@x.ie", [b(T0 + DAY), b(T0 + 2 * DAY, "couples")]],
+        ["a@x.ie", [b(T0 + DAY), b(T0 + DAY + 60 * 1000, "couples")]],
         ["b@x.ie", [b(T0 + DAY)]],
       ])
     );

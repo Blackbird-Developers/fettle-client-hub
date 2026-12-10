@@ -252,6 +252,8 @@ export const TIMEFRAME_DAYS: Record<TimeframeKey, number> = {
 
 /** A booking counts when it was made within this many days of the email. Klaviyo's own default. */
 export const ATTRIBUTION_DAYS = 5;
+/** Sessions booked within this long of a person's first booking after an email count as the same booking. */
+export const SAME_BOOKING_MS = 60 * 60 * 1000;
 /** Opens are far more numerous than clicks, so they are only read for periods up to this long. */
 export const OPENS_MAX_DAYS = 90;
 
@@ -316,7 +318,11 @@ export interface BookedCount {
   people: number;
   /** Of those, the people who clicked. */
   afterClick: number;
-  /** Sessions those people booked, by service. One person can book several. */
+  /**
+   * Sessions that followed directly from the email, by service: each person's
+   * first booking after it, with anything else booked in the same sitting.
+   * Sessions they went on to book later are not counted.
+   */
   services: Partial<Record<ServiceKey, number>>;
 }
 
@@ -335,7 +341,9 @@ export const NO_BOOKINGS: BookedCount = { people: 0, afterClick: 0, services: {}
  * Who booked after an email, and what. `bookings` is what each person (by
  * lowercase email) booked and when. Each booking is credited to the last email that
  * person opened or clicked in the window before it, as Klaviyo does, so one
- * booking never counts for two emails. Returns counts only.
+ * booking never counts for two emails. Only the first booking after an email
+ * counts for it (with anything booked in the same sitting); sessions the
+ * person books later on are not the email's doing. Returns counts only.
  */
 export function countBookedAfter(
   engagements: Engagement[],
@@ -364,10 +372,16 @@ export function countBookedAfter(
 
   for (const [email, list] of byEmail) {
     list.sort((a, b) => a.at - b.at);
-    for (const { at: bookedAt, service } of bookings.get(email) ?? []) {
+    /** When this person first booked after each email. */
+    const firstBooked = new Map<string, number>();
+    const theirBookings = [...(bookings.get(email) ?? [])].sort((a, b) => a.at - b.at);
+    for (const { at: bookedAt, service } of theirBookings) {
       const inWindow = list.filter((e) => e.at <= bookedAt && e.at >= bookedAt - windowMs);
       const last = inWindow[inWindow.length - 1];
       if (!last) continue;
+      const first = firstBooked.get(last.messageId);
+      if (first === undefined) firstBooked.set(last.messageId, bookedAt);
+      else if (bookedAt - first > SAME_BOOKING_MS) continue;
       const clicked = inWindow.some((e) => e.click && e.messageId === last.messageId);
       credit(`m:${last.messageId}`, email, clicked, service);
       if (last.flowId) {
