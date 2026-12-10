@@ -1,5 +1,6 @@
 import {
   Bell,
+  Banknote,
   CalendarSearch,
   ClipboardList,
   Flame,
@@ -28,6 +29,7 @@ export type AdminSectionId =
   | "churn"
   | "inbox"
   | "availability"
+  | "therapist-pay"
   | "sales-tasks"
   | "leads"
   | "no-answer"
@@ -143,6 +145,13 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     href: "/admin/availability",
     icon: CalendarSearch,
     description: "Who's free and when, to check while you're talking to a client.",
+  },
+  {
+    id: "therapist-pay",
+    name: "Therapist pay",
+    href: "/admin/therapist-pay",
+    icon: Banknote,
+    description: "What Fettle pays each therapist per session, used for gross profit on the Overview.",
   },
   {
     id: "sales-tasks",

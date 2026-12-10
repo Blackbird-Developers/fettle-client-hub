@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildHistories, type SessionRow } from "./logic";
 import type { MarketingDay } from "./marketing";
-import { parsePaymentRows, parseValueParams, valueReport, type Payment } from "./value";
+import { parsePayRows, parsePaymentRows, parseValueParams, standardPay, valueReport, type Payment } from "./value";
 
 const at = (iso: string) => Date.parse(iso);
 const session = (id: number, key: string, when: string, over: Partial<SessionRow> = {}): SessionRow => ({
@@ -78,7 +78,34 @@ describe("valueReport", () => {
     const oct = report.months[0];
     expect(oct.spendIncVat).toBe(369);
     expect(oct.costPerClient).toBe(184.5);
-    expect(oct.payback).toBe(1.69);
+    expect(oct.cashPayback).toBe(1.69);
+  });
+
+  it("takes therapist pay for the sessions held in the 30 days off the cash", () => {
+    const oct = report.months[0];
+    // Ann's 5 Oct and Bob's 12 Oct first sessions at the €40 standard rate; Ann's 20 Nov is outside her 30 days.
+    expect(oct.sessions).toBe(2);
+    expect(oct.therapistPay).toBe(80);
+    expect(oct.grossProfit).toBe(543);
+    expect(oct.grossProfitPerClient).toBe(271.5);
+    expect(oct.payback).toBe(1.47);
+  });
+
+  it("uses each therapist's own pay where it's set", () => {
+    const withPay = valueReport({
+      histories,
+      payments,
+      days: [spend("2026-10-01", 300)],
+      range: { from: "2026-10-01", to: "2026-10-31" },
+      now: at("2026-12-10T00:00:00Z"),
+      pay: parsePayRows([{ calendar_id: 1, pay_per_session: "60.00" }]),
+    });
+    expect(withPay.months[0].therapistPay).toBe(120);
+  });
+
+  it("doesn't count sessions that haven't happened yet", () => {
+    const early = valueReport({ histories, payments, days: [], range: { from: "2026-10-01", to: "2026-10-31" }, now: at("2026-10-08T00:00:00Z") });
+    expect(early.months[0].sessions).toBe(1);
   });
 
   it("marks months whose 30 days aren't over", () => {
@@ -96,6 +123,28 @@ describe("valueReport", () => {
   it("totals across months", () => {
     expect(report.months[1]).toMatchObject({ month: "2026-11-01", newClients: 0, cashPerClient: null, payback: null });
     expect(report.totals).toMatchObject({ newClients: 2, cash: 623 });
+  });
+});
+
+describe("standard rates", () => {
+  it("pays €40 for sessions 1–3, €42 for 4–7 and €45 from 8", () => {
+    expect([1, 3, 4, 7, 8, 20].map(standardPay)).toEqual([40, 40, 42, 42, 45, 45]);
+  });
+
+  it("counts the session number with each therapist", () => {
+    const rows = [
+      ...[1, 2, 3, 4, 5].map((d) => session(100 + d, "email:cy@x.ie", `2026-10-0${d}T10:00:00Z`, { calendarId: 1 })),
+      session(110, "email:cy@x.ie", "2026-10-06T10:00:00Z", { calendarId: 2 }),
+    ];
+    const r = valueReport({
+      histories: buildHistories(rows),
+      payments: [],
+      days: [],
+      range: { from: "2026-09-01", to: "2026-10-31" },
+      now: at("2026-12-10T00:00:00Z"),
+    });
+    // Therapist 1: 40 + 40 + 40 + 42 + 42; therapist 2: first session, 40.
+    expect(r.totals.therapistPay).toBe(244);
   });
 });
 

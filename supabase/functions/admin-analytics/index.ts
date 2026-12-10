@@ -67,7 +67,7 @@ import {
 } from "./worklists.ts";
 import { funnelReport, parseFunnelParams, parseFunnelRows, queryBounds } from "./funnel.ts";
 import { marketingReport, parseMarketingParams, parseMarketingRows, parseSyncState, spanningRange } from "./marketing.ts";
-import { parsePaymentRows, parseValueParams, valueReport } from "./value.ts";
+import { parsePayRows, parsePaymentRows, parseValueParams, valueReport } from "./value.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -328,6 +328,7 @@ serve(async (req) => {
         { data: rawSessions, error: sessionsError },
         { data: rawPayments, error: paymentsError },
         { data: rawDays, error: daysError },
+        { data: rawPay, error: payError },
       ] = await Promise.all([
         db.from("acuity_sync_state").select("last_refreshed_at").eq("id", true).maybeSingle(),
         db
@@ -338,6 +339,7 @@ serve(async (req) => {
         db.rpc("admin_analytics_sessions"),
         db.rpc("admin_stripe_payments"),
         db.rpc("admin_marketing_daily", { p_from: valueParams.range.from, p_to: valueParams.range.to }),
+        db.from("therapist_pay").select("calendar_id, pay_per_session"),
       ]);
       if (acuityStateError) throw new Error(`Failed to read sync state: ${acuityStateError.code}`);
       if (!acuityState?.last_refreshed_at) return json({ error: NOT_BUILT_MESSAGE });
@@ -350,6 +352,8 @@ serve(async (req) => {
       if (sessionsError) throw new Error(`Failed to read sessions: ${sessionsError.code}`);
       if (paymentsError) throw new Error(`Failed to read payments: ${paymentsError.code}`);
       if (daysError) throw new Error(`Failed to read marketing figures: ${daysError.code}`);
+      // Before the therapist_pay migration runs, every therapist uses the default.
+      if (payError && payError.code !== "42P01") throw new Error(`Failed to read therapist pay: ${payError.code}`);
 
       const payments = parsePaymentRows(rawPayments);
       const report = valueReport({
@@ -358,6 +362,7 @@ serve(async (req) => {
         days: parseMarketingRows(rawDays),
         range: valueParams.range,
         now: Date.now(),
+        pay: parsePayRows(rawPay),
       });
       const summary = paymentsState.last_run_summary as { refundsRead?: boolean } | null;
       console.log("admin-analytics value", { payments: payments.length, durationMs: Date.now() - startedAt });
