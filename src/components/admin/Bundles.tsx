@@ -24,6 +24,7 @@ import {
   SEGMENT_ORDER,
 } from "../../../supabase/functions/admin-bundles/logic.ts";
 import { FollowupActions } from "./FollowupActions";
+import { BundleTrendsChart } from "./BundleTrendsChart";
 import { comparisonLabel, countChangeHint } from "@/lib/adminAnalytics";
 import { LIST_PRESETS, type DayRange, dayInRange, formatDayRange, localDay, presetValue } from "@/lib/datePresets";
 import { DateRangePicker, type DateRangeValue } from "./DateRangePicker";
@@ -167,6 +168,8 @@ export function Bundles() {
           hint="Of active bundles with a known size"
         />
       </div>
+
+      <BundleTrendsChart trends={data.trends} />
 
       {notes.length > 0 && (
         <Alert className="border-amber-200 bg-amber-50/50">
