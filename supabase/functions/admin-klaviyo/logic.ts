@@ -285,11 +285,39 @@ export function parseEngagement(event: KlaviyoEngagementEvent, click: boolean): 
   return { email, at, messageId, flowId: str(props.$flow) || null, campaignId: str(props.$campaign) || null, click };
 }
 
+/** What was booked, in the words the page shows. */
+export const SERVICE_LABELS = {
+  intro: "Free intro call",
+  individual: "Individual therapy",
+  couples: "Couples therapy",
+  youth: "Youth therapy",
+  assessment: "Assessment",
+  other: "Other session",
+} as const;
+export type ServiceKey = keyof typeof SERVICE_LABELS;
+
+/** Which service a booking was, from the hub's own `kind` and `category`. */
+export function bookingService(kind: string | null | undefined, category: string | null | undefined): ServiceKey {
+  if (kind === "intro") return "intro";
+  if (category === "individual" || category === "couples" || category === "youth" || category === "assessment") {
+    return category;
+  }
+  return kind === "assessment" ? "assessment" : "other";
+}
+
+/** One booking somebody made. */
+export interface Booking {
+  at: number;
+  service: ServiceKey;
+}
+
 export interface BookedCount {
   /** People who booked within the window after opening or clicking. */
   people: number;
   /** Of those, the people who clicked. */
   afterClick: number;
+  /** Sessions those people booked, by service. One person can book several. */
+  services: Partial<Record<ServiceKey, number>>;
 }
 
 export interface BookedAfter {
@@ -301,17 +329,17 @@ export interface BookedAfter {
   campaigns: BookedCount;
 }
 
-export const NO_BOOKINGS: BookedCount = { people: 0, afterClick: 0 };
+export const NO_BOOKINGS: BookedCount = { people: 0, afterClick: 0, services: {} };
 
 /**
- * Who booked after an email. `bookings` is when each person (by lowercase
- * email) made a booking. Each booking is credited to the last email that
+ * Who booked after an email, and what. `bookings` is what each person (by
+ * lowercase email) booked and when. Each booking is credited to the last email that
  * person opened or clicked in the window before it, as Klaviyo does, so one
  * booking never counts for two emails. Returns counts only.
  */
 export function countBookedAfter(
   engagements: Engagement[],
-  bookings: Map<string, number[]>,
+  bookings: Map<string, Booking[]>,
   windowMs = ATTRIBUTION_DAYS * 24 * 60 * 60 * 1000
 ): BookedAfter {
   const byEmail = new Map<string, Engagement[]>();
@@ -322,35 +350,39 @@ export function countBookedAfter(
     else byEmail.set(engagement.email, [engagement]);
   }
 
-  const sets = new Map<string, { people: Set<string>; click: Set<string> }>();
-  const credit = (key: string, email: string, clicked: boolean) => {
+  const sets = new Map<
+    string,
+    { people: Set<string>; click: Set<string>; services: Partial<Record<ServiceKey, number>> }
+  >();
+  const credit = (key: string, email: string, clicked: boolean, service: ServiceKey) => {
     let set = sets.get(key);
-    if (!set) sets.set(key, (set = { people: new Set(), click: new Set() }));
+    if (!set) sets.set(key, (set = { people: new Set(), click: new Set(), services: {} }));
     set.people.add(email);
     if (clicked) set.click.add(email);
+    set.services[service] = (set.services[service] ?? 0) + 1;
   };
 
   for (const [email, list] of byEmail) {
     list.sort((a, b) => a.at - b.at);
-    for (const bookedAt of bookings.get(email) ?? []) {
+    for (const { at: bookedAt, service } of bookings.get(email) ?? []) {
       const inWindow = list.filter((e) => e.at <= bookedAt && e.at >= bookedAt - windowMs);
       const last = inWindow[inWindow.length - 1];
       if (!last) continue;
       const clicked = inWindow.some((e) => e.click && e.messageId === last.messageId);
-      credit(`m:${last.messageId}`, email, clicked);
+      credit(`m:${last.messageId}`, email, clicked, service);
       if (last.flowId) {
-        credit(`f:${last.flowId}`, email, clicked);
-        credit("flows", email, clicked);
+        credit(`f:${last.flowId}`, email, clicked, service);
+        credit("flows", email, clicked, service);
       } else {
-        if (last.campaignId) credit(`c:${last.campaignId}`, email, clicked);
-        credit("campaigns", email, clicked);
+        if (last.campaignId) credit(`c:${last.campaignId}`, email, clicked, service);
+        credit("campaigns", email, clicked, service);
       }
     }
   }
 
   const result: BookedAfter = { byMessage: {}, byFlow: {}, byCampaign: {}, flows: NO_BOOKINGS, campaigns: NO_BOOKINGS };
   for (const [key, set] of sets) {
-    const value: BookedCount = { people: set.people.size, afterClick: set.click.size };
+    const value: BookedCount = { people: set.people.size, afterClick: set.click.size, services: set.services };
     if (key === "flows") result.flows = value;
     else if (key === "campaigns") result.campaigns = value;
     else if (key.startsWith("m:")) result.byMessage[key.slice(2)] = value;

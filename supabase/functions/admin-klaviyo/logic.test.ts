@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  type Booking,
+  type ServiceKey,
+  bookingService,
   type Engagement,
   NO_BOOKINGS,
   countBookedAfter,
@@ -139,6 +142,17 @@ const touch = (email: string, days: number, messageId: string, extra: Partial<En
   ...extra,
 });
 
+const b = (at: number, service: ServiceKey = "individual"): Booking => ({ at, service });
+
+describe("bookingService", () => {
+  it("names the service from the hub's kind and category", () => {
+    expect(bookingService("intro", null)).toBe("intro");
+    expect(bookingService("therapy", "couples")).toBe("couples");
+    expect(bookingService("assessment", null)).toBe("assessment");
+    expect(bookingService("therapy", null)).toBe("other");
+  });
+});
+
 describe("parseEngagement", () => {
   const event = (props: Record<string, unknown>) => ({
     attributes: { datetime: "2026-12-01T10:00:00+00:00", event_properties: props },
@@ -162,40 +176,40 @@ describe("countBookedAfter", () => {
     const result = countBookedAfter(
       [touch("a@x.ie", 0, "M1", { flowId: "F1" }), touch("b@x.ie", 0, "M1", { flowId: "F1" }), touch("c@x.ie", 0, "M1", { flowId: "F1" })],
       new Map([
-        ["a@x.ie", [T0 + 2 * DAY]],
-        ["b@x.ie", [T0 + 6 * DAY]],
-        ["c@x.ie", [T0 - DAY]],
+        ["a@x.ie", [b(T0 + 2 * DAY)]],
+        ["b@x.ie", [b(T0 + 6 * DAY)]],
+        ["c@x.ie", [b(T0 - DAY)]],
       ])
     );
-    expect(result.byMessage).toEqual({ M1: { people: 1, afterClick: 0 } });
-    expect(result.byFlow).toEqual({ F1: { people: 1, afterClick: 0 } });
-    expect(result.flows).toEqual({ people: 1, afterClick: 0 });
-    expect(result.campaigns).toEqual({ people: 0, afterClick: 0 });
+    expect(result.byMessage).toEqual({ M1: { people: 1, afterClick: 0, services: { individual: 1 } } });
+    expect(result.byFlow).toEqual({ F1: { people: 1, afterClick: 0, services: { individual: 1 } } });
+    expect(result.flows).toEqual({ people: 1, afterClick: 0, services: { individual: 1 } });
+    expect(result.campaigns).toEqual(NO_BOOKINGS);
   });
 
   it("credits a booking to the last email only, so it never counts twice", () => {
     const result = countBookedAfter(
       [touch("a@x.ie", 0, "C1", { campaignId: "K1" }), touch("a@x.ie", 2, "C2", { campaignId: "K2" })],
-      new Map([["a@x.ie", [T0 + 3 * DAY]]])
+      new Map([["a@x.ie", [b(T0 + 3 * DAY)]]])
     );
-    expect(result.byMessage).toEqual({ C2: { people: 1, afterClick: 0 } });
-    expect(result.byCampaign).toEqual({ K2: { people: 1, afterClick: 0 } });
-    expect(result.campaigns).toEqual({ people: 1, afterClick: 0 });
+    expect(result.byMessage).toEqual({ C2: { people: 1, afterClick: 0, services: { individual: 1 } } });
+    expect(result.byCampaign).toEqual({ K2: { people: 1, afterClick: 0, services: { individual: 1 } } });
+    expect(result.campaigns).toEqual({ people: 1, afterClick: 0, services: { individual: 1 } });
   });
 
   it("counts a person once however many sessions they booked, and notes who clicked", () => {
     const result = countBookedAfter(
       [touch("a@x.ie", 0, "M1", { flowId: "F1" }), touch("a@x.ie", 0.1, "M1", { flowId: "F1", click: true }), touch("b@x.ie", 0, "M1", { flowId: "F1" })],
       new Map([
-        ["a@x.ie", [T0 + DAY, T0 + 2 * DAY]],
-        ["b@x.ie", [T0 + DAY]],
+        ["a@x.ie", [b(T0 + DAY), b(T0 + 2 * DAY, "couples")]],
+        ["b@x.ie", [b(T0 + DAY)]],
       ])
     );
-    expect(result.byMessage).toEqual({ M1: { people: 2, afterClick: 1 } });
+    expect(result.byMessage).toEqual({ M1: { people: 2, afterClick: 1, services: { individual: 2, couples: 1 } } });
   });
 
   it("is all zeros when nobody who engaged has a booking", () => {
-    const result = countBookedAfter([touch("a@x.ie", 0, "M1")], new Map([["z@x.ie", [T0 + DAY]]]));
+    const result = countBookedAfter([touch("a@x.ie", 0, "M1")], new Map([["z@x.ie", [b(T0 + DAY)]]]));
     expect(result).toEqual({ byMessage: {}, byFlow: {}, byCampaign: {}, flows: NO_BOOKINGS, campaigns: NO_BOOKINGS });
   });
 });
