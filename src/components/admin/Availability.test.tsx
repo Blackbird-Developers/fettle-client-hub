@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addDaysToKey, dublinDateKey } from "@/lib/booking/time";
 import { Availability } from "./Availability";
 
+vi.mock("./AvailabilityInsights", () => ({ AvailabilityInsights: () => <p>Availability vs bookings tab</p> }));
+
 vi.mock("@/hooks/useTherapistDirectory", () => {
   const therapist = (id: number, name: string) => ({ id, name, status: "active", calendarid: String(900 + id), appointmentidindividual: String(id) });
   const therapists = [therapist(1, "Aoife Example"), therapist(2, "Una Walsh"), therapist(3, "Zoe Full")];
