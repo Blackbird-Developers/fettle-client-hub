@@ -29,20 +29,12 @@ CREATE TABLE IF NOT EXISTS public.availability_snapshots (
   morning_14d INTEGER NOT NULL CHECK (morning_14d >= 0),
   afternoon_14d INTEGER NOT NULL CHECK (afternoon_14d >= 0),
   evening_14d INTEGER NOT NULL CHECK (evening_14d >= 0),
-  -- The same 14 days by day of the week (Monday first) x morning / afternoon
-  -- / evening: 21 counts (supabase/functions/_shared/timeSlots.ts).
-  slots_by_time_14d INTEGER[] CHECK (slots_by_time_14d IS NULL OR cardinality(slots_by_time_14d) = 21),
   -- Within about two months, else null.
   first_slot_at TIMESTAMP WITH TIME ZONE,
   -- Acuity couldn't be read for this one; the counts are 0 and not used.
   error TEXT CHECK (char_length(error) <= 200),
   UNIQUE (taken_at, therapist_id, service)
 );
-
--- For a table created before slots_by_time_14d was added.
-ALTER TABLE public.availability_snapshots
-  ADD COLUMN IF NOT EXISTS slots_by_time_14d INTEGER[]
-  CHECK (slots_by_time_14d IS NULL OR cardinality(slots_by_time_14d) = 21);
 
 CREATE INDEX IF NOT EXISTS availability_snapshots_taken_on_idx
   ON public.availability_snapshots (taken_on);
