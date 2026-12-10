@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TherapistRow } from "../_shared/therapists";
+import { emptyGrid, slotIndex } from "../_shared/timeSlots";
 import type { SessionRow } from "../admin-analytics/logic";
 import type { FunnelSession } from "../admin-analytics/funnel";
 import {
@@ -80,6 +81,14 @@ describe("summariseSlots", () => {
       first_slot_at: "2026-12-10T10:00:00.000Z",
       error: null,
     });
+    // 10 Dec is a Thursday (day 3); Wednesday is day 2, Saturday day 5.
+    const grid = row.slots_by_time_14d!;
+    expect(grid[slotIndex(3, "morning")]).toBe(2);
+    expect(grid[slotIndex(3, "afternoon")]).toBe(1);
+    expect(grid[slotIndex(2, "morning")]).toBe(1);
+    expect(grid[slotIndex(2, "evening")]).toBe(1);
+    expect(grid[slotIndex(5, "evening")]).toBe(1);
+    expect(grid.reduce((a, b) => a + b, 0)).toBe(6);
   });
 
   it("applies the psychologist rules: 3 days' notice, weekdays only", () => {
@@ -140,6 +149,7 @@ const snap = (day: string, therapistId: string, over: Partial<SnapshotRow> = {})
   morning_14d: 4,
   afternoon_14d: 4,
   evening_14d: 2,
+  slots_by_time_14d: null,
   first_slot_at: `${day}T10:00:00.000Z`,
   error: null,
   ...over,
@@ -259,7 +269,19 @@ describe("availabilityReport", () => {
   it("flags therapists short of times and with spare capacity, and compares time of day", () => {
     const snapshots = [
       snap("2026-12-03", "1", { slots_7d: 0, slots_14d: 0, morning_14d: 0, afternoon_14d: 0, evening_14d: 0, first_slot_at: null }),
-      snap("2026-12-03", "2", { slots_7d: 12, slots_14d: 20, morning_14d: 15, afternoon_14d: 5, evening_14d: 0 }),
+      snap("2026-12-03", "2", {
+        slots_7d: 12,
+        slots_14d: 20,
+        morning_14d: 15,
+        afternoon_14d: 5,
+        evening_14d: 0,
+        slots_by_time_14d: (() => {
+          const g = emptyGrid();
+          g[slotIndex(1, "morning")] = 15;
+          g[slotIndex(1, "afternoon")] = 5;
+          return g;
+        })(),
+      }),
     ];
     const sessions = [
       session("2026-12-08T19:00:00Z", "2026-12-02T10:00:00Z"),
@@ -272,11 +294,21 @@ describe("availabilityReport", () => {
       ["Bob Ryan", "spare", 1],
     ]);
     expect(r.latest!.fullyBooked14).toBe(1);
-    expect(r.timeOfDay).toEqual([
-      { part: "morning", supply: 15, supplyShare: 75, booked: 1, bookedShare: 33.3 },
-      { part: "afternoon", supply: 5, supplyShare: 25, booked: 0, bookedShare: 0 },
-      { part: "evening", supply: 0, supplyShare: 0, booked: 2, bookedShare: 66.7 },
+    const slots = r.slots!;
+    expect(slots.snapshotDays).toBe(1);
+    expect(slots.fromLatestOnly).toBe(false);
+    expect(slots.dayTypes.filter((d) => d.type === "weekday")).toEqual([
+      { type: "weekday", part: "morning", supply: 15, supplyShare: 75, demand: 1, demandShare: 33.3, balance: "plenty" },
+      { type: "weekday", part: "afternoon", supply: 5, supplyShare: 25, demand: 0, demandShare: 0, balance: "plenty" },
+      { type: "weekday", part: "evening", supply: 0, supplyShare: 0, demand: 2, demandShare: 66.7, balance: "short" },
     ]);
+    // Tuesday 8 Dec evening: one booking, no open times.
+    expect(slots.cells[slotIndex(1, "evening")]).toMatchObject({ demand: 1, supply: 0, balance: "short" });
+  });
+
+  it("has no slot comparison until a snapshot records open times by slot", () => {
+    const r = availabilityReport([snap("2026-12-03", "1")], [], [], { range, service: "all" });
+    expect(r.slots).toBeNull();
   });
 
   it("leaves out failed rows", () => {

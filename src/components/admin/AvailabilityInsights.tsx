@@ -17,7 +17,6 @@ import {
   daysAway,
   insightsQuery,
   noTimesRate,
-  scarceParts,
   snapshotDays,
 } from "@/lib/availabilityInsights";
 import { dublinDateKey, formatShortDate } from "@/lib/booking/time";
@@ -32,6 +31,7 @@ import {
 } from "../../../supabase/functions/admin-availability/logic.ts";
 import { SERIES_COLORS } from "./analytics/chartStyle";
 import { ToggleLegend, TooltipBox } from "./analytics/parts";
+import { AvailabilitySlots } from "./AvailabilitySlots";
 import { InsightsError, StatTile } from "./CustomerInsightsShared";
 
 type View = "bookings" | "funnel";
@@ -66,7 +66,6 @@ const VIEWS: Record<View, { label: string; series: SeriesDef[]; note: string }> 
 };
 
 const BAND_LABELS: Record<BandKey, string> = { low: "Low", normal: "Normal", high: "High" };
-const PART_LABELS = { morning: "Mornings (before 12pm)", afternoon: "Afternoons (12pm to 5pm)", evening: "Evenings (from 5pm)" };
 
 const show = (v: number | null | undefined, suffix = "") => (v === null || v === undefined ? "–" : `${v}${suffix}`);
 
@@ -171,7 +170,6 @@ function InsightsBody({ data }: { data: AvailabilityInsightsResponse }) {
   const chartConfig: ChartConfig = Object.fromEntries(series.map((s, i) => [s.key, { label: s.label, color: SERIES_COLORS[i] }]));
   const rows: ChartRow[] = data.days.map((d) => ({ ...d, label: formatShortDate(d.date), noTimesRate: noTimesRate(d) }));
   const summary = bandSummary(data.bands);
-  const scarce = scarceParts(data.timeOfDay);
   const latest = data.latest;
 
   return (
@@ -367,43 +365,7 @@ function InsightsBody({ data }: { data: AvailabilityInsightsResponse }) {
         </CardContent>
       </Card>
 
-      <Card className="border-border/50">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-lg font-heading">Time of day</CardTitle>
-          <CardDescription>
-            Share of open times in the next 14 days (latest snapshot) against share of sessions booked in this period.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="space-y-3">
-            {data.timeOfDay.map((t) => (
-              <div key={t.part} className="space-y-1">
-                <p className="text-sm font-medium">{PART_LABELS[t.part]}</p>
-                {[
-                  { label: "Open times", share: t.supplyShare, n: t.supply, color: SERIES_COLORS[0] },
-                  { label: "Booked", share: t.bookedShare, n: t.booked, color: SERIES_COLORS[1] },
-                ].map((bar) => (
-                  <div key={bar.label} className="flex items-center gap-3 text-xs">
-                    <span className="w-20 text-muted-foreground">{bar.label}</span>
-                    <div className="h-2.5 flex-1 rounded-full bg-muted">
-                      <div className="h-2.5 rounded-full" style={{ width: `${bar.share ?? 0}%`, backgroundColor: bar.color }} />
-                    </div>
-                    <span className="w-24 text-right tabular-nums">
-                      {show(bar.share, "%")} ({bar.n})
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
-          {scarce.length > 0 && (
-            <p className="text-sm">
-              {scarce.map((t) => PART_LABELS[t.part].split(" (")[0]).join(" and ")} take a bigger share of bookings than
-              of open times: adding hours there is most likely to turn into bookings.
-            </p>
-          )}
-        </CardContent>
-      </Card>
+      <AvailabilitySlots slots={data.slots} />
 
       <Card className="border-border/50">
         <CardHeader className="pb-2">

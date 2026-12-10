@@ -12,6 +12,7 @@
 //       → the Booking funnel tab (anonymous counts from booking_funnel_events,
 //         see ./funnel.ts and docs/BOOKING_FUNNEL_TRACKING.md)
 //   GET ?action=marketing&from&to[&group][&compare]
+//   GET ?action=demand&from&to[&category][&who]  (Booking times board)
 //       → the Marketing tab (ad spend and results from marketing_daily, filled
 //         by marketing-sync, against new customers; see ./marketing.ts)
 //   GET ?action=churn&from&to[&compare]
@@ -49,6 +50,7 @@ import {
 import { cohortReport, parseCohortParams } from "./cohorts.ts";
 import { churnReport, entriesIn, parseChurnParams, parseFollowups, therapyHistories } from "./churn.ts";
 import { consultationReport, parseConsultationParams, parseConsultationRows } from "./consultations.ts";
+import { demandReport, parseDemandParams } from "./demand.ts";
 import {
   type AdoptionJoins,
   adoptionJoins,
@@ -245,6 +247,20 @@ serve(async (req) => {
         trackingStart: trackingStart ?? null,
         params: funnelParams,
         funnel: report,
+      });
+    }
+
+    // Booking times tab: bookings made in the period by when they take place.
+    if (search.get("action") === "demand") {
+      const demandParams = parseDemandParams(search);
+      if (typeof demandParams === "string") return json({ error: demandParams }, 400);
+      const db = createClient(supabaseUrl, supabaseServiceKey);
+      const { data: raw, error: rowsError } = await db.rpc("admin_analytics_sessions");
+      if (rowsError) throw new Error(`Failed to read sessions: ${rowsError.code}`);
+      return json({
+        generatedAt: new Date().toISOString(),
+        params: demandParams,
+        demand: demandReport(parseSessionRows(raw), demandParams),
       });
     }
 

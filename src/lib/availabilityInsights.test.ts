@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Band } from '../../supabase/functions/admin-availability/logic.ts';
-import { bandSummary, daysAway, insightsQuery, noTimesRate, scarceParts } from './availabilityInsights';
+import { bandSummary, daysAway, insightsQuery, noTimesRate } from './availabilityInsights';
 
 const band = (key: Band['key'], over: Partial<Band> = {}): Band => ({
   key,
@@ -44,15 +44,5 @@ describe('availabilityInsights helpers', () => {
     expect(daysAway('2026-12-11T09:00:00Z', now)).toBe('Tomorrow');
     expect(daysAway('2026-12-15T09:00:00Z', now)).toBe('In 5 days');
     expect(daysAway(null, now)).toBe('None in 2 months');
-  });
-
-  it('finds times of day where bookings outrun open times', () => {
-    expect(
-      scarceParts([
-        { part: 'morning', supply: 60, supplyShare: 60, booked: 20, bookedShare: 20 },
-        { part: 'afternoon', supply: 30, supplyShare: 30, booked: 35, bookedShare: 35 },
-        { part: 'evening', supply: 10, supplyShare: 10, booked: 45, bookedShare: 45 },
-      ]).map((t) => t.part)
-    ).toEqual(['evening']);
   });
 });

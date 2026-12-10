@@ -8,6 +8,7 @@ import { type AdminDataSource, timeLoad } from "@/lib/adminLoadProgress";
 import { normalizeProgression } from "@/lib/customerInsights";
 import type { AnalyticsCustomersResponse, AnalyticsResponse } from "@/lib/adminAnalytics";
 import type { FunnelResponse } from "@/lib/adminFunnel";
+import type { DemandResponse } from "@/lib/bookingTimes";
 import type { MarketingResponse } from "@/lib/adminMarketing";
 import type { ConsultationsResponse } from "@/lib/adminConsultations";
 import type { ChurnCustomersResponse, ChurnResponse } from "@/lib/adminChurn";
@@ -682,6 +683,20 @@ export function useAdminFunnel(query: string, enabled = true) {
 }
 
 // The Marketing tab (admin-analytics?action=marketing).
+// Overview › Booking times (admin-analytics?action=demand).
+export function useAdminDemand(query: string, enabled = true) {
+  const { data: isAdmin } = useIsAdmin();
+  return useQuery<DemandResponse, ApiError>({
+    queryKey: ["admin-analytics-demand", query],
+    queryFn: () => fetchAdminFunction("admin-analytics", query),
+    enabled: isAdmin === true && enabled,
+    placeholderData: keepPreviousData,
+    staleTime: 1000 * 60 * 5,
+    refetchOnWindowFocus: false,
+    retry: ACUITY_QUERY_OPTIONS.retry,
+  });
+}
+
 export function useAdminMarketing(query: string, enabled = true) {
   const { data: isAdmin } = useIsAdmin();
   return useQuery<MarketingResponse, ApiError>({

@@ -56,12 +56,3 @@ export function daysAway(iso: string | null, now: number): string {
   const days = Math.max(0, Math.round((Date.parse(iso) - now) / 86_400_000));
   return days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
 }
-
-/** Time of day where bookings take a bigger share than the open times (10+ points), if any. */
-export function scarceParts(
-  timeOfDay: AvailabilityReport['timeOfDay']
-): AvailabilityReport['timeOfDay'] {
-  return timeOfDay.filter(
-    (t) => t.supplyShare !== null && t.bookedShare !== null && t.bookedShare - t.supplyShare >= 10
-  );
-}

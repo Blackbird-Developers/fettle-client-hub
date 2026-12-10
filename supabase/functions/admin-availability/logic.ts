@@ -25,6 +25,21 @@ import {
   sessionTypeId,
 } from "../_shared/therapists.ts";
 import { normaliseName } from "../_shared/nameLists.ts";
+import {
+  type Balance,
+  type DayType,
+  type PartOfDay,
+  DAY_TYPES,
+  PARTS_OF_DAY,
+  WEEKDAYS,
+  addToGrid,
+  balanceOf,
+  dayTypeTotals,
+  emptyGrid,
+  parseGrid,
+  partFromHour,
+  slotIndex,
+} from "../_shared/timeSlots.ts";
 import { addDays } from "../admin-customer-insights/logic.ts";
 import { type DateRange, type SessionRow, daysInRange, dublinDate, isDate } from "../admin-analytics/logic.ts";
 import { type FunnelSession, furthestStage, sessionService } from "../admin-analytics/funnel.ts";
@@ -58,8 +73,8 @@ export const SPARE_SLOTS = 10;
 export const SHORT_NO_TIMES = 3;
 export const MAX_RANGE_DAYS = 366;
 
-export type PartOfDay = "morning" | "afternoon" | "evening";
-export const PARTS_OF_DAY: PartOfDay[] = ["morning", "afternoon", "evening"];
+export type { PartOfDay };
+export { PARTS_OF_DAY };
 
 const TIME_ZONE = "Europe/Dublin";
 const DAY_MS = 86_400_000;
@@ -116,10 +131,7 @@ const weekdayFormat = new Intl.DateTimeFormat("en-GB", { timeZone: TIME_ZONE, we
 
 /** Same split as the wizard's filter: before 12, 12–5pm, from 5pm (Dublin). */
 export function partOfDay(ms: number): PartOfDay {
-  const hour = Number(hourFormat.format(new Date(ms)));
-  if (hour < 12) return "morning";
-  if (hour < 17) return "afternoon";
-  return "evening";
+  return partFromHour(Number(hourFormat.format(new Date(ms))));
 }
 
 export interface SnapshotRow {
@@ -136,6 +148,8 @@ export interface SnapshotRow {
   morning_14d: number;
   afternoon_14d: number;
   evening_14d: number;
+  /** Open times in the 14 days by day of the week × part of day (_shared/timeSlots.ts); null on rows from before it was recorded. */
+  slots_by_time_14d: number[] | null;
   first_slot_at: string | null;
   /** Set when Acuity couldn't be read; the counts are then 0 and not used. */
   error: string | null;
@@ -165,6 +179,8 @@ export function summariseSlots(source: SlotSource, times: string[], takenAt: num
   const far = within(farEnd);
   const parts = { morning: 0, afternoon: 0, evening: 0 };
   for (const ms of far) parts[partOfDay(ms)]++;
+  const grid = emptyGrid();
+  for (const ms of far) addToGrid(grid, ms);
 
   return {
     taken_at: new Date(takenAt).toISOString(),
@@ -179,6 +195,7 @@ export function summariseSlots(source: SlotSource, times: string[], takenAt: num
     morning_14d: parts.morning,
     afternoon_14d: parts.afternoon,
     evening_14d: parts.evening,
+    slots_by_time_14d: grid,
     first_slot_at: open[0] !== undefined ? new Date(open[0]).toISOString() : null,
     error,
   };
@@ -216,16 +233,18 @@ export function monthsToSearch(today: string): string[] {
 /** Reads snapshot rows back from the database, skipping malformed ones. */
 export function parseSnapshotRows(raw: unknown): SnapshotRow[] {
   if (!Array.isArray(raw)) return [];
-  return raw.filter((r): r is SnapshotRow => {
-    if (typeof r !== "object" || r === null) return false;
-    const v = r as Record<string, unknown>;
-    return (
-      typeof v.taken_on === "string" &&
-      typeof v.therapist_id === "string" &&
-      typeof v.slots_7d === "number" &&
-      (SERVICES as readonly string[]).includes(String(v.service))
-    );
-  });
+  return raw
+    .filter((r): r is SnapshotRow => {
+      if (typeof r !== "object" || r === null) return false;
+      const v = r as Record<string, unknown>;
+      return (
+        typeof v.taken_on === "string" &&
+        typeof v.therapist_id === "string" &&
+        typeof v.slots_7d === "number" &&
+        (SERVICES as readonly string[]).includes(String(v.service))
+      );
+    })
+    .map((r) => ({ ...r, slots_by_time_14d: parseGrid(r.slots_by_time_14d) }));
 }
 
 // ---------------------------------------------------------------------------
@@ -327,9 +346,32 @@ export interface AvailabilityReport {
   days: DayPoint[];
   /** Low / normal / high thirds of the snapshot days by open times; null with too few days. */
   bands: Band[] | null;
-  /** Share of open times (latest snapshot, next 14 days) vs share of sessions booked in the range, by time of day. */
-  timeOfDay: { part: PartOfDay; supply: number; supplyShare: number | null; booked: number; bookedShare: number | null }[];
+  /** Open times against bookings, by day of the week and part of the day; null until a snapshot has recorded them. */
+  slots: SlotComparison | null;
   therapists: TherapistAvailability[];
+}
+
+export interface SlotBalance {
+  part: PartOfDay;
+  /** Open times summed over the snapshots used. */
+  supply: number;
+  supplyShare: number | null;
+  /** Sessions booked in the range for this slot. */
+  demand: number;
+  demandShare: number | null;
+  balance: Balance | null;
+}
+
+export interface SlotComparison {
+  /** Snapshot days whose open times are summed (the range's, else the latest). */
+  snapshotDays: number;
+  fromLatestOnly: boolean;
+  supplyTotal: number;
+  demandTotal: number;
+  /** 21 cells, Monday morning first. */
+  cells: (SlotBalance & { day: number })[];
+  /** Weekday / weekend × part of day. */
+  dayTypes: (SlotBalance & { type: DayType })[];
 }
 
 const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : null);
@@ -548,28 +590,8 @@ export function availabilityReport(
       }
     : null;
 
-  // Time of day: open times (latest, 14 days) vs sessions booked in the range.
-  const supply = { morning: 0, afternoon: 0, evening: 0 };
-  for (const t of latestPer.values()) {
-    supply.morning += t.best.morning_14d;
-    supply.afternoon += t.best.afternoon_14d;
-    supply.evening += t.best.evening_14d;
-  }
-  const booked = { morning: 0, afternoon: 0, evening: 0 };
   const fromMs = Date.parse(`${range.from}T00:00:00Z`);
   const toMs = Date.parse(`${addDays(range.to, 1)}T00:00:00Z`);
-  for (const s of relevant) {
-    if (s.createdAt !== null && s.createdAt >= fromMs && s.createdAt < toMs) booked[partOfDay(s.at)]++;
-  }
-  const supplyTotal = supply.morning + supply.afternoon + supply.evening;
-  const bookedTotal = booked.morning + booked.afternoon + booked.evening;
-  const timeOfDay = PARTS_OF_DAY.map((part) => ({
-    part,
-    supply: supply[part],
-    supplyShare: pct(supply[part], supplyTotal),
-    booked: booked[part],
-    bookedShare: pct(booked[part], bookedTotal),
-  }));
 
   // Therapists
   const inRange = [...byDay.entries()].filter(([day]) => day >= range.from && day <= range.to);
@@ -634,5 +656,81 @@ export function availabilityReport(
       a.therapist.localeCompare(b.therapist)
   );
 
-  return { range, service, trackingSince, latest, days, bands, timeOfDay, therapists: therapistsOut };
+  const slots = slotComparison(inRange.map(([, list]) => list), latestRows, relevant, range);
+
+  return { range, service, trackingSince, latest, days, bands, slots, therapists: therapistsOut };
+}
+
+// ---------------------------------------------------------------------------
+// Open times vs bookings by slot
+// ---------------------------------------------------------------------------
+
+/** One snapshot's open times by slot: each therapist once, at their best service. */
+function snapshotGrid(rows: SnapshotRow[]): number[] | null {
+  const grid = emptyGrid();
+  let any = false;
+  for (const t of therapistDays(rows).values()) {
+    const g = t.best.slots_by_time_14d;
+    if (!g) continue;
+    any = true;
+    g.forEach((n, i) => (grid[i]! += n));
+  }
+  return any ? grid : null;
+}
+
+function balanceRow(
+  part: PartOfDay,
+  supply: number,
+  supplyTotal: number,
+  demand: number,
+  demandTotal: number,
+  minGap: number
+): SlotBalance {
+  const supplyShare = pct(supply, supplyTotal);
+  const demandShare = pct(demand, demandTotal);
+  return { part, supply, supplyShare, demand, demandShare, balance: balanceOf(supplyShare, demandShare, minGap) };
+}
+
+/**
+ * Open times by slot, summed over the range's snapshots (or the latest one if
+ * none in the range recorded them), against sessions booked in the range by
+ * the slot they take place in.
+ */
+export function slotComparison(
+  rangeSnapshots: SnapshotRow[][],
+  latestRows: SnapshotRow[],
+  sessions: SessionRow[],
+  range: DateRange
+): SlotComparison | null {
+  let grids = rangeSnapshots.map(snapshotGrid).filter((g): g is number[] => g !== null);
+  const fromLatestOnly = grids.length === 0;
+  if (fromLatestOnly) {
+    const latest = snapshotGrid(latestRows);
+    if (!latest) return null;
+    grids = [latest];
+  }
+  const supply = emptyGrid();
+  for (const g of grids) g.forEach((n, i) => (supply[i]! += n));
+
+  const demand = emptyGrid();
+  for (const s of sessions) {
+    if (s.createdAt === null) continue;
+    const made = dublinDate(s.createdAt);
+    if (made >= range.from && made <= range.to) addToGrid(demand, s.at);
+  }
+
+  const supplyTotal = supply.reduce((a, b) => a + b, 0);
+  const demandTotal = demand.reduce((a, b) => a + b, 0);
+  const cells = WEEKDAYS.flatMap((_, day) =>
+    PARTS_OF_DAY.map((part) => {
+      const i = slotIndex(day, part);
+      return { day, ...balanceRow(part, supply[i]!, supplyTotal, demand[i]!, demandTotal, 2) };
+    })
+  );
+  const s = dayTypeTotals(supply);
+  const d = dayTypeTotals(demand);
+  const dayTypes = DAY_TYPES.flatMap((type) =>
+    PARTS_OF_DAY.map((part) => ({ type, ...balanceRow(part, s[type][part], supplyTotal, d[type][part], demandTotal, 5) }))
+  );
+  return { snapshotDays: grids.length, fromLatestOnly, supplyTotal, demandTotal, cells, dayTypes };
 }

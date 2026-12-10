@@ -32,6 +32,7 @@ import {
   TRACKING_START,
   defaultGroupBy,
 } from "../../../../supabase/functions/admin-analytics/logic.ts";
+import { BookingTimesBoard } from "./BookingTimesBoard";
 import { ConsultationsBoard } from "./ConsultationsBoard";
 import { CustomersBoard } from "./CustomersBoard";
 import { FunnelBoard } from "./FunnelBoard";
@@ -83,7 +84,7 @@ function BoardsSkeleton() {
   );
 }
 
-/** The Overview's analytics: shared controls, then the Progression, Customers, Free consultations, Booking funnel and Marketing boards. */
+/** The Overview's analytics: shared controls, then the Progression, Customers, Free consultations, Booking funnel, Booking times and Marketing boards. */
 export function AnalyticsBoards() {
   const [searchParams, setSearchParams] = useSearchParams();
   const today = todayInDublin();
@@ -96,9 +97,11 @@ export function AnalyticsBoards() {
   // Free consultations: own data, own Day / Week / Month choice; shares the
   // range, comparison and conversion window.
   const isConsultations = settings.board === "consultations";
+  // Booking times: own data and filters; shares the date range only.
+  const isTimes = settings.board === "times";
   const { data, error, isPending, isFetching, refetch } = useAdminAnalytics(
     analyticsQuery(settings),
-    !isFunnel && !isMarketing && !isConsultations
+    !isFunnel && !isMarketing && !isConsultations && !isTimes
   );
   const calendars = [...(data?.data.calendars ?? [])];
   // A calendar from a shared link that the list no longer has still shows.
@@ -146,7 +149,7 @@ export function AnalyticsBoards() {
               clampPresets
             />
           </div>
-          {!isFunnel && !isConsultations && (
+          {!isFunnel && !isConsultations && !isTimes && (
             <>
               <div className="space-y-1">
                 <span id="analytics-group" className="block text-xs font-medium">
@@ -243,6 +246,10 @@ export function AnalyticsBoards() {
               windowDays={settings.windowDays}
               onWindowChange={(windowDays) => update({ windowDays })}
             />
+          </TabsContent>
+        ) : isTimes ? (
+          <TabsContent value="times" className="mt-0">
+            <BookingTimesBoard range={settings.range} />
           </TabsContent>
         ) : isFunnel ? (
           <TabsContent value="funnel" className="mt-0">
