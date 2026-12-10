@@ -63,19 +63,23 @@ function CountAndRate({ value, rate }: { value: number; rate: number | null }) {
   );
 }
 
-/** "8 individual therapy, 2 free intro call", most booked first; empty when nothing was booked. */
+const plural = (n: number, word: string) => `${count(n)} ${word}${n === 1 ? "" : "s"}`;
+
+/** "10 sessions booked: 8 individual therapy, 2 free intro call"; empty when nothing was booked. */
 function servicesText(booked: Booked): string {
   if (typeof booked === "string") return "";
-  return (Object.entries(booked.services ?? {}) as [ServiceKey, number][])
-    .sort((a, b) => b[1] - a[1])
+  const services = (Object.entries(booked.services ?? {}) as [ServiceKey, number][]).sort((a, b) => b[1] - a[1]);
+  if (services.length === 0) return "";
+  const sessions = services.reduce((sum, [, n]) => sum + n, 0);
+  return `${plural(sessions, "session")} booked: ${services
     .map(([service, n]) => `${count(n)} ${SERVICE_LABELS[service].toLowerCase()}`)
-    .join(", ");
+    .join(", ")}`;
 }
 
 /** A muted line under a row's name saying what was booked after it. */
 function ServicesLine({ booked }: { booked: Booked }) {
   const text = servicesText(booked);
-  return text ? <p className="text-xs text-muted-foreground">Booked: {text}</p> : null;
+  return text ? <p className="text-xs text-muted-foreground">{text}</p> : null;
 }
 
 function StatCells({ stats, booked }: { stats: EmailStats; booked: Booked }) {
@@ -100,7 +104,7 @@ function StatCells({ stats, booked }: { stats: EmailStats; booked: Booked }) {
           "-"
         ) : (
           <>
-            {count(booked.people)}
+            {plural(booked.people, "person").replace("persons", "people")}
             <span className="ml-1 text-xs text-muted-foreground">({count(booked.afterClick)} clicked)</span>
           </>
         )}
@@ -140,12 +144,12 @@ function Totals({ stats, booked }: { stats: EmailStats; booked: Booked }) {
             ? "Counting from the hub's bookings"
             : booked === "unavailable"
               ? "Could not be counted"
-              : `${count(booked.afterClick)} of them clicked`
+              : `${booked.people === 1 ? "person" : "people"}, ${count(booked.afterClick)} of them clicked`
         }
       />
       {servicesText(booked) && (
         <p className="col-span-2 lg:col-span-5 text-sm text-muted-foreground">
-          What they booked: {servicesText(booked)}.
+          {servicesText(booked)}.
         </p>
       )}
     </div>
@@ -431,7 +435,9 @@ export function KlaviyoPerformance({ page }: { page: "flows" | "campaigns" }) {
           then booked a session within {typeof bookings !== "string" ? bookings.windowDays : 5} days. Each booking
           counts for the last email that person opened or clicked, and automatic opens are left out. The number in
           brackets is how many of them clicked, which is the stronger sign the email led to the booking. An open
-          followed by a booking is often a regular client booking their usual session.
+          followed by a booking is often a regular client booking their usual session. Sessions booked are the ones
+          that followed directly from the email: each person's first booking after it, with anything else they booked
+          at the same time. Sessions they went on to book later are not counted.
           {typeof bookings !== "string" && bookings.basis === "clicked" && timeframe === "last_12_months"
             ? " Over 12 months only clicks are counted, because there are too many opens to read."
             : ""}
