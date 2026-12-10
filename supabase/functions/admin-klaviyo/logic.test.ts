@@ -181,9 +181,9 @@ describe("countBookedAfter", () => {
         ["c@x.ie", [b(T0 - DAY)]],
       ])
     );
-    expect(result.byMessage).toEqual({ M1: { people: 1, afterClick: 0, services: { individual: 1 } } });
-    expect(result.byFlow).toEqual({ F1: { people: 1, afterClick: 0, services: { individual: 1 } } });
-    expect(result.flows).toEqual({ people: 1, afterClick: 0, services: { individual: 1 } });
+    expect(result.byMessage).toEqual({ M1: { people: 1, afterClick: 0, services: { individual: 1 }, clickServices: {} } });
+    expect(result.byFlow).toEqual({ F1: { people: 1, afterClick: 0, services: { individual: 1 }, clickServices: {} } });
+    expect(result.flows).toEqual({ people: 1, afterClick: 0, services: { individual: 1 }, clickServices: {} });
     expect(result.campaigns).toEqual(NO_BOOKINGS);
   });
 
@@ -192,9 +192,9 @@ describe("countBookedAfter", () => {
       [touch("a@x.ie", 0, "C1", { campaignId: "K1" }), touch("a@x.ie", 2, "C2", { campaignId: "K2" })],
       new Map([["a@x.ie", [b(T0 + 3 * DAY)]]])
     );
-    expect(result.byMessage).toEqual({ C2: { people: 1, afterClick: 0, services: { individual: 1 } } });
-    expect(result.byCampaign).toEqual({ K2: { people: 1, afterClick: 0, services: { individual: 1 } } });
-    expect(result.campaigns).toEqual({ people: 1, afterClick: 0, services: { individual: 1 } });
+    expect(result.byMessage).toEqual({ C2: { people: 1, afterClick: 0, services: { individual: 1 }, clickServices: {} } });
+    expect(result.byCampaign).toEqual({ K2: { people: 1, afterClick: 0, services: { individual: 1 }, clickServices: {} } });
+    expect(result.campaigns).toEqual({ people: 1, afterClick: 0, services: { individual: 1 }, clickServices: {} });
   });
 
   it("counts only the first booking after an email, with anything booked in the same sitting", () => {
@@ -205,7 +205,7 @@ describe("countBookedAfter", () => {
         ["a@x.ie", [b(T0 + 3 * DAY, "youth"), b(T0 + DAY), b(T0 + DAY + 10 * 60 * 1000, "couples")]],
       ])
     );
-    expect(result.byMessage).toEqual({ M1: { people: 1, afterClick: 0, services: { individual: 1, couples: 1 } } });
+    expect(result.byMessage).toEqual({ M1: { people: 1, afterClick: 0, services: { individual: 1, couples: 1 }, clickServices: {} } });
     expect(result.flows.services).toEqual({ individual: 1, couples: 1 });
   });
 
@@ -217,7 +217,9 @@ describe("countBookedAfter", () => {
         ["b@x.ie", [b(T0 + DAY)]],
       ])
     );
-    expect(result.byMessage).toEqual({ M1: { people: 2, afterClick: 1, services: { individual: 2, couples: 1 } } });
+    expect(result.byMessage).toEqual({
+      M1: { people: 2, afterClick: 1, services: { individual: 2, couples: 1 }, clickServices: { individual: 1, couples: 1 } },
+    });
   });
 
   it("is all zeros when nobody who engaged has a booking", () => {

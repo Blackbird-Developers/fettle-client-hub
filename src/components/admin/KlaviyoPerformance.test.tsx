@@ -78,45 +78,60 @@ describe("Klaviyo admin pages", () => {
     basis: "opened_or_clicked",
     windowDays: 5,
     warnings: [],
-    byMessage: { M1: { people: 6, afterClick: 2, services: { individual: 5, intro: 1 } }, M2: { people: 1, afterClick: 0, services: { couples: 1 } }, C1: { people: 19, afterClick: 4, services: { individual: 20 } } },
-    byFlow: { F2: { people: 7, afterClick: 2, services: { individual: 5, intro: 1, couples: 1 } } },
+    byMessage: {
+      M1: { people: 6, afterClick: 2, services: { individual: 5, intro: 1 }, clickServices: { individual: 2 } },
+      M2: { people: 1, afterClick: 0, services: { couples: 1 }, clickServices: {} },
+      C1: { people: 19, afterClick: 4, services: { individual: 20 }, clickServices: { individual: 5 } },
+    },
+    byFlow: {
+      F2: { people: 7, afterClick: 2, services: { individual: 5, intro: 1, couples: 1 }, clickServices: { individual: 2 } },
+    },
     byCampaign: {},
-    flows: { people: 7, afterClick: 2, services: { individual: 5, intro: 1, couples: 1 } },
-    campaigns: { people: 19, afterClick: 4, services: { individual: 20 } },
+    flows: { people: 7, afterClick: 2, services: { individual: 5, intro: 1, couples: 1 }, clickServices: { individual: 2 } },
+    campaigns: { people: 19, afterClick: 4, services: { individual: 20 }, clickServices: { individual: 5 } },
   });
 
-  it("shows the hub's own count of bookings after an email, not Klaviyo's", async () => {
+  it("shows the hub's own counts after opening and after a click, side by side", async () => {
     state.bookings = bookings();
     render(<KlaviyoPerformance page="flows" />);
-    // Klaviyo's report says 12 for this flow; the hub counted 7.
-    expect(screen.getByText("7")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Booked after opening" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Booked after a click" })).toBeInTheDocument();
+    // Tiles: 7 people after opening, 2 after a click.
+    expect(screen.getByText("people, 7 sessions")).toBeInTheDocument();
+    expect(screen.getByText("people, 2 sessions")).toBeInTheDocument();
+    // The flow's row.
     expect(screen.getByText("7 people")).toBeInTheDocument();
-    expect(screen.getByText("people, 2 of them clicked")).toBeInTheDocument();
-    expect(screen.getByText("(2 clicked)")).toBeInTheDocument();
-    // What was booked, for the page and for the flow.
+    expect(screen.getByText("2 people")).toBeInTheDocument();
     expect(
-      screen.getByText("7 sessions booked: 5 individual therapy, 1 free intro call, 1 couples therapy.")
+      screen.getByText("After opening: 7 sessions: 5 individual therapy, 1 free intro call, 1 couples therapy")
     ).toBeInTheDocument();
-    expect(screen.getByText("7 sessions booked: 5 individual therapy, 1 free intro call, 1 couples therapy")).toBeInTheDocument();
+    expect(screen.getByText("After a click: 2 sessions: 2 individual therapy")).toBeInTheDocument();
+    // Klaviyo's own count (12) is not used.
     expect(screen.queryByText("(12)")).not.toBeInTheDocument();
-    // A draft flow that sent nothing shows no bookings.
     await userEvent.click(screen.getByRole("button", { name: "Show the emails in Welcome" }));
-    expect(screen.getByText("1 session booked: 1 couples therapy")).toBeInTheDocument();
-    expect(screen.getByText(/counted by the hub from\s+its own bookings/)).toBeInTheDocument();
+    expect(screen.getByText("After opening: 1 session: 1 couples therapy")).toBeInTheDocument();
   });
 
-  it("shows the count for a campaign", () => {
+  it("shows both counts for a campaign", () => {
     state.bookings = bookings();
     render(<KlaviyoPerformance page="campaigns" />);
-    expect(screen.getByText("(4 clicked)")).toBeInTheDocument();
-    expect(screen.getByText("20 sessions booked: 20 individual therapy")).toBeInTheDocument();
-    expect(screen.getByText("people, 4 of them clicked")).toBeInTheDocument();
+    expect(screen.getByText("19 people")).toBeInTheDocument();
+    expect(screen.getByText("4 people")).toBeInTheDocument();
+    expect(screen.getByText("After a click: 5 sessions: 5 individual therapy")).toBeInTheDocument();
+  });
+
+  it("shows only the click count when opens were not read", () => {
+    state.bookings = { ...bookings(), basis: "clicked" };
+    render(<KlaviyoPerformance page="campaigns" />);
+    expect(screen.getByText("Not counted over 12 months")).toBeInTheDocument();
+    expect(screen.queryByText("19 people")).not.toBeInTheDocument();
+    expect(screen.getByText("4 people")).toBeInTheDocument();
   });
 
   it("shows the tables while bookings are still being counted", () => {
     render(<KlaviyoPerformance page="flows" />);
     expect(screen.getByText("Welcome")).toBeInTheDocument();
-    expect(screen.getByText("Counting from the hub's bookings")).toBeInTheDocument();
+    expect(screen.getAllByText("Counting from the hub's bookings")).toHaveLength(2);
     expect(screen.queryByText("(12)")).not.toBeInTheDocument();
   });
 
@@ -124,7 +139,7 @@ describe("Klaviyo admin pages", () => {
     state.bookings = response();
     render(<KlaviyoPerformance page="flows" />);
     expect(screen.getByText("Welcome")).toBeInTheDocument();
-    expect(screen.getByText("Could not be counted")).toBeInTheDocument();
+    expect(screen.getAllByText("Could not be counted")).toHaveLength(2);
   });
 
   it("keeps the tables and says so when bookings can't be counted", () => {
