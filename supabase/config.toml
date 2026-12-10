@@ -62,6 +62,11 @@ verify_jwt = false
 [functions.admin-bundles]
 verify_jwt = false
 
+# Admin page (checks the admin role itself) and the availability-snapshots
+# workflow (x-cron-secret).
+[functions.admin-availability]
+verify_jwt = false
+
 # Called only by the admin-snapshots workflow, authenticated by the
 # x-cron-secret header.
 [functions.acuity-appointments-mirror]

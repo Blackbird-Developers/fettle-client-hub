@@ -7,6 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AvailabilityInsights } from "./AvailabilityInsights";
 import { useTherapistDirectory } from "@/hooks/useTherapistDirectory";
 import { type StaffService, createLimiter, findOpenDays, therapistsForService } from "@/lib/booking/staffAvailability";
 import {
@@ -35,8 +37,29 @@ const TIMES_OF_DAY: { id: TimeOfDayFilter; label: string }[] = [
 // Acuity limits how many calls we can make at once, and clients booking share that limit.
 const limited = createLimiter(4);
 
-/** Admin Availability: each therapist's next open times, without opening a booking page. */
+/**
+ * Admin Availability: who's free now (live from Acuity), and availability
+ * over time next to bookings (recorded each morning).
+ */
 export function Availability() {
+  return (
+    <Tabs defaultValue="now" className="space-y-4">
+      <TabsList>
+        <TabsTrigger value="now">Who's free now</TabsTrigger>
+        <TabsTrigger value="insights">Availability vs bookings</TabsTrigger>
+      </TabsList>
+      <TabsContent value="now">
+        <AvailabilityLookup />
+      </TabsContent>
+      <TabsContent value="insights">
+        <AvailabilityInsights />
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+/** Each therapist's next open times, without opening a booking page. */
+function AvailabilityLookup() {
   const directory = useTherapistDirectory();
   const queryClient = useQueryClient();
   const [service, setService] = useState<StaffService>("individual");

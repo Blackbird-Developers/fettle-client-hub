@@ -42,6 +42,7 @@ import type {
 } from "../../supabase/functions/admin-customer-insights/logic.ts";
 import type { LeadsView } from "../../supabase/functions/admin-leads/logic.ts";
 import type { BundlesView } from "../../supabase/functions/admin-bundles/logic.ts";
+import type { AvailabilityReport } from "../../supabase/functions/admin-availability/logic.ts";
 import type { BundleTrends } from "../../supabase/functions/admin-bundles/trends.ts";
 import type { AssessmentView, PsychiatryView } from "../../supabase/functions/admin-clinical/logic.ts";
 import type { KlaviyoBookingsResponse, KlaviyoPerformanceResponse, TimeframeKey } from "../../supabase/functions/admin-klaviyo/logic.ts";
@@ -719,6 +720,22 @@ export function useAdminConsultations(query: string, enabled = true) {
     enabled: isAdmin === true && enabled,
     placeholderData: keepPreviousData,
     staleTime: 1000 * 60 * 5,
+    refetchOnWindowFocus: false,
+    retry: ACUITY_QUERY_OPTIONS.retry,
+  });
+}
+
+export type AvailabilityInsightsResponse = AvailabilityReport & { generatedAt: string };
+
+// Availability vs bookings (admin-availability).
+export function useAvailabilityInsights(query: string, enabled = true) {
+  const { data: isAdmin } = useIsAdmin();
+  return useQuery<AvailabilityInsightsResponse, ApiError>({
+    queryKey: ["admin-availability", query],
+    queryFn: () => fetchAdminFunction("admin-availability", query),
+    enabled: isAdmin === true && enabled,
+    placeholderData: keepPreviousData,
+    staleTime: 1000 * 60 * 10,
     refetchOnWindowFocus: false,
     retry: ACUITY_QUERY_OPTIONS.retry,
   });
