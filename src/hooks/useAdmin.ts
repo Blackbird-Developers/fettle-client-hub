@@ -9,7 +9,7 @@ import { normalizeProgression } from "@/lib/customerInsights";
 import type { AnalyticsCustomersResponse, AnalyticsResponse } from "@/lib/adminAnalytics";
 import type { FunnelResponse } from "@/lib/adminFunnel";
 import type { DemandResponse } from "@/lib/bookingTimes";
-import type { MarketingResponse } from "@/lib/adminMarketing";
+import type { MarketingResponse, ValueResponse } from "@/lib/adminMarketing";
 import type { ConsultationsResponse } from "@/lib/adminConsultations";
 import type { ChurnCustomersResponse, ChurnResponse } from "@/lib/adminChurn";
 import type { CohortsResponse } from "@/lib/adminCohorts";
@@ -701,6 +701,19 @@ export function useAdminMarketing(query: string, enabled = true) {
   const { data: isAdmin } = useIsAdmin();
   return useQuery<MarketingResponse, ApiError>({
     queryKey: ["admin-analytics-marketing", query],
+    queryFn: () => fetchAdminFunction("admin-analytics", query),
+    enabled: isAdmin === true && enabled,
+    placeholderData: keepPreviousData,
+    staleTime: 1000 * 60 * 5,
+    refetchOnWindowFocus: false,
+    retry: ACUITY_QUERY_OPTIONS.retry,
+  });
+}
+
+export function useAdminValue(query: string, enabled = true) {
+  const { data: isAdmin } = useIsAdmin();
+  return useQuery<ValueResponse, ApiError>({
+    queryKey: ["admin-analytics-value", query],
     queryFn: () => fetchAdminFunction("admin-analytics", query),
     enabled: isAdmin === true && enabled,
     placeholderData: keepPreviousData,

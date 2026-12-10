@@ -15,6 +15,10 @@
 //   GET ?action=demand&from&to[&category][&who]  (Booking times board)
 //       → the Marketing tab (ad spend and results from marketing_daily, filled
 //         by marketing-sync, against new customers; see ./marketing.ts)
+//   GET ?action=value&from&to
+//       → the First 30 days board: each month's new clients, the cash they
+//         paid in their first 30 days (stripe_payments, filled by
+//         stripe-payments-mirror) and the ad spend per new client (./value.ts)
 //   GET ?action=churn&from&to[&compare]
 //       → the Churn tab (counts only; see ./churn.ts)
 //   GET ?action=churn-customers&from&to
@@ -63,6 +67,7 @@ import {
 } from "./worklists.ts";
 import { funnelReport, parseFunnelParams, parseFunnelRows, queryBounds } from "./funnel.ts";
 import { marketingReport, parseMarketingParams, parseMarketingRows, parseSyncState, spanningRange } from "./marketing.ts";
+import { parsePaymentRows, parseValueParams, valueReport } from "./value.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -309,6 +314,63 @@ serve(async (req) => {
 
       console.log("admin-analytics marketing", { days: days.length, durationMs: Date.now() - startedAt });
       return json({ generatedAt: new Date().toISOString(), ...report });
+    }
+
+    // First 30 days board: new clients' first-month cash against ad spend.
+    if (search.get("action") === "value") {
+      const valueParams = parseValueParams(search);
+      if (typeof valueParams === "string") return json({ error: valueParams }, 400);
+      const startedAt = Date.now();
+      const db = createClient(supabaseUrl, supabaseServiceKey);
+      const [
+        { data: acuityState, error: acuityStateError },
+        { data: paymentsState, error: paymentsStateError },
+        { data: rawSessions, error: sessionsError },
+        { data: rawPayments, error: paymentsError },
+        { data: rawDays, error: daysError },
+      ] = await Promise.all([
+        db.from("acuity_sync_state").select("last_refreshed_at").eq("id", true).maybeSingle(),
+        db
+          .from("stripe_payments_sync_state")
+          .select("last_refreshed_at, backfilled_from, backfill_complete, last_run_summary")
+          .eq("id", true)
+          .maybeSingle(),
+        db.rpc("admin_analytics_sessions"),
+        db.rpc("admin_stripe_payments"),
+        db.rpc("admin_marketing_daily", { p_from: valueParams.range.from, p_to: valueParams.range.to }),
+      ]);
+      if (acuityStateError) throw new Error(`Failed to read sync state: ${acuityStateError.code}`);
+      if (!acuityState?.last_refreshed_at) return json({ error: NOT_BUILT_MESSAGE });
+      if (paymentsStateError) throw new Error(`Failed to read payments sync state: ${paymentsStateError.code}`);
+      if (!paymentsState?.last_refreshed_at) {
+        return json({
+          error: "The Stripe payments for this board haven't been copied yet. They update every hour — check back later.",
+        });
+      }
+      if (sessionsError) throw new Error(`Failed to read sessions: ${sessionsError.code}`);
+      if (paymentsError) throw new Error(`Failed to read payments: ${paymentsError.code}`);
+      if (daysError) throw new Error(`Failed to read marketing figures: ${daysError.code}`);
+
+      const payments = parsePaymentRows(rawPayments);
+      const report = valueReport({
+        histories: buildHistories(parseSessionRows(rawSessions)),
+        payments,
+        days: parseMarketingRows(rawDays),
+        range: valueParams.range,
+        now: Date.now(),
+      });
+      const summary = paymentsState.last_run_summary as { refundsRead?: boolean } | null;
+      console.log("admin-analytics value", { payments: payments.length, durationMs: Date.now() - startedAt });
+      return json({
+        generatedAt: new Date().toISOString(),
+        ...report,
+        payments: {
+          lastRefreshedAt: paymentsState.last_refreshed_at,
+          // Payments before this date aren't copied yet (history still filling in).
+          copiedFrom: paymentsState.backfill_complete ? null : paymentsState.backfilled_from,
+          refundsIncluded: summary?.refundsRead !== false,
+        },
+      });
     }
 
     // Free consultations tab: Let's Talk / Introduction Chat calls from the

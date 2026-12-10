@@ -57,3 +57,22 @@ jobs:
           FUNCTION_URL: https://gxeoillrmjezpehmcvrh.supabase.co/functions/v1/acuity-appointments-mirror
           CRON_SECRET: ${{ secrets.REMINDER_CRON_SECRET }}
         run: node .github/scripts/sync-acuity-appointments.mjs
+
+  # Keeps the stripe_payments copy behind the "First 30 days" board up to
+  # date (last 90 days each run, then history until complete). Runs after the
+  # Acuity copy, and even if that failed.
+  stripe-payments:
+    needs: acuity-appointments
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Sync the Stripe payments copy
+        env:
+          FUNCTION_URL: https://gxeoillrmjezpehmcvrh.supabase.co/functions/v1/stripe-payments-mirror
+          CRON_SECRET: ${{ secrets.REMINDER_CRON_SECRET }}
+        run: node .github/scripts/sync-stripe-payments.mjs

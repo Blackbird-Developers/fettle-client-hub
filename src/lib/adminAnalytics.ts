@@ -189,6 +189,7 @@ export const BOARDS = [
   { id: "funnel", label: "Booking funnel" },
   { id: "times", label: "Booking times" },
   { id: "marketing", label: "Marketing" },
+  { id: "value", label: "First 30 days" },
 ] as const;
 
 export type Board = (typeof BOARDS)[number]["id"];
