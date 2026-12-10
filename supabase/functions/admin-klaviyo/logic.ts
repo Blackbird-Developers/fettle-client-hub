@@ -324,6 +324,8 @@ export interface BookedCount {
    * Sessions they went on to book later are not counted.
    */
   services: Partial<Record<ServiceKey, number>>;
+  /** The same, for the people who clicked only. */
+  clickServices: Partial<Record<ServiceKey, number>>;
 }
 
 export interface BookedAfter {
@@ -335,7 +337,7 @@ export interface BookedAfter {
   campaigns: BookedCount;
 }
 
-export const NO_BOOKINGS: BookedCount = { people: 0, afterClick: 0, services: {} };
+export const NO_BOOKINGS: BookedCount = { people: 0, afterClick: 0, services: {}, clickServices: {} };
 
 /**
  * Who booked after an email, and what. `bookings` is what each person (by
@@ -360,13 +362,21 @@ export function countBookedAfter(
 
   const sets = new Map<
     string,
-    { people: Set<string>; click: Set<string>; services: Partial<Record<ServiceKey, number>> }
+    {
+      people: Set<string>;
+      click: Set<string>;
+      services: Partial<Record<ServiceKey, number>>;
+      clickServices: Partial<Record<ServiceKey, number>>;
+    }
   >();
   const credit = (key: string, email: string, clicked: boolean, service: ServiceKey) => {
     let set = sets.get(key);
-    if (!set) sets.set(key, (set = { people: new Set(), click: new Set(), services: {} }));
+    if (!set) sets.set(key, (set = { people: new Set(), click: new Set(), services: {}, clickServices: {} }));
     set.people.add(email);
-    if (clicked) set.click.add(email);
+    if (clicked) {
+      set.click.add(email);
+      set.clickServices[service] = (set.clickServices[service] ?? 0) + 1;
+    }
     set.services[service] = (set.services[service] ?? 0) + 1;
   };
 
@@ -396,7 +406,12 @@ export function countBookedAfter(
 
   const result: BookedAfter = { byMessage: {}, byFlow: {}, byCampaign: {}, flows: NO_BOOKINGS, campaigns: NO_BOOKINGS };
   for (const [key, set] of sets) {
-    const value: BookedCount = { people: set.people.size, afterClick: set.click.size, services: set.services };
+    const value: BookedCount = {
+      people: set.people.size,
+      afterClick: set.click.size,
+      services: set.services,
+      clickServices: set.clickServices,
+    };
     if (key === "flows") result.flows = value;
     else if (key === "campaigns") result.campaigns = value;
     else if (key.startsWith("m:")) result.byMessage[key.slice(2)] = value;
