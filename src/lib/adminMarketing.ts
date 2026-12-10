@@ -3,6 +3,7 @@
 // numbers themselves come from supabase/functions/admin-analytics/marketing.ts.
 
 import type { MarketingReport } from "../../supabase/functions/admin-analytics/marketing.ts";
+import type { ValueReport } from "../../supabase/functions/admin-analytics/value.ts";
 import type { DateRange, GroupBy } from "../../supabase/functions/admin-analytics/logic.ts";
 import { type BoardComparison, comparisonQuery } from "./adminAnalytics";
 import type { Tone } from "@/components/admin/analytics/chartStyle";
@@ -72,4 +73,19 @@ export function formatSynced(iso: string): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+// "First 30 days" board (admin-analytics?action=value).
+export type ValueResponse = ValueReport & {
+  generatedAt: string;
+  payments: { lastRefreshedAt: string; copiedFrom: string | null; refundsIncluded: boolean };
+};
+
+export function valueQuery(range: DateRange): string {
+  return new URLSearchParams({ action: "value", from: range.from, to: range.to }).toString();
+}
+
+/** "1.7×", or "–". */
+export function formatPayback(value: number | null): string {
+  return value === null ? "–" : `${value.toFixed(1)}×`;
 }

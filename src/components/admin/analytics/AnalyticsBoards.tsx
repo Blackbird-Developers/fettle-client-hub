@@ -37,6 +37,7 @@ import { ConsultationsBoard } from "./ConsultationsBoard";
 import { CustomersBoard } from "./CustomersBoard";
 import { FunnelBoard } from "./FunnelBoard";
 import { MarketingBoard } from "./MarketingBoard";
+import { FirstThirtyDaysBoard } from "./FirstThirtyDaysBoard";
 import { ProgressionBoard } from "./ProgressionBoard";
 
 const SETTINGS_KEYS = [
@@ -84,7 +85,7 @@ function BoardsSkeleton() {
   );
 }
 
-/** The Overview's analytics: shared controls, then the Progression, Customers, Free consultations, Booking funnel, Booking times and Marketing boards. */
+/** The Overview's analytics: shared controls, then the Progression, Customers, Free consultations, Booking funnel, Booking times, Marketing and First 30 days boards. */
 export function AnalyticsBoards() {
   const [searchParams, setSearchParams] = useSearchParams();
   const today = todayInDublin();
@@ -99,9 +100,11 @@ export function AnalyticsBoards() {
   const isConsultations = settings.board === "consultations";
   // Booking times: own data and filters; shares the date range only.
   const isTimes = settings.board === "times";
+  // First 30 days: own data; shares the date range only (whole months).
+  const isValue = settings.board === "value";
   const { data, error, isPending, isFetching, refetch } = useAdminAnalytics(
     analyticsQuery(settings),
-    !isFunnel && !isMarketing && !isConsultations && !isTimes
+    !isFunnel && !isMarketing && !isConsultations && !isTimes && !isValue
   );
   const calendars = [...(data?.data.calendars ?? [])];
   // A calendar from a shared link that the list no longer has still shows.
@@ -149,7 +152,7 @@ export function AnalyticsBoards() {
               clampPresets
             />
           </div>
-          {!isFunnel && !isConsultations && !isTimes && (
+          {!isFunnel && !isConsultations && !isTimes && !isValue && (
             <>
               <div className="space-y-1">
                 <span id="analytics-group" className="block text-xs font-medium">
@@ -246,6 +249,10 @@ export function AnalyticsBoards() {
               windowDays={settings.windowDays}
               onWindowChange={(windowDays) => update({ windowDays })}
             />
+          </TabsContent>
+        ) : isValue ? (
+          <TabsContent value="value" className="mt-0">
+            <FirstThirtyDaysBoard range={settings.range} />
           </TabsContent>
         ) : isTimes ? (
           <TabsContent value="times" className="mt-0">
