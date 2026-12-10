@@ -24,14 +24,19 @@ type Key = keyof Pick<
   | "expiredWithCredits"
 >;
 
+/** Bundles that ended in the month: last credit used, or expired with credits left. */
+type SeriesKey = Key | "finished";
+
 interface Series {
-  key: Key;
+  key: SeriesKey;
   label: string;
   /** Drawn as bars (month totals) rather than a line (month-end figures). */
   bar?: boolean;
   /** Plotted against the right-hand axis. */
   right?: boolean;
   format?: (value: number) => string;
+  /** Extra line in the tooltip under this series' value. */
+  detail?: (row: Row) => string;
 }
 
 type View = "health" | "usage" | "flow";
@@ -47,9 +52,15 @@ const VIEWS: Record<View, { label: string; series: Series[]; left: string; right
       { key: "stalled", label: "Stalled" },
       { key: "notStarted", label: "Not started" },
       { key: "bought", label: "Bought", bar: true },
+      {
+        key: "finished",
+        label: "Finished",
+        bar: true,
+        detail: (row) => `${row.usedUp} used up, ${row.expiredWithCredits} expired with credits`,
+      },
     ],
     note:
-      "Lines are taken at the end of each month: active = credits left and not expired; stalled = used at least once, no session in 30+ days and nothing booked; not started = nothing used or booked 14+ days after purchase. Bars are bundles bought in the month.",
+      "Lines are taken at the end of each month: active = credits left and not expired; stalled = used at least once, no session in 30+ days and nothing booked; not started = nothing used or booked 14+ days after purchase. Bars are bundles bought in the month and bundles that finished in it (last credit used, or expired with credits left).",
   },
   usage: {
     label: "Utilisation and usage",
@@ -76,7 +87,7 @@ const VIEWS: Record<View, { label: string; series: Series[]; left: string; right
   },
 };
 
-const TABLE_COLUMNS: { key: Key | "creditsLost"; label: string; format?: (v: number) => string }[] = [
+const TABLE_COLUMNS: { key: SeriesKey | "creditsLost"; label: string; format?: (v: number) => string }[] = [
   { key: "active", label: "Active" },
   { key: "stalled", label: "Stalled" },
   { key: "notStarted", label: "Not started" },
@@ -87,6 +98,7 @@ const TABLE_COLUMNS: { key: Key | "creditsLost"; label: string; format?: (v: num
   { key: "sessionsPerMember", label: "Sessions / member" },
   { key: "bought", label: "Bought" },
   { key: "repeatBought", label: "Repeat" },
+  { key: "finished", label: "Finished" },
   { key: "usedUp", label: "Used up" },
   { key: "expiredWithCredits", label: "Expired w/ credits" },
   { key: "creditsLost", label: "Credits lost" },
@@ -102,7 +114,13 @@ function monthLabel(month: string, partial = false, long = false): string {
 const show = (value: number | null | undefined, format?: (v: number) => string) =>
   value === null || value === undefined ? "–" : format ? format(value) : String(value);
 
-type Row = BundleTrendMonth & { label: string };
+type Row = BundleTrendMonth & { label: string; finished: number };
+
+const toRow = (m: BundleTrendMonth): Row => ({
+  ...m,
+  label: monthLabel(m.month, false),
+  finished: m.usedUp + m.expiredWithCredits,
+});
 
 function TrendTooltip({
   active,
@@ -118,13 +136,16 @@ function TrendTooltip({
   return (
     <TooltipBox title={monthLabel(row.month, row.partial, true)}>
       {series.map((s, i) => (
-        <p key={s.key} className="flex items-center justify-between gap-4 text-muted-foreground">
-          <span className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: SERIES_COLORS[i] }} aria-hidden />
-            {s.label}
-          </span>
-          <span className="font-medium tabular-nums text-foreground">{show(row[s.key], s.format)}</span>
-        </p>
+        <div key={s.key}>
+          <p className="flex items-center justify-between gap-4 text-muted-foreground">
+            <span className="flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: SERIES_COLORS[i] }} aria-hidden />
+              {s.label}
+            </span>
+            <span className="font-medium tabular-nums text-foreground">{show(row[s.key], s.format)}</span>
+          </p>
+          {s.detail && <p className="pl-3.5 text-muted-foreground">{s.detail(row)}</p>}
+        </div>
       ))}
       {row.partial && <p className="text-muted-foreground">Month still in progress</p>}
     </TooltipBox>
@@ -160,7 +181,7 @@ export function BundleTrendsChart({ trends }: { trends: BundleTrends | null | un
   const chartConfig: ChartConfig = Object.fromEntries(
     series.map((s, i) => [s.key, { label: s.label, color: SERIES_COLORS[i] }])
   );
-  const rows: Row[] = trends.months.map((m) => ({ ...m, label: monthLabel(m.month, false) }));
+  const rows: Row[] = trends.months.map(toRow);
   const hasRight = series.some((s) => s.right);
   const leftIsPercent = series.some((s) => !s.right && s.format === percent);
 
@@ -235,7 +256,7 @@ export function BundleTrendsChart({ trends }: { trends: BundleTrends | null | un
                   yAxisId={axis}
                   dataKey={s.key}
                   fill={`var(--color-${s.key})`}
-                  fillOpacity={series.every((x) => x.bar) ? 1 : 0.35}
+                  fillOpacity={series.every((x) => x.bar) ? 1 : 0.5}
                   radius={[3, 3, 0, 0]}
                   isAnimationActive={false}
                 />
@@ -277,7 +298,7 @@ export function BundleTrendsChart({ trends }: { trends: BundleTrends | null | un
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {[...trends.months].reverse().map((m) => (
+                {[...rows].reverse().map((m) => (
                   <TableRow key={m.month}>
                     <TableCell className="whitespace-nowrap">{monthLabel(m.month, m.partial, true)}</TableCell>
                     {TABLE_COLUMNS.map((c) => (
