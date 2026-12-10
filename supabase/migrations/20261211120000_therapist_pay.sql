@@ -1,13 +1,16 @@
--- What Fettle pays each therapist per session, set by admins on the
--- "Therapist pay" admin page. The "First 30 days" board
--- (admin-analytics?action=value) takes it off new clients' first-month cash
--- to give gross profit. Therapists are Acuity calendars.
+-- What Fettle pays therapists per session, for the "First 30 days" board
+-- (admin-analytics?action=value), which takes it off new clients'
+-- first-month cash to give gross profit. Therapists are Acuity calendars.
 --
---   therapist_pay          one row per calendar whose pay has been set; a
---                          calendar without a row uses the default in
---                          supabase/functions/admin-analytics/value.ts (€45)
+-- Everyone is on the standard rates (STANDARD_RATES in
+-- supabase/functions/admin-analytics/value.ts: sessions 1–3 €40, 4–7 €42,
+-- 8+ €45) unless an admin sets their own flat rate on the "Therapist pay"
+-- admin page.
+--
+--   therapist_pay          one row per calendar with its own rate; no row =
+--                          standard rates
 --   admin_therapist_pay()  every calendar seen in the Acuity copy, with its
---                          pay (null = default), for the admin page
+--                          own rate (null = standard), for the admin page
 --
 -- Admins read and write (checked here, not just in the UI). Safe to re-run.
 
@@ -40,6 +43,12 @@ FOR UPDATE
 USING (EXISTS (SELECT 1 FROM public.user_roles ur WHERE ur.user_id = auth.uid() AND ur.role::text = 'admin'))
 WITH CHECK (EXISTS (SELECT 1 FROM public.user_roles ur WHERE ur.user_id = auth.uid() AND ur.role::text = 'admin'));
 
+DROP POLICY IF EXISTS "Admins can clear therapist pay" ON public.therapist_pay;
+CREATE POLICY "Admins can clear therapist pay"
+ON public.therapist_pay
+FOR DELETE
+USING (EXISTS (SELECT 1 FROM public.user_roles ur WHERE ur.user_id = auth.uid() AND ur.role::text = 'admin'));
+
 -- Stamp who changed it and when, whatever the browser sends.
 CREATE OR REPLACE FUNCTION public.therapist_pay_stamp()
 RETURNS TRIGGER
@@ -60,7 +69,7 @@ FOR EACH ROW EXECUTE FUNCTION public.therapist_pay_stamp();
 
 REVOKE ALL ON public.therapist_pay FROM anon, authenticated;
 GRANT ALL ON public.therapist_pay TO service_role;
-GRANT SELECT, INSERT, UPDATE ON public.therapist_pay TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.therapist_pay TO authenticated;
 
 -- [calendar_id, calendar name, last session ms, sessions in the last 90 days, pay or null]
 CREATE OR REPLACE FUNCTION public.admin_therapist_pay()

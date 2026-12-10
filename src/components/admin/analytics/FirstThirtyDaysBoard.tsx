@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAdminValue } from "@/hooks/useAdmin";
 import { describePeriod, formatFullDay } from "@/lib/adminAnalytics";
+import { tierLabel } from "@/lib/therapistPay";
 import { type ValueResponse, formatMoney, formatPayback, formatSynced, valueQuery } from "@/lib/adminMarketing";
 import type { DateRange } from "../../../../supabase/functions/admin-analytics/logic.ts";
 import type { ValueMonth } from "../../../../supabase/functions/admin-analytics/value.ts";
@@ -102,20 +103,6 @@ export function FirstThirtyDaysBody({ data, updating = false }: { data: ValueRes
           <AlertDescription>
             Stripe payments before {formatFullDay(data.payments.copiedFrom)} are still being copied, so earlier months
             show less cash than they should. This fills in over the next few hourly updates.
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {data.defaultPayTherapists > 0 && (
-        <Alert>
-          <Info className="h-4 w-4" />
-          <AlertDescription>
-            {data.defaultPayTherapists === 1 ? "1 therapist" : `${data.defaultPayTherapists} therapists`} in these figures{" "}
-            {data.defaultPayTherapists === 1 ? "is" : "are"} counted at the €{data.defaultTherapistPay} default pay per
-            session.{" "}
-            <Link to="/admin/therapist-pay" className="font-medium underline underline-offset-2">
-              Set therapist pay
-            </Link>
           </AlertDescription>
         </Alert>
       )}
@@ -239,7 +226,11 @@ export function FirstThirtyDaysBody({ data, updating = false }: { data: ValueRes
         later{data.payments.refundsIncluded ? ", less refunds" : " (refunds aren't taken off yet)"}: sessions, bundles
         and assessments booked on the website or in the hub. Payments taken outside Stripe and clients without an email
         aren't counted. Gross profit takes off what Fettle pays the therapist for each session held in those{" "}
-        {data.windowDays} days (set on the Therapist pay page). Payback is gross profit per client ÷ ad cost per client: 1×
+        {data.windowDays} days: the standard rates ({data.standardRates.map((t) => `${tierLabel(t).toLowerCase()} €${t.pay}`).join(", ")}) or a therapist's own rate,{" "}
+        <Link to="/admin/therapist-pay" className="underline underline-offset-2">
+          set on the Therapist pay page
+        </Link>
+        . Payback is gross profit per client ÷ ad cost per client: 1×
         means the first month pays for winning the client, 2× that it pays for winning two.
       </p>
     </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parsePayInput, parseTherapistPayRows, sortTherapists } from "./therapistPay";
+import { STANDARD_RATES, parsePayInput, parseTherapistPayRows, sortTherapists, tierLabel } from "./therapistPay";
 
 describe("parseTherapistPayRows", () => {
   it("reads the RPC rows, with null pay as not set", () => {
@@ -25,5 +25,11 @@ describe("parsePayInput", () => {
     expect(parsePayInput("4x")).toMatch(/number/);
     expect(parsePayInput("47.555")).toMatch(/number/);
     expect(parsePayInput("20000")).toMatch(/high/);
+  });
+});
+
+describe("tierLabel", () => {
+  it("labels the standard tiers", () => {
+    expect(STANDARD_RATES.map(tierLabel)).toEqual(["Sessions 1–3", "Sessions 4–7", "Sessions 8+"]);
   });
 });

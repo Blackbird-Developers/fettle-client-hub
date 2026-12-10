@@ -1,8 +1,13 @@
 // Admin › Therapist pay: what Fettle pays each therapist (Acuity calendar)
 // per session. The First 30 days board takes it off new clients' cash.
-import { DEFAULT_THERAPIST_PAY } from "../../supabase/functions/admin-analytics/value.ts";
+import { STANDARD_RATES } from "../../supabase/functions/admin-analytics/value.ts";
 
-export { DEFAULT_THERAPIST_PAY };
+export { STANDARD_RATES };
+
+/** "Sessions 1–3", "Sessions 8+". */
+export function tierLabel(tier: { from: number; to: number | null }): string {
+  return tier.to === null ? `Sessions ${tier.from}+` : `Sessions ${tier.from}–${tier.to}`;
+}
 
 export interface TherapistPayRow {
   calendarId: number;
@@ -11,7 +16,7 @@ export interface TherapistPayRow {
   lastSession: number | null;
   /** Sessions held in the last 90 days. */
   recentSessions: number;
-  /** Euros per session; null = not set, the default applies. */
+  /** The therapist's own flat euros per session; null = standard rates. */
   pay: number | null;
 }
 
@@ -42,7 +47,7 @@ export function sortTherapists(rows: TherapistPayRow[]): TherapistPayRow[] {
   );
 }
 
-/** A typed amount as euros, or an error message. Blank is not allowed. */
+/** A typed amount as euros, or an error message. */
 export function parsePayInput(text: string): number | string {
   const cleaned = text.replace(/[€,\s]/g, "");
   if (cleaned === "") return "Enter an amount";

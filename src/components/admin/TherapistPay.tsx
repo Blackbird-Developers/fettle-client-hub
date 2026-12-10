@@ -11,40 +11,66 @@ import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
 import { useSetTherapistPay, useTherapistPay } from "@/hooks/useTherapistPay";
-import {
-  type TherapistPayRow,
-  DEFAULT_THERAPIST_PAY,
-  parsePayInput,
-  sortTherapists,
-} from "@/lib/therapistPay";
+import { type TherapistPayRow, STANDARD_RATES, parsePayInput, sortTherapists, tierLabel } from "@/lib/therapistPay";
 
 const lastSessionLabel = (ms: number | null) =>
   ms === null
     ? "–"
     : new Date(ms).toLocaleDateString("en-IE", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Dublin" });
 
-/** Admin › Therapist pay: what Fettle pays each therapist per session. */
+const money = (n: number) => `€${Number.isInteger(n) ? n : n.toFixed(2)}`;
+
+/** Admin › Therapist pay: the standard rates, and any therapist's own rate. */
 export function TherapistPay() {
   const { data, error, isPending } = useTherapistPay();
-  if (error) {
-    return (
-      <Alert variant="destructive">
-        <AlertCircle className="h-4 w-4" />
-        <AlertTitle>Couldn't load the therapists</AlertTitle>
-        <AlertDescription>{error.message}</AlertDescription>
-      </Alert>
-    );
-  }
-  if (isPending || !data) {
-    return (
-      <div className="space-y-2" role="status" aria-label="Loading therapists">
-        {[0, 1, 2, 3, 4].map((i) => (
-          <Skeleton key={i} className="h-12" />
-        ))}
-      </div>
-    );
-  }
-  return <TherapistPayTable rows={data} />;
+  return (
+    <div className="space-y-4">
+      <StandardRates />
+      {error ? (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Couldn't load the therapists</AlertTitle>
+          <AlertDescription>{error.message}</AlertDescription>
+        </Alert>
+      ) : isPending || !data ? (
+        <div className="space-y-2" role="status" aria-label="Loading therapists">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <Skeleton key={i} className="h-12" />
+          ))}
+        </div>
+      ) : (
+        <TherapistPayTable rows={data} />
+      )}
+    </div>
+  );
+}
+
+export function StandardRates() {
+  return (
+    <Card className="border-border/50">
+      <CardHeader className="pb-3">
+        <CardTitle className="text-lg">Standard rates</CardTitle>
+        <CardDescription className="max-w-2xl">
+          What Fettle pays a therapist per session, by how many sessions the client has had with them. Every therapist is
+          paid these unless they have their own rate below. The First 30 days board on the Overview takes this off new
+          clients' cash to show gross profit.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ul className="grid gap-3 sm:grid-cols-3">
+          {STANDARD_RATES.map((tier) => (
+            <li key={tier.from} className="flex items-baseline justify-between rounded-lg border border-border/60 px-4 py-3">
+              <span className="text-sm">{tierLabel(tier)}</span>
+              <span>
+                <span className="text-xl font-heading font-bold">{money(tier.pay)}</span>
+                <span className="text-xs text-muted-foreground"> / session</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  );
 }
 
 export function TherapistPayTable({ rows }: { rows: TherapistPayRow[] }) {
@@ -52,23 +78,21 @@ export function TherapistPayTable({ rows }: { rows: TherapistPayRow[] }) {
   const sorted = sortTherapists(rows);
   const active = sorted.filter((r) => r.recentSessions > 0);
   const shown = showFormer ? sorted : active;
-  const unset = active.filter((r) => r.pay === null).length;
+  const own = active.filter((r) => r.pay !== null).length;
 
   return (
     <Card className="border-border/50">
       <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between sm:space-y-0">
         <div className="space-y-1.5">
-          <CardTitle className="text-lg">Pay per session</CardTitle>
+          <CardTitle className="text-lg">Therapists</CardTitle>
           <CardDescription className="max-w-2xl">
-            What Fettle pays each therapist for one session. The First 30 days board on the Overview takes this off new
-            clients' cash to show gross profit. Anyone not set here counts as €{DEFAULT_THERAPIST_PAY}.
+            Leave blank for the standard rates. Enter an amount only for a therapist paid a flat rate for every session.
           </CardDescription>
-          {unset > 0 && (
-            <p className="text-xs text-muted-foreground">
-              {unset} of {active.length} current therapists {unset === 1 ? "is" : "are"} still on the €
-              {DEFAULT_THERAPIST_PAY} default.
-            </p>
-          )}
+          <p className="text-xs text-muted-foreground">
+            {own === 0
+              ? `All ${active.length} current therapists are on the standard rates.`
+              : `${own} of ${active.length} current therapists ${own === 1 ? "has" : "have"} their own rate.`}
+          </p>
         </div>
         <div className="flex items-center gap-2">
           <Switch id="pay-former" checked={showFormer} onCheckedChange={setShowFormer} />
@@ -87,7 +111,7 @@ export function TherapistPayTable({ rows }: { rows: TherapistPayRow[] }) {
                 <TableHead>Therapist</TableHead>
                 <TableHead className="text-right">Sessions, last 90 days</TableHead>
                 <TableHead>Last session</TableHead>
-                <TableHead className="w-[17rem]">Pay per session</TableHead>
+                <TableHead className="w-[20rem]">Own rate per session</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -103,30 +127,27 @@ export function TherapistPayTable({ rows }: { rows: TherapistPayRow[] }) {
 }
 
 function PayRow({ row }: { row: TherapistPayRow }) {
-  const current = row.pay ?? DEFAULT_THERAPIST_PAY;
-  const [text, setText] = useState(String(current));
+  const [text, setText] = useState(row.pay === null ? "" : String(row.pay));
   const [saved, setSaved] = useState(false);
-  const [touched, setTouched] = useState(false);
   const setPay = useSetTherapistPay();
   const { toast } = useToast();
-  const parsed = parsePayInput(text);
+  const blank = text.trim() === "";
+  const parsed = blank ? null : parsePayInput(text);
   const invalid = typeof parsed === "string";
-  // A changed amount, or the default typed in on purpose (then it counts as set).
-  const dirty = !invalid && (parsed !== current || (row.pay === null && touched));
+  const dirty = !invalid && parsed !== null && parsed !== row.pay;
   const inputId = `pay-${row.calendarId}`;
 
-  const save = () => {
-    if (invalid) return;
+  const save = (pay: number | null) => {
     setPay.mutate(
-      { calendarId: row.calendarId, pay: parsed },
+      { calendarId: row.calendarId, pay },
       {
         onSuccess: () => {
-          setTouched(false);
+          if (pay === null) setText("");
           setSaved(true);
           setTimeout(() => setSaved(false), 2000);
         },
         onError: () =>
-          toast({ title: `Couldn't save ${row.name}'s pay`, description: "Please try again.", variant: "destructive" }),
+          toast({ title: `Couldn't save ${row.name}'s rate`, description: "Please try again.", variant: "destructive" }),
       }
     );
   };
@@ -144,11 +165,11 @@ function PayRow({ row }: { row: TherapistPayRow }) {
           className="flex items-center gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            save();
+            if (dirty) save(parsed as number);
           }}
         >
           <Label htmlFor={inputId} className="sr-only">
-            Pay per session for {row.name}, in euros
+            Own rate per session for {row.name}, in euros. Leave blank for the standard rates.
           </Label>
           <div className="relative">
             <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
@@ -158,13 +179,11 @@ function PayRow({ row }: { row: TherapistPayRow }) {
               id={inputId}
               inputMode="decimal"
               value={text}
-              onChange={(e) => {
-                setText(e.target.value);
-                setTouched(true);
-              }}
+              placeholder="Standard"
+              onChange={(e) => setText(e.target.value)}
               aria-invalid={invalid}
               aria-describedby={invalid ? `${inputId}-error` : undefined}
-              className="h-9 w-24 pl-6 tabular-nums"
+              className="h-9 w-28 pl-6 tabular-nums"
             />
           </div>
           {saved ? (
@@ -176,10 +195,20 @@ function PayRow({ row }: { row: TherapistPayRow }) {
               {setPay.isPending && <Loader2 className="mr-1 h-3 w-3 animate-spin" aria-hidden />}
               Save
             </Button>
-          ) : null}
-          {row.pay === null && !dirty && !saved && (
+          ) : row.pay !== null ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-9 text-xs"
+              disabled={setPay.isPending}
+              onClick={() => save(null)}
+            >
+              Use standard rates
+            </Button>
+          ) : (
             <Badge variant="secondary" className="font-normal">
-              Default
+              Standard rates
             </Badge>
           )}
         </form>

@@ -42,8 +42,11 @@ const response = (over: Partial<ValueResponse> = {}): ValueResponse => {
     months: [month({})],
     totals,
     windowDays: 30,
-    defaultTherapistPay: 45,
-    defaultPayTherapists: 0,
+    standardRates: [
+      { from: 1, to: 3, pay: 40 },
+      { from: 4, to: 7, pay: 42 },
+      { from: 8, to: null, pay: 45 },
+    ],
     payments: { lastRefreshedAt: "2026-12-10T09:00:00Z", copiedFrom: null, refundsIncluded: true },
     ...over,
   };
@@ -64,7 +67,6 @@ describe("FirstThirtyDaysBoard", () => {
     expect(screen.getByText("€150")).toBeTruthy();
     expect(screen.getByText("0.9×")).toBeTruthy();
     expect(screen.getByText("Short of the ad cost")).toBeTruthy();
-    expect(screen.queryByText(/Set therapist pay/)).toBeNull();
     expect(screen.getByText("20%")).toBeTruthy();
   });
 
@@ -77,10 +79,10 @@ describe("FirstThirtyDaysBoard", () => {
     expect(screen.getByText(/refunds aren't taken off yet/)).toBeTruthy();
   });
 
-  it("links to Therapist pay while some therapists are on the default", () => {
-    state.data = response({ defaultPayTherapists: 3 });
+  it("states the standard rates and links to Therapist pay", () => {
+    state.data = response();
     const { container } = renderInRouter();
-    expect(container.textContent).toMatch(/3 therapists in these figures are counted at the €45 default/);
-    expect(screen.getByRole("link", { name: "Set therapist pay" }).getAttribute("href")).toBe("/admin/therapist-pay");
+    expect(container.textContent).toMatch(/sessions 1–3 €40, sessions 4–7 €42, sessions 8\+ €45/);
+    expect(screen.getByRole("link", { name: "set on the Therapist pay page" }).getAttribute("href")).toBe("/admin/therapist-pay");
   });
 });

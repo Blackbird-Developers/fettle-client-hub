@@ -20,14 +20,17 @@ export function useTherapistPay() {
   });
 }
 
-/** Saves one therapist's pay. The First 30 days board picks it up on its next load. */
+/** Saves one therapist's own flat rate, or (pay null) puts them back on the standard rates. The First 30 days board picks it up on its next load. */
 export function useSetTherapistPay() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ calendarId, pay }: { calendarId: number; pay: number }) => {
-      const { error } = await supabase
-        .from("therapist_pay")
-        .upsert({ calendar_id: calendarId, pay_per_session: pay }, { onConflict: "calendar_id" });
+    mutationFn: async ({ calendarId, pay }: { calendarId: number; pay: number | null }) => {
+      const { error } =
+        pay === null
+          ? await supabase.from("therapist_pay").delete().eq("calendar_id", calendarId)
+          : await supabase
+              .from("therapist_pay")
+              .upsert({ calendar_id: calendarId, pay_per_session: pay }, { onConflict: "calendar_id" });
       if (error) throw error;
     },
     onSuccess: (_data, { calendarId, pay }) => {

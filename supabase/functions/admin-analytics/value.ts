@@ -12,9 +12,11 @@
 //                 WINDOW_DAYS after it. Hub and website payments, bundles
 //                 included. Payments taken outside Stripe aren't counted.
 //   Therapist   — what Fettle pays the therapist for each therapy or
-//   pay           assessment session the client had in those 30 days (set per
-//                 calendar on the Therapist pay page; DEFAULT_THERAPIST_PAY
-//                 where it isn't set). Cash less this is gross profit.
+//   pay           assessment session the client had in those 30 days: the
+//                 standard rates (STANDARD_RATES, by the client's session
+//                 number with that therapist), or a therapist's own flat rate
+//                 where one is set on the Therapist pay page. Cash less this
+//                 is gross profit.
 //   Cost        — the month's ad spend plus VAT ÷ new clients, exactly the
 //                 Marketing board's "cost per new customer".
 //   Payback     — gross profit per client ÷ cost per client: 1× or more means
@@ -32,8 +34,22 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const PAYMENT_LEAD_MS = 2 * 60 * 60 * 1000;
 /** Most months the board shows. */
 export const MAX_MONTHS = 24;
-/** Euros per session for a therapist whose pay hasn't been set. */
-export const DEFAULT_THERAPIST_PAY = 45;
+/**
+ * Fettle's standard therapist rates (from December 2026): what a therapist
+ * is paid for a client's 1st–3rd session with them, 4th–7th, and 8th on.
+ * `to` null = and every session after.
+ */
+export const STANDARD_RATES: { from: number; to: number | null; pay: number }[] = [
+  { from: 1, to: 3, pay: 40 },
+  { from: 4, to: 7, pay: 42 },
+  { from: 8, to: null, pay: 45 },
+];
+
+/** Standard pay for a client's nth session with a therapist. */
+export function standardPay(sessionNumber: number): number {
+  const tier = STANDARD_RATES.find((t) => sessionNumber >= t.from && (t.to === null || sessionNumber <= t.to));
+  return (tier ?? STANDARD_RATES[STANDARD_RATES.length - 1]!).pay;
+}
 
 /** therapist_pay rows → calendar id → euros per session. */
 export function parsePayRows(raw: unknown): Map<number, number> {
@@ -112,9 +128,7 @@ export interface ValueReport {
   months: ValueMonth[];
   totals: Omit<ValueMonth, "month">;
   windowDays: number;
-  defaultTherapistPay: number;
-  /** Therapists (calendars) with sessions here whose pay isn't set, so the default was used. */
-  defaultPayTherapists: number;
+  standardRates: typeof STANDARD_RATES;
 }
 
 const euros = (cents: number) => Math.round(cents) / 100;
@@ -168,17 +182,14 @@ export function valueReport(input: {
   days: MarketingDay[];
   range: DateRange;
   now: number;
-  /** Calendar id → euros per session; others use DEFAULT_THERAPIST_PAY. */
+  /** Calendar id → a therapist's own flat euros per session; others use STANDARD_RATES. */
   pay?: Map<number, number>;
 }): ValueReport {
   const { histories, payments, days, range, now } = input;
   const pay = input.pay ?? new Map<number, number>();
-  const defaulted = new Set<number | null>();
-  const payFor = (calendarId: number | null) => {
-    const set = calendarId === null ? undefined : pay.get(calendarId);
-    if (set !== undefined) return set;
-    defaulted.add(calendarId);
-    return DEFAULT_THERAPIST_PAY;
+  const payFor = (calendarId: number | null, sessionNumber: number) => {
+    const own = calendarId === null ? undefined : pay.get(calendarId);
+    return own ?? standardPay(sessionNumber);
   };
   const months = periodsInRange(range, "month");
   const tallies = new Map(months.map((p) => [p.key, emptyTally()]));
@@ -216,11 +227,16 @@ export function valueReport(input: {
     tally.cents += paid;
     // Sessions held in the 30 days (free calls cost nothing; cancelled ones
     // aren't in the history). Future ones aren't paid yet.
+    // The rate goes by the client's session number with that therapist.
+    const withTherapist = new Map<number | null, number>();
     for (const session of history.sessions) {
       if (session.at >= end || session.at > now) break;
-      if (session.at < start || session.kind === "intro") continue;
+      if (session.kind === "intro") continue;
+      const number = (withTherapist.get(session.calendarId) ?? 0) + 1;
+      withTherapist.set(session.calendarId, number);
+      if (session.at < start) continue;
       tally.sessions++;
-      tally.payCents += Math.round(payFor(session.calendarId) * 100);
+      tally.payCents += Math.round(payFor(session.calendarId, number) * 100);
     }
     if (paid > 0) tally.paying++;
     if (bundle) tally.bundleBuyers++;
@@ -250,8 +266,7 @@ export function valueReport(input: {
     months: months.map((p) => ({ month: p.key, ...finish(tallies.get(p.key)!) })),
     totals: finish(total),
     windowDays: WINDOW_DAYS,
-    defaultTherapistPay: DEFAULT_THERAPIST_PAY,
-    defaultPayTherapists: defaulted.size,
+    standardRates: STANDARD_RATES,
   };
 }
 
