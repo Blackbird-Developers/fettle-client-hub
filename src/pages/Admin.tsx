@@ -21,6 +21,7 @@ import { SalesTasks } from "@/components/admin/SalesTasks";
 import { SessionProgression } from "@/components/admin/SessionProgression";
 import { TherapistPay } from "@/components/admin/TherapistPay";
 import { TherapistStats } from "@/components/admin/TherapistStats";
+import { NotBookedBack } from "@/components/admin/NotBookedBack";
 import { useIsAdmin, usePreloadAdminData } from "@/hooks/useAdmin";
 import {
   type AdminSectionId,
@@ -38,6 +39,7 @@ const SECTION_CONTENT: Record<AdminSectionId, (props: { subsectionId?: string })
     <ChurnSection page={subsectionId === "cohorts" || subsectionId === "ltv" ? subsectionId : "overview"} />
   ),
   therapists: TherapistStats,
+  "not-booked": NotBookedBack,
   inbox: Inbox,
   availability: Availability,
   "therapist-pay": TherapistPay,

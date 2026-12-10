@@ -28,6 +28,10 @@
 //   GET ?action=ltv[&count]
 //       → the Lifetime value page: each month's new clients' sessions, cash
 //         and gross profit 6, 12 and 24 months on (see ./ltv.ts)
+//   GET ?action=not-booked&from&to[&calendar]
+//       → the Not booked back page: clients who didn't book their next
+//         session within 24 hours of their last (names and contact details;
+//         see ./notBooked.ts)
 //   GET ?action=therapists&from&to[&calendar]
 //       → the Therapists page: retention, churn and sessions per client for
 //         each therapist against the Fettle average (see ./therapistStats.ts)
@@ -77,6 +81,7 @@ import { marketingReport, parseMarketingParams, parseMarketingRows, parseSyncSta
 import { parsePayRows, parsePaymentRows, parseValueParams, valueReport } from "./value.ts";
 import { ltvMonths, ltvReport, parseLtvParams } from "./ltv.ts";
 import { parseTherapistStatsParams, therapistStatsReport } from "./therapistStats.ts";
+import { notBookedReport, parseNotBookedParams } from "./notBooked.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -565,6 +570,56 @@ serve(async (req) => {
         },
         params: ltvParams,
         ...report,
+      });
+    }
+
+    // Not booked back page: clients who didn't book again within 24 hours.
+    if (search.get("action") === "not-booked") {
+      const params = parseNotBookedParams(search);
+      if (typeof params === "string") return json({ error: params }, 400);
+      const startedAt = Date.now();
+      const db = createClient(supabaseUrl, supabaseServiceKey);
+      const [
+        { data: acuityState, error: acuityStateError },
+        { data: rawSessions, error: sessionsError },
+        { data: rawCalendars, error: calendarsError },
+        bundleSessionIds,
+      ] = await Promise.all([
+        db.from("acuity_sync_state").select("last_refreshed_at, backfill_complete").eq("id", true).maybeSingle(),
+        db.rpc("admin_analytics_sessions"),
+        db.rpc("admin_analytics_calendars"),
+        fetchBundleSessionIds(db),
+      ]);
+      if (acuityStateError) throw new Error(`Failed to read sync state: ${acuityStateError.code}`);
+      if (!acuityState?.last_refreshed_at) return json({ error: NOT_BUILT_MESSAGE });
+      if (sessionsError) throw new Error(`Failed to read sessions: ${sessionsError.code}`);
+      if (calendarsError) throw new Error(`Failed to read calendars: ${calendarsError.code}`);
+
+      const report = notBookedReport({
+        histories: buildHistories(parseSessionRows(rawSessions)),
+        calendars: parseCalendars(rawCalendars),
+        bundleSessionIds,
+        params,
+        now: startedAt,
+      });
+      const details = await fetchAppointments(db, report.rows.map((r) => r.sessionId));
+      const clients = report.rows.map((r) => {
+        const row = details.get(r.sessionId);
+        const name = [row?.first_name, row?.last_name].map((p) => (p ?? "").trim()).filter(Boolean).join(" ");
+        return {
+          ...r,
+          name: name || null,
+          email: normalizeEmail(row?.email),
+          phone: row?.phone ?? null,
+          sessionType: row?.type ?? null,
+        };
+      });
+      console.log("admin-analytics not-booked", { rows: clients.length, durationMs: Date.now() - startedAt });
+      return json({
+        generatedAt: new Date(startedAt).toISOString(),
+        data: { lastRefreshedAt: acuityState.last_refreshed_at, historyComplete: acuityState.backfill_complete },
+        ...report,
+        rows: clients,
       });
     }
 

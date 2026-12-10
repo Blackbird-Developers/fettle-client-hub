@@ -122,7 +122,7 @@ export function filterChurnCustomers(customers: ChurnCustomer[], filter: ChurnLi
 // leading apostrophe keeps them as text.
 const FORMULA_START = /^[=+\-@\t\r]/;
 
-function csvCell(value: string | number | null): string {
+export function csvCell(value: string | number | null): string {
   if (value === null) return "";
   let text = String(value);
   if (FORMULA_START.test(text)) text = `'${text}`;

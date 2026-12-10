@@ -17,6 +17,7 @@ import {
   PhoneMissed,
   Repeat,
   Stethoscope,
+  CalendarX,
   UserMinus,
   UserPlus,
   type LucideIcon,
@@ -29,6 +30,7 @@ export type AdminSectionId =
   | "overview"
   | "churn"
   | "therapists"
+  | "not-booked"
   | "inbox"
   | "availability"
   | "therapist-pay"
@@ -147,6 +149,13 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     href: "/admin/therapists",
     icon: Stethoscope,
     description: "Each therapist's retention, churn and sessions per client, against the Fettle average.",
+  },
+  {
+    id: "not-booked",
+    name: "Not booked back",
+    href: "/admin/not-booked",
+    icon: CalendarX,
+    description: "Clients who had a session and didn't book their next one within 24 hours, with therapist, sessions and bundle.",
   },
   {
     id: "inbox",

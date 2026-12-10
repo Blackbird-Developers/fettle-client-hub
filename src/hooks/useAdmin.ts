@@ -14,6 +14,7 @@ import type { ConsultationsResponse } from "@/lib/adminConsultations";
 import type { ChurnCustomersResponse, ChurnResponse } from "@/lib/adminChurn";
 import type { CohortsResponse } from "@/lib/adminCohorts";
 import type { LtvResponse } from "@/lib/adminLtv";
+import type { NotBookedResponse } from "@/lib/adminNotBooked";
 import type { TherapistStatsResponse } from "@/lib/adminTherapistStats";
 import type { PeriodsResponse } from "@/lib/adminWorklists";
 import {
@@ -808,6 +809,20 @@ export function useAdminLtv(query: string) {
     enabled: isAdmin === true,
     placeholderData: keepPreviousData,
     staleTime: 1000 * 60 * 5,
+    refetchOnWindowFocus: false,
+    retry: ACUITY_QUERY_OPTIONS.retry,
+  });
+}
+
+// The Not booked back page (admin-analytics?action=not-booked).
+export function useAdminNotBooked(query: string) {
+  const { data: isAdmin } = useIsAdmin();
+  return useQuery<NotBookedResponse, ApiError>({
+    queryKey: ["admin-analytics-not-booked", query],
+    queryFn: () => fetchAdminFunction("admin-analytics", query),
+    enabled: isAdmin === true,
+    placeholderData: keepPreviousData,
+    staleTime: 1000 * 60 * 2,
     refetchOnWindowFocus: false,
     retry: ACUITY_QUERY_OPTIONS.retry,
   });
