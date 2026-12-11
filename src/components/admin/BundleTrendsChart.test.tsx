@@ -55,6 +55,17 @@ describe("BundleTrendsChart", () => {
     expect(rows[2]!.textContent).toContain("44");
   });
 
+  it("shows bundles finished each month next to bought, in the chart and the table", () => {
+    render(<BundleTrendsChart trends={trends} />);
+    expect(screen.getByRole("button", { name: "Finished" })).toBeTruthy();
+    const table = screen.getByRole("table");
+    expect(within(table).getByText("Finished")).toBeTruthy();
+    // 5 used up + 1 expired with credits
+    const november = within(table).getAllByRole("row")[2]!;
+    const headers = within(table).getAllByRole("columnheader").map((h) => h.textContent);
+    expect(within(november).getAllByRole("cell")[headers.indexOf("Finished")]!.textContent).toBe("6");
+  });
+
   it("hides a line from the legend", async () => {
     const user = userEvent.setup();
     render(<BundleTrendsChart trends={trends} />);
