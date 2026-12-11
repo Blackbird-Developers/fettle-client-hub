@@ -5,7 +5,8 @@
 import { supabase } from '@/integrations/supabase/client';
 import type { IntakeField } from '@/lib/booking/intake';
 import { type BookingFailure, describeBookingFailure, functionErrorMessage } from '@/lib/booking/payment';
-import { trackBundlePurchased } from '@/lib/booking/funnel';
+import { paymentAttribution, trackBundlePurchased } from '@/lib/booking/funnel';
+import { BOOKING_FLOW } from '@/lib/booking/analytics';
 
 /** Booking fields shared by every path (the functions read the same names). */
 export interface BookingRequest {
@@ -75,6 +76,8 @@ export async function createSessionIntent(
       ...sessionBody(req),
       couponCode: options.couponCode || undefined,
       useReferralCredit: !!options.useReferralCredit,
+      // Copied into the PaymentIntent metadata (supabase/functions/_shared/attribution.ts).
+      attribution: paymentAttribution(BOOKING_FLOW),
     },
   });
   if (error || hasError(data)) return { ok: false, message: await functionErrorMessage(error, data) };
@@ -152,6 +155,7 @@ export async function createBundleIntent(
       phone: contact.phone || undefined,
       couponCode: options.couponCode || undefined,
       useReferralCredit: !!options.useReferralCredit,
+      attribution: paymentAttribution(BOOKING_FLOW),
     },
   });
   if (!error && !hasError(data) && data?.fullyCovered) return { ok: true, creditCoversAll: true };

@@ -20,8 +20,9 @@ export interface ExpressCheckoutProps {
    * Runs the same payment path as the Pay button, with the wallet's Elements
    * group. Resolve true once the payment went through or is being handled;
    * false (or a throw) closes the Apple Pay or Google Pay sheet as failed.
+   * `wallet` is Stripe's expressPaymentType (apple_pay, google_pay, link…).
    */
-  onConfirm: (elements: StripeElements, stripe: Stripe) => Promise<boolean>;
+  onConfirm: (elements: StripeElements, stripe: Stripe, wallet?: string) => Promise<boolean>;
   /** Called when a wallet button is tapped, e.g. for analytics. */
   onWalletClick?: () => void;
   /** "Or pay another way" divider label. */
@@ -70,7 +71,7 @@ function ExpressButtons({
           onConfirm={async (event) => {
             let ok = false;
             try {
-              ok = !!stripe && !!elements && (await onConfirm(elements, stripe));
+              ok = !!stripe && !!elements && (await onConfirm(elements, stripe, event.expressPaymentType));
             } catch (e) {
               console.error('[Express checkout] Payment failed', e);
               ok = false;

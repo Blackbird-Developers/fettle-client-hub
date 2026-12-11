@@ -24,6 +24,7 @@ import { cn } from '@/lib/utils';
 import { AddBundleCode } from '@/components/bundles/AddBundleCode';
 import type { LinkedBundle } from '@/hooks/useLinkBundleCode';
 import { SESSION_BUNDLES as PACKAGES, formatEuro } from '@/lib/sessionBundles';
+import { bundleBookingFlow, paymentAttribution } from '@/lib/booking/funnel';
 
 // Initialize Stripe
 const stripePublishableKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY as string | undefined;
@@ -129,6 +130,8 @@ export function PackageBookingModal({
           lastName: formData.lastName,
           email: formData.email,
           phone: formData.phone || undefined,
+          // Campaign and funnel session, copied into the PaymentIntent metadata.
+          attribution: paymentAttribution(bundleBookingFlow()),
         },
       });
 

@@ -8,6 +8,7 @@ import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { CustomerOnly } from "@/components/auth/CustomerOnly";
 import { PaymentRedirectHandler } from "@/components/booking/PaymentRedirectHandler";
 import { BundleFunnelResume } from "@/components/onboarding/BundleFunnelResume";
+import { ReturnToResume } from "@/components/auth/ReturnToResume";
 import Dashboard from "./pages/Dashboard";
 import Sessions from "./pages/Sessions";
 import Invoices from "./pages/Invoices";
@@ -40,6 +41,7 @@ const App = () => (
         <BrowserRouter>
           <PaymentRedirectHandler />
           <BundleFunnelResume />
+          <ReturnToResume />
           <Routes>
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
             {/* Customer pages. CustomerOnly sends admins to /admin instead. */}
