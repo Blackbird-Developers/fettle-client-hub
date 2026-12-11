@@ -48,6 +48,30 @@ export function captureAttributionFromUrl(
   }
 }
 
+/** True when this visit has a campaign (a utm tag or an ad click id). */
+export function hasCampaign(a: Attribution | null): boolean {
+  return !!a && (!!a.click_id || !!a.utm_source || !!a.utm_medium || !!a.utm_campaign || !!a.utm_term || !!a.utm_content);
+}
+
+/**
+ * Reads a link's campaign only when the visit has none yet, so the original
+ * referrer and landing page are kept when there is one (used on the way back
+ * from sign-in, see ReturnToResume).
+ */
+export function fillMissingAttributionFromUrl(href: string): void {
+  if (hasCampaign(readAttribution())) return;
+  captureAttributionFromUrl(href);
+}
+
+/** Stores attribution carried over from another tab (./visitHandoff.ts). */
+export function storeAttribution(attribution: unknown): void {
+  try {
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(cleanAttribution(attribution)));
+  } catch {
+    // ignore
+  }
+}
+
 /** Test helper. */
 export function clearAttributionForTests(): void {
   try {

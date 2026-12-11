@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { readBundleFunnelIntent } from "@/lib/bundleFunnel";
 import { hasRememberedReturnTo, takeRememberedReturnTo } from "@/lib/returnTo";
+import { fillMissingAttributionFromUrl } from "@/lib/booking/attribution";
 
 // Where Google sign-in (/dashboard) and the sign-up email link (/) land.
 const LANDING_PATHS = ["/", "/dashboard"];
@@ -28,7 +29,11 @@ export function ReturnToResume() {
     if (readBundleFunnelIntent()?.status === "pending-auth") return;
 
     const target = takeRememberedReturnTo();
-    if (target) navigate(target, { replace: true });
+    if (!target) return;
+    // Back-up for a tab that lost the visit (e.g. remembered before visitHandoff
+    // existed): the remembered link's own campaign, only if the visit has none.
+    fillMissingAttributionFromUrl(window.location.origin + target);
+    navigate(target, { replace: true });
   }, [user, loading, location.pathname, location.search, navigate]);
 
   return null;

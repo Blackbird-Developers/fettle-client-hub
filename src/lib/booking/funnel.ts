@@ -93,6 +93,17 @@ export function funnelSessionId(now = Date.now()): string {
   return s.id;
 }
 
+/** The stored funnel session (even if idle), or null in a new tab. */
+export function currentFunnelSession(): { id: string; fromWebsite: boolean } | null {
+  const s = readSession();
+  return s ? { id: s.id, fromWebsite: !!s.fromWebsite } : null;
+}
+
+/** Continues a session from another tab (./visitHandoff.ts). */
+export function adoptFunnelSession(id: string, fromWebsite: boolean, now = Date.now()): void {
+  if (ID_RE.test(id)) writeSession({ id, last: now, ...(fromWebsite ? { fromWebsite: true } : {}) });
+}
+
 /**
  * Adopts the website's session id from ?fs= (bundle hand-off). Call once at
  * start-up, before routing can drop the query string (e.g. a redirect to /login).

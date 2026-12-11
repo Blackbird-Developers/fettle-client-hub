@@ -11,6 +11,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { BundleFunnelNotice } from "@/components/onboarding/BundleFunnelNotice";
 import { rememberReturnTo, safeReturnTo, takeRememberedReturnTo, withReturnTo } from "@/lib/returnTo";
+import { saveVisitForNewTab } from "@/lib/booking/visitHandoff";
 
 export default function Signup() {
   const [firstName, setFirstName] = useState("");
@@ -112,8 +113,10 @@ export default function Signup() {
     }
     
     setIsLoading(true);
-    // The verification link comes back to /; ReturnToResume goes on from there.
+    // The verification link comes back to / in a new tab; ReturnToResume goes on from there.
     rememberReturnTo(returnTo);
+    // ...and that tab takes over this visit's campaign and funnel session.
+    saveVisitForNewTab();
     
     const { error } = await signUp(email, password, firstName, lastName, referralCode);
     
