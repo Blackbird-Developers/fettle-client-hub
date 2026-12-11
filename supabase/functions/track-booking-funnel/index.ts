@@ -27,8 +27,10 @@ import {
   PURGE_CHANCE,
   RateLimiter,
   allowedOrigins,
+  isMissingColumnError,
   parsePayload,
   retentionCutoff,
+  withoutAttributionColumns,
 } from "./logic.ts";
 
 const ORIGINS = allowedOrigins(Deno.env.get("FUNNEL_EXTRA_ORIGINS"));
@@ -83,9 +85,16 @@ serve(async (req) => {
     }
 
     const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
-    const { error } = await admin
+    let { error } = await admin
       .from("booking_funnel_events")
       .upsert(parsed.rows, { onConflict: "event_id", ignoreDuplicates: true });
+    if (isMissingColumnError(error)) {
+      // Deployed before 20261211180000_booking_funnel_attribution.sql ran: keep the events, without the new columns.
+      console.error("track-booking-funnel: attribution columns missing, run the migration:", error?.message);
+      ({ error } = await admin
+        .from("booking_funnel_events")
+        .upsert(withoutAttributionColumns(parsed.rows), { onConflict: "event_id", ignoreDuplicates: true }));
+    }
     if (error) throw new Error(error.message);
 
     // Occasional clean-up of old events, so no scheduled job is needed.

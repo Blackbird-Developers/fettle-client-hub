@@ -480,6 +480,9 @@ export function BookingWizard() {
       appointment_type_id: typeId,
       calendar_id: calendarId,
       who: service,
+      // Joins the booking to its Stripe payment (and the payment's attribution metadata).
+      payment_intent_id: r.paymentIntentId,
+      payment_method: r.paymentMethod,
     });
     for (const key of [['user-packages'], ['unpaid-sessions'], ['referral-overview'], ['book-month'], ['book-first-month']]) {
       void queryClient.invalidateQueries({ queryKey: key });

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,6 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { BundleFunnelNotice } from "@/components/onboarding/BundleFunnelNotice";
+import { rememberReturnTo, safeReturnTo, takeRememberedReturnTo, withReturnTo } from "@/lib/returnTo";
 
 export default function Signup() {
   const [firstName, setFirstName] = useState("");
@@ -44,11 +45,15 @@ export default function Signup() {
     }
   }, [emailFromUrl]);
 
+  // The page they opened before being asked to sign in (src/lib/returnTo.ts).
+  const returnTo = useMemo(() => safeReturnTo(searchParams.get("returnTo")), [searchParams]);
+
   useEffect(() => {
     if (user) {
-      navigate("/dashboard");
+      takeRememberedReturnTo();
+      navigate(returnTo ?? "/dashboard");
     }
-  }, [user, navigate]);
+  }, [user, navigate, returnTo]);
 
   const recordConsent = async (userId: string) => {
     const consents = [
@@ -107,6 +112,8 @@ export default function Signup() {
     }
     
     setIsLoading(true);
+    // The verification link comes back to /; ReturnToResume goes on from there.
+    rememberReturnTo(returnTo);
     
     const { error } = await signUp(email, password, firstName, lastName, referralCode);
     
@@ -134,6 +141,7 @@ export default function Signup() {
 
   const handleGoogleSignIn = async () => {
     setIsGoogleLoading(true);
+    rememberReturnTo(returnTo);
     
     // Set a timeout to reset loading state if OAuth takes too long
     const timeoutId = setTimeout(() => {
@@ -200,7 +208,7 @@ export default function Signup() {
                 >
                   Use a different email
                 </Button>
-                <Link to="/login">
+                <Link to={withReturnTo("/login", returnTo)}>
                   <Button variant="ghost" className="w-full">
                     Back to login
                   </Button>
@@ -443,7 +451,7 @@ export default function Signup() {
 
             <div className="mt-6 text-center text-sm text-muted-foreground">
               Already have an account?{" "}
-              <Link to="/login" className="text-primary font-medium hover:underline">
+              <Link to={withReturnTo("/login", returnTo)} className="text-primary font-medium hover:underline">
                 Sign in
               </Link>
             </div>

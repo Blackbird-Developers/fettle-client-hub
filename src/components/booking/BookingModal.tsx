@@ -107,6 +107,7 @@ import { NextAvailableTypeHint } from './NextAvailableTypeHint';
 import { Checkbox } from '@/components/ui/checkbox';
 import { TherapistAvatar, toSlug } from '@/components/dashboard/MyTherapist';
 import { useTherapistImages, type TherapistProfile } from '@/hooks/useTherapistImages';
+import { paymentAttribution } from '@/lib/booking/funnel';
 
 // Initialize Stripe with debugging
 const stripePublishableKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY as
@@ -1021,6 +1022,8 @@ export function BookingModal({
                 useReferralCredit: isClinicalCategory
                     ? false
                     : applyReferralCredit,
+                // Campaign and funnel session, copied into the PaymentIntent metadata.
+                attribution: paymentAttribution('hub_booking_modal'),
             };
 
             console.log(

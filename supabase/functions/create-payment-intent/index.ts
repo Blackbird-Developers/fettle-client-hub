@@ -6,6 +6,7 @@ import { requireSupportedAppVersion } from "../_shared/appVersion.ts";
 import { paymentSheetFields } from "../_shared/paymentSheet.ts";
 import { lookUpSessionPrice } from "../_shared/sessionPrice.ts";
 import { isClinicalTypeName, onlineBookingRefusal } from "../_shared/clinical.ts";
+import { attributionMetadata } from "../_shared/attribution.ts";
 
 // AUTH: user JWT. The caller's user id goes into the PaymentIntent metadata
 // (userId), and confirm-payment-and-book only books it for that same user (or
@@ -586,6 +587,10 @@ serve(async (req) => {
       originalAmount: discountApplied ? String(originalAmount) : "",
       // Referral credit reserved for this booking; redeemed on confirm.
       referralCreditApplied: referralCreditApplied ? String(referralCreditApplied) : "",
+      // Where the booking came from (funnel session, booking_flow, utm tags,
+      // click id, referrer host, landing page). Only filled keys; checked in
+      // _shared/attribution.ts. Older app versions send none.
+      ...attributionMetadata(body.attribution),
     };
 
     // Create PaymentIntent with auto-capture to support all payment methods

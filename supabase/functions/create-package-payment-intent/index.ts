@@ -4,6 +4,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import { checkStripePromoCode } from "../_shared/stripePromoCode.ts";
 import { requireSupportedAppVersion } from "../_shared/appVersion.ts";
 import { paymentSheetFields } from "../_shared/paymentSheet.ts";
+import { attributionMetadata } from "../_shared/attribution.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -236,6 +237,8 @@ serve(async (req) => {
       promotionCodeId: appliedPromotionCodeId,
       couponId: appliedCouponId,
       originalAmount: discountApplied ? String(originalAmount) : "",
+      // Where the purchase came from; see create-payment-intent.
+      ...attributionMetadata(body.attribution),
     };
 
     // Create payment intent

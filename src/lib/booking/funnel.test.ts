@@ -5,13 +5,15 @@ import {
   captureFunnelSessionFromUrl,
   flushFunnel,
   funnelSessionId,
+  paymentAttribution,
   resetFunnelForTests,
   sendFunnelEvent,
   trackBundlePurchased,
 } from './funnel';
 import { track } from './analytics';
+import { captureAttributionFromUrl, clearAttributionForTests } from './attribution';
 
-type Sent = { session_id: string; flow: string; events: Record<string, unknown>[] };
+type Sent = { session_id: string; flow: string; context: Record<string, unknown>; events: Record<string, unknown>[] };
 
 let sent: Sent[];
 
@@ -29,6 +31,7 @@ let pending: Promise<void>[];
 
 beforeEach(() => {
   sessionStorage.clear();
+  clearAttributionForTests();
   resetFunnelForTests();
   sent = [];
   pending = [];
@@ -101,6 +104,43 @@ describe('sending', () => {
       booking_flow: 'website_bundle_handoff',
       package_id: '6 sessions',
       amount: 528,
+      payment_intent_id: 'pi_3ABC',
+    });
+  });
+
+  it('keeps the payment intent and payment method on a completed booking', async () => {
+    track('booking_completed', 'Lisa Kelly', { booking_id: '123', payment_intent_id: 'pi_3XYZ', payment_method: 'apple_pay' });
+    const [batch] = await flushed();
+    expect(batch.events[0]).toMatchObject({ booking_id: '123', payment_intent_id: 'pi_3XYZ', payment_method: 'apple_pay' });
+  });
+
+  it('sends the visit attribution kept since arrival, not the current URL', async () => {
+    captureAttributionFromUrl(
+      'https://my.fettle.ie/book?utm_source=google&utm_medium=cpc&utm_campaign=couples&gclid=Cj0abc',
+      'https://www.google.com/',
+      'my.fettle.ie'
+    );
+    sendFunnelEvent('booking_step_view', { step_name: 'slot' });
+    const [batch] = await flushed();
+    expect(batch.context).toMatchObject({
+      utm_source: 'google',
+      utm_medium: 'cpc',
+      utm_campaign: 'couples',
+      click_id_type: 'gclid',
+      click_id: 'Cj0abc',
+      landing_page: '/book',
+      referrer_host: 'google.com',
+    });
+  });
+
+  it('builds the payment attribution from the funnel session and the visit', () => {
+    captureFunnelSessionFromUrl('?fs=fs_website123456', Date.now());
+    captureAttributionFromUrl('https://my.fettle.ie/packages?utm_source=meta', '', 'my.fettle.ie');
+    expect(paymentAttribution('website_bundle_handoff')).toMatchObject({
+      funnel_session_id: 'fs_website123456',
+      booking_flow: 'website_bundle_handoff',
+      utm_source: 'meta',
+      landing_page: '/packages',
     });
   });
 

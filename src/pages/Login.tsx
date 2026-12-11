@@ -8,6 +8,7 @@ import { Mail, Lock, ArrowRight, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { BundleFunnelNotice } from "@/components/onboarding/BundleFunnelNotice";
+import { rememberReturnTo, safeReturnTo, takeRememberedReturnTo, withReturnTo } from "@/lib/returnTo";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -19,17 +20,14 @@ export default function Login() {
   const { toast } = useToast();
   const { signIn, signInWithGoogle, user } = useAuth();
 
-  const returnTo = useMemo(() => {
-    const raw = searchParams.get("returnTo");
-    // Only allow safe relative paths (no protocol-relative or external URLs)
-    if (raw && raw.startsWith("/") && !raw.startsWith("//")) {
-      return raw;
-    }
-    return "/dashboard";
-  }, [searchParams]);
+  // Only safe relative paths (no protocol-relative or external URLs).
+  const requestedReturnTo = useMemo(() => safeReturnTo(searchParams.get("returnTo")), [searchParams]);
+  const returnTo = requestedReturnTo ?? "/dashboard";
 
   useEffect(() => {
     if (user) {
+      // Going there now, so a page remembered for Google isn't used later.
+      takeRememberedReturnTo();
       navigate(returnTo);
     }
   }, [user, navigate, returnTo]);
@@ -61,6 +59,8 @@ export default function Login() {
 
   const handleGoogleSignIn = async () => {
     setIsGoogleLoading(true);
+    // Google comes back to /dashboard; ReturnToResume goes on from there.
+    rememberReturnTo(requestedReturnTo);
     
     // Set a timeout to reset loading state if OAuth takes too long
     const timeoutId = setTimeout(() => {
@@ -206,7 +206,7 @@ export default function Login() {
 
             <div className="mt-6 text-center text-sm text-muted-foreground">
               Don't have an account?{" "}
-              <Link to="/signup" className="text-primary font-medium hover:underline">
+              <Link to={withReturnTo("/signup", requestedReturnTo)} className="text-primary font-medium hover:underline">
                 Sign up
               </Link>
             </div>

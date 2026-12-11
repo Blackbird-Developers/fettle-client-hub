@@ -5,6 +5,8 @@
 // Only the fields listed in FunnelRow are kept. Anything else the page sends
 // (names, emails, phones from consultation_reserved etc.) is dropped here.
 
+import { type ClickIdType, cleanAttribution } from "../_shared/attribution.ts";
+
 /** Events we store. Anything else in a batch is skipped, not an error. */
 export const ALLOWED_EVENTS = new Set([
   // /our-therapists: Book Now clicked on a therapist card
@@ -92,6 +94,46 @@ export interface FunnelRow {
   utm_source: string | null;
   utm_medium: string | null;
   utm_campaign: string | null;
+  // Added 2026-12-11 (migration 20261211180000_booking_funnel_attribution.sql).
+  payment_intent_id: string | null;
+  payment_method: string | null;
+  utm_term: string | null;
+  utm_content: string | null;
+  click_id_type: ClickIdType | null;
+  click_id: string | null;
+  landing_page: string | null;
+  referrer_host: string | null;
+}
+
+/**
+ * Columns added by 20261211180000_booking_funnel_attribution.sql. If this
+ * function is deployed before that migration has run, the save is retried
+ * without them (see index.ts), so no events are lost meanwhile.
+ */
+export const ATTRIBUTION_COLUMNS = [
+  "payment_intent_id",
+  "payment_method",
+  "utm_term",
+  "utm_content",
+  "click_id_type",
+  "click_id",
+  "landing_page",
+  "referrer_host",
+] as const;
+
+/** Rows without the columns above, for a database that doesn't have them yet. */
+export function withoutAttributionColumns(rows: FunnelRow[]): Record<string, unknown>[] {
+  return rows.map((row) => {
+    const copy: Record<string, unknown> = { ...row };
+    for (const col of ATTRIBUTION_COLUMNS) delete copy[col];
+    return copy;
+  });
+}
+
+/** True when the save failed because a column doesn't exist (migration not run yet). */
+export function isMissingColumnError(error: { code?: string | null; message?: string | null } | null): boolean {
+  if (!error) return false;
+  return error.code === "PGRST204" || error.code === "42703" || /column/i.test(error.message ?? "");
 }
 
 export type ParseResult =
@@ -150,6 +192,18 @@ export function amount(value: unknown): number | null {
     : null;
 }
 
+/** A Stripe PaymentIntent id (pi_…), else null. */
+export function paymentIntentId(value: unknown): string | null {
+  const t = text(value, 64);
+  return t && /^pi_[A-Za-z0-9_]{6,61}$/.test(t) ? t : null;
+}
+
+/** How it was paid: lower-case letters and underscores (form, apple_pay, package_credit…), else null. */
+export function paymentMethod(value: unknown): string | null {
+  const t = text(value, 32)?.toLowerCase();
+  return t && /^[a-z_]{2,32}$/.test(t) ? t : null;
+}
+
 /** Lower-case text from a fixed list, else null. */
 function oneOf<T extends string>(value: unknown, options: readonly T[]): T | null {
   const t = text(value, 32)?.toLowerCase();
@@ -159,7 +213,8 @@ function oneOf<T extends string>(value: unknown, options: readonly T[]): T | nul
 /**
  * Checks a request body and turns it into rows.
  *
- * Body: { session_id, flow, is_test?, context?: {device, page, utm_*}, events: [...] }
+ * Body: { session_id, flow, is_test?, context?: {device, page, utm_*, click_id_type,
+ * click_id, landing_page, referrer_host}, events: [...] }
  * (a single event object in place of `events` is also accepted). Each event
  * may override page. Bad session / flow / shape fails the whole request;
  * a bad or unknown single event is only skipped.
@@ -181,9 +236,8 @@ export function parsePayload(body: unknown, nowMs: number): ParseResult {
   const ctx = isObj(body.context) ? body.context : {};
   const device = oneOf(ctx.device, DEVICES);
   const contextPage = pagePath(ctx.page);
-  const utmSource = text(ctx.utm_source, 100);
-  const utmMedium = text(ctx.utm_medium, 100);
-  const utmCampaign = text(ctx.utm_campaign, 150);
+  // Where the visit came from (src/lib/booking/attribution.ts), same checks as the payment metadata.
+  const attribution = cleanAttribution(ctx);
 
   const rows: FunnelRow[] = [];
   const seen = new Set<string>();
@@ -223,9 +277,17 @@ export function parsePayload(body: unknown, nowMs: number): ParseResult {
       referral_source: text(raw.referral_source, 64),
       device,
       page: pagePath(raw.page) ?? contextPage,
-      utm_source: utmSource,
-      utm_medium: utmMedium,
-      utm_campaign: utmCampaign,
+      utm_source: attribution.utm_source,
+      utm_medium: attribution.utm_medium,
+      utm_campaign: attribution.utm_campaign,
+      payment_intent_id: paymentIntentId(raw.payment_intent_id),
+      payment_method: paymentMethod(raw.payment_method),
+      utm_term: attribution.utm_term,
+      utm_content: attribution.utm_content,
+      click_id_type: attribution.click_id_type,
+      click_id: attribution.click_id,
+      landing_page: attribution.landing_page,
+      referrer_host: attribution.referrer_host,
     });
   }
   return { ok: true, rows, skipped };

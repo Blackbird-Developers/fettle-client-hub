@@ -62,13 +62,16 @@ POST https://gxeoillrmjezpehmcvrh.supabase.co/functions/v1/track-booking-funnel
 | `is_test` | `true` for `?mock=1` and `/book-a-session-v1/`. The dashboard leaves these out. |
 | `context.device` | `mobile`, `tablet` or `desktop`. |
 | `context.page` | Path only. The server strips any query string anyway. |
-| `context.utm_*` | From the landing URL, if present. |
+| `context.utm_*` | `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content` from the landing URL, if present. Keep them for the visit, not just the page they arrived on. |
+| `context.click_id_type`, `context.click_id` | Optional. The ad click id from the landing URL: `gclid`, `gbraid`, `wbraid`, `fbclid`, `ttclid` or `msclkid`, and its value. |
+| `context.landing_page` | Optional. The visit's first page, path only. |
+| `context.referrer_host` | Optional. The referring site's host name only (e.g. `google.com`), never the full address. |
 | `events` | 1–25 events. |
 | `event_id` | Random and unique per event, same format as `session_id`. A beacon that's sent twice is stored once. |
 | `event` | One of the names in section 4. Anything else is skipped. |
 | `ts` | Epoch milliseconds (or an ISO string). If it's more than a day off from server time, it's replaced with server time. |
 
-The server keeps only these event fields: `booking_flow`, `page_variant`, `step_name`, `step`, `therapist`, `therapist_id`, `entry_therapist`, `who`, `package_id`, `booking_id`, `amount`, `reason`, `referral_source`, `page`. **Everything else is dropped on the server**, including `Email`, `client_name`, `client_email` and phone numbers. Even so, please don't send them.
+The server keeps only these event fields: `booking_flow`, `page_variant`, `step_name`, `step`, `therapist`, `therapist_id`, `entry_therapist`, `who`, `package_id`, `booking_id`, `amount`, `reason`, `referral_source`, `page`, `payment_intent_id` (Stripe `pi_…`, on `booking_completed`), `payment_method` (`form`, `apple_pay`, `google_pay`, `link`, `express`, `redirect`, `package_credit`, `referral_credit`). **Everything else is dropped on the server**, including `Email`, `client_name`, `client_email` and phone numbers. Even so, please don't send them.
 
 ## 3. Session ID
 
@@ -241,6 +244,9 @@ Separately: in testing, GA cookies were set before any banner click. Someone sho
 - **Bundle hand-off:** `src/main.tsx` calls `captureFunnelSessionFromUrl()` before routing, so `?fs=` survives a redirect to `/login`. A bundle bought afterwards is reported as `booking_bundle_purchased` under the website's session.
 - **Bundle purchases** are reported from each place that confirms one: `PackagePaymentForm`, `usePaymentRedirectReturn` and the wizard's `confirmBundlePayment`. The `event_id` is `bp_<PaymentIntent id>`, so a purchase is stored once even if two of them run.
 - **"Can't find a time that suits?"** (`src/components/book/TimeHelp.tsx`) sits under the calendar on Date & time, and under the "no open times" message. When opened, it checks up to 6 other therapists for the same service, in matching order, and shows up to 3 with an earlier time (respecting the morning/afternoon/evening filter), plus a free call link. Clients who already have a session with the chosen therapist (past or booked, not cancelled) and psychology consultations get only the free call. Taking another therapist's time keeps the client on Date & time with that time picked. Events: `booking_time_help_opened`, `booking_time_help_therapist`, `booking_time_help_call`.
+- **Where the visit came from:** `src/main.tsx` also calls `captureAttributionFromUrl()` (`src/lib/booking/attribution.ts`), which keeps the utm tags, ad click id, referring host and landing page in sessionStorage for the visit. A later arrival with a campaign replaces it; one without keeps it. Every batch sends it in `context`. The rules are in `supabase/functions/_shared/attribution.ts`, shared with the edge functions.
+- **Payments:** `booking_payment_submitted` and `booking_completed` carry `payment_method`; `booking_completed` and `booking_bundle_purchased` carry `payment_intent_id`. Every hub payment (the wizard, `BookingModal`, `PackageBookingModal`) sends an `attribution` object to `create-payment-intent` / `create-package-payment-intent`, which copy the funnel session, `booking_flow` and the fields above into the PaymentIntent metadata. So a payment can be traced to its campaign even when the beacons are blocked.
+- **Sign-in keeps the link:** a logged-out visitor sent to `/login` comes back to the page they opened, with its query (`?returnTo=`, `src/lib/returnTo.ts`). Google sign-in and the sign-up email return to fixed addresses, so the page is remembered in localStorage for 2 hours and `ReturnToResume` goes on from there.
 - Local dev runs are sent with `is_test: true`. Vercel preview origins aren't allowed, so previews send nothing.
 
 ## 9. How the Booking funnel tab counts
@@ -284,9 +290,10 @@ The tab is `src/components/admin/analytics/FunnelBoard.tsx`. Its data comes from
 
 ## 10. Deploying
 
-1. Run `supabase/migrations/20261104120000_booking_funnel_events.sql` on its own in the SQL editor (not `db push`), then `20261203120000_booking_funnel_step_times.sql`. Both are safe to re-run.
+1. Run `supabase/migrations/20261104120000_booking_funnel_events.sql` on its own in the SQL editor (not `db push`), then `20261203120000_booking_funnel_step_times.sql`, then `20261211180000_booking_funnel_attribution.sql`. All are safe to re-run. Run the last one before redeploying `track-booking-funnel`; if the function goes first it keeps saving events without the new columns until the migration has run.
 2. `supabase functions deploy track-booking-funnel`. `config.toml` already sets `verify_jwt = false` for it.
 3. `supabase functions deploy admin-analytics`. It imports `../admin-customer-insights` and `./funnel.ts`, so use the CLI.
+   `create-payment-intent` and `create-package-payment-intent` also need redeploying after the attribution change, so the PaymentIntent metadata gets the `attribution` fields. Until then the hub's extra request field is ignored.
 4. Optional: set `FUNNEL_EXTRA_ORIGINS` (comma-separated) to accept more origins, e.g. `http://localhost:8080` for local testing.
 5. Test with `https://fettle.ie/book-a-session/?t=319&mock=1`. Rows should arrive in `booking_funnel_events` with `is_test = true`, and they won't show on the tab.
 

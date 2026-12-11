@@ -146,7 +146,7 @@ export function PayStep() {
 
   const handleOutcome = (
     outcome: BookingOutcome,
-    paid: { amountCents: number; charged: boolean; paymentStatus: string },
+    paid: { amountCents: number; charged: boolean; paymentStatus: string; paymentIntentId?: string; paymentMethod: string },
     bundle?: { packageId: string }
   ) => {
     setBusy(null);
@@ -158,6 +158,8 @@ export function PayStep() {
         unverified: outcome.unverified,
         amountCents: paid.amountCents,
         paymentStatus: paid.paymentStatus,
+        paymentIntentId: paid.paymentIntentId,
+        paymentMethod: paid.paymentMethod,
       });
       return;
     }
@@ -165,7 +167,14 @@ export function PayStep() {
     if (network && paid.charged && !bundle) {
       // The booking may well exist: go to Done and let the team check (§7.3).
       console.error('[Booking wizard] Charged, but the booking call failed on the network', slot);
-      w.completeBooking({ appointmentId: null, unverified: true, amountCents: paid.amountCents, paymentStatus: paid.paymentStatus });
+      w.completeBooking({
+        appointmentId: null,
+        unverified: true,
+        amountCents: paid.amountCents,
+        paymentStatus: paid.paymentStatus,
+        paymentIntentId: paid.paymentIntentId,
+        paymentMethod: paid.paymentMethod,
+      });
       return;
     }
     if (bundle) {
@@ -202,10 +211,11 @@ export function PayStep() {
   };
 
   /** After Stripe confirms: book (single) or create the bundle and book with a credit. */
-  const finishPaid = async (kind: PaymentKind, paymentIntentId: string, amountCents: number, paymentStatus: string) => {
+  const finishPaid = async (kind: PaymentKind, paymentIntentId: string, amountCents: number, paymentStatus: string, paymentMethod: string) => {
     setBusy('Confirming your booking…');
+    const paid = { amountCents, charged: true, paymentStatus, paymentIntentId, paymentMethod };
     if (kind === 'session') {
-      handleOutcome(await completeSessionPayment(paymentIntentId), { amountCents, charged: true, paymentStatus });
+      handleOutcome(await completeSessionPayment(paymentIntentId), paid);
       return;
     }
     const bundle = await confirmBundlePayment(paymentIntentId);
@@ -222,7 +232,7 @@ export function PayStep() {
     }
     const request = w.bookingRequest();
     if (!request) return;
-    handleOutcome(await bookWithPackageCredit(bundle.packageId, request), { amountCents, charged: true, paymentStatus }, {
+    handleOutcome(await bookWithPackageCredit(bundle.packageId, request), paid, {
       packageId: bundle.packageId,
     });
   };
@@ -406,7 +416,8 @@ export function PayStep() {
       const status = result?.paymentIntent?.status;
       // Clear the resume flag only once finished, so no new payment is set up meanwhile.
       if (status === 'succeeded' || status === 'requires_capture' || status === 'processing') {
-        await finishPaid(resume.kind, resume.paymentIntentId, result?.paymentIntent?.amount ?? 0, status);
+        // Back from a redirect payment method (Revolut Pay, PayPal, bank verification…).
+        await finishPaid(resume.kind, resume.paymentIntentId, result?.paymentIntent?.amount ?? 0, status, 'redirect');
         w.clearResume();
         return;
       }
@@ -423,12 +434,13 @@ export function PayStep() {
     if (busy) return;
     const request = w.bookingRequest();
     if (!request || !(await slotStillFree())) return;
-    track('booking_payment_submitted', w.therapistName, {});
+    const paymentMethod = checkout.mode === 'credit' ? 'package_credit' : 'referral_credit';
+    track('booking_payment_submitted', w.therapistName, { payment_method: paymentMethod });
     setBusy('Confirming your booking…');
     if (checkout.mode === 'credit') {
-      handleOutcome(await bookWithPackageCredit(checkout.packageId, request), { amountCents: 0, charged: false, paymentStatus: 'package_credit' });
+      handleOutcome(await bookWithPackageCredit(checkout.packageId, request), { amountCents: 0, charged: false, paymentStatus: 'package_credit', paymentMethod });
     } else if (checkout.mode === 'covered') {
-      handleOutcome(await bookWithReferralCredit(request), { amountCents: 0, charged: false, paymentStatus: 'referral_credit' });
+      handleOutcome(await bookWithReferralCredit(request), { amountCents: 0, charged: false, paymentStatus: 'referral_credit', paymentMethod });
     }
   };
 
@@ -599,7 +611,7 @@ function CardForm({
   busy: string | null;
   setBusy: (text: string | null) => void;
   slotStillFree: () => Promise<boolean>;
-  finishPaid: (kind: PaymentKind, paymentIntentId: string, amountCents: number, status: string) => Promise<void>;
+  finishPaid: (kind: PaymentKind, paymentIntentId: string, amountCents: number, status: string, paymentMethod: string) => Promise<void>;
   fail: (reason: string, title: string, text: string, detail?: string) => void;
 }) {
   const stripe = useStripe();
@@ -624,7 +636,9 @@ function CardForm({
    * Apple Pay / Google Pay / Link buttons (their own Elements group). True
    * when the payment went through or is waiting on the customer.
    */
-  const payWith = async (stripe: Stripe, elements: StripeElements, method: 'form' | 'express'): Promise<boolean> => {
+  const payWith = async (stripe: Stripe, elements: StripeElements, method: 'form' | 'express', wallet?: string): Promise<boolean> => {
+    // apple_pay, google_pay, link… for the wallet buttons; 'express' if Stripe didn't say.
+    const paymentMethod = method === 'express' ? wallet || 'express' : 'form';
     // Validate first: for a wallet this must come straight after the sheet is approved.
     const submitted = await elements.submit();
     if (submitted.error) {
@@ -637,7 +651,7 @@ function CardForm({
       return false;
     }
     if (!(await slotStillFree())) return false;
-    track('booking_payment_submitted', w.therapistName, { method });
+    track('booking_payment_submitted', w.therapistName, { method, payment_method: paymentMethod });
 
     savePendingPayment({ kind: checkout.kind, paymentIntentId: checkout.paymentIntentId, entry: w.entry, state: w.state });
     setBusy('Processing payment…');
@@ -658,7 +672,7 @@ function CardForm({
       return true;
     }
     if (status === 'succeeded' || status === 'requires_capture' || status === 'processing') {
-      await finishPaid(checkout.kind, checkout.paymentIntentId, checkout.amountCents, status);
+      await finishPaid(checkout.kind, checkout.paymentIntentId, checkout.amountCents, status, paymentMethod);
       return true;
     }
     setBusy(null);
@@ -675,7 +689,7 @@ function CardForm({
         appearance={APPEARANCE}
         fonts={FONTS}
         disabled={!!busy}
-        onConfirm={(elements, stripe) => payWith(stripe, elements, 'express')}
+        onConfirm={(elements, stripe, wallet) => payWith(stripe, elements, 'express', wallet)}
       />
       <div style={{ opacity: busy ? 0.6 : 1, pointerEvents: busy ? 'none' : undefined }}>
         <PaymentElement options={paymentElementOptions({ layout: 'tabs' })} onReady={() => setReady(true)} />

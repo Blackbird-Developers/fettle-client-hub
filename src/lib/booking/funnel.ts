@@ -9,7 +9,12 @@
 // captureFunnelSessionFromUrl() adopts the website's id, so the purchase is
 // counted on the same funnel session as the website steps.
 //
+// Each batch also carries where the visit came from (campaign, click id,
+// referrer, landing page), kept for the visit by ./attribution.ts.
+//
 // Never throws: analytics must not block booking.
+
+import { readAttribution } from './attribution';
 
 const ENDPOINT_PATH = '/functions/v1/track-booking-funnel';
 const STORAGE_KEY = 'fettle_funnel';
@@ -40,6 +45,9 @@ const FUNNEL_EVENTS = new Set([
 const KEEP = [
   'booking_flow', 'step_name', 'step', 'therapist', 'therapist_id', 'entry_therapist', 'who',
   'package_id', 'booking_id', 'amount', 'reason', 'referral_source',
+  // Stripe PaymentIntent (joins a booking to its payment) and how it was paid:
+  // form | apple_pay | google_pay | link | express | redirect | package_credit | referral_credit
+  'payment_intent_id', 'payment_method',
 ] as const;
 
 /** Events that send straight away, because the page may change next. */
@@ -127,6 +135,8 @@ export function flushFunnel(): void {
     timer = null;
   }
   try {
+    const attribution = readAttribution();
+    // Before capture ran (tests, or storage blocked): the current URL's tags, as before.
     const params = new URLSearchParams(location.search);
     while (queue.length) {
       const events = queue.splice(0, MAX_BATCH);
@@ -138,9 +148,11 @@ export function flushFunnel(): void {
         context: {
           device: device(),
           page: location.pathname,
-          utm_source: params.get('utm_source'),
-          utm_medium: params.get('utm_medium'),
-          utm_campaign: params.get('utm_campaign'),
+          ...(attribution ?? {
+            utm_source: params.get('utm_source'),
+            utm_medium: params.get('utm_medium'),
+            utm_campaign: params.get('utm_campaign'),
+          }),
         },
         events,
       }));
@@ -177,6 +189,11 @@ export function sendFunnelEvent(event: string, data: Record<string, unknown> = {
   }
 }
 
+/** booking_flow for a bundle bought on /packages: from the website's hand-off or not. */
+export function bundleBookingFlow(): 'website_bundle_handoff' | 'hub_packages' {
+  return readSession()?.fromWebsite ? 'website_bundle_handoff' : 'hub_packages';
+}
+
 /**
  * A bundle was bought. The event id comes from the PaymentIntent, so the
  * several places that confirm a purchase (form, wallet redirect, wizard)
@@ -185,10 +202,26 @@ export function sendFunnelEvent(event: string, data: Record<string, unknown> = {
 export function trackBundlePurchased(paymentIntentId: string | null | undefined, data: { package_id?: string | number | null; amount?: number | null } = {}): void {
   const id = paymentIntentId ? `bp_${paymentIntentId}`.slice(0, 64) : undefined;
   sendFunnelEvent('booking_bundle_purchased', {
-    booking_flow: readSession()?.fromWebsite ? 'website_bundle_handoff' : 'hub_packages',
+    booking_flow: bundleBookingFlow(),
     package_id: data.package_id != null ? String(data.package_id) : null,
     amount: data.amount ?? null,
+    payment_intent_id: paymentIntentId ?? null,
   }, id);
+}
+
+/**
+ * The `attribution` object for create-payment-intent and
+ * create-package-payment-intent: the funnel session, the booking flow and
+ * where the visit came from. The functions copy it into the PaymentIntent
+ * metadata (supabase/functions/_shared/attribution.ts), so a payment can be
+ * traced to its campaign even when the browser blocks the funnel beacons.
+ */
+export function paymentAttribution(bookingFlow: string): Record<string, unknown> {
+  try {
+    return { ...(readAttribution() ?? {}), funnel_session_id: funnelSessionId(), booking_flow: bookingFlow };
+  } catch {
+    return { booking_flow: bookingFlow };
+  }
 }
 
 /** Test helper: clears the queue and timer. */

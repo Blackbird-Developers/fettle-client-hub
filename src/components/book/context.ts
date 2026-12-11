@@ -32,6 +32,10 @@ export interface BookingResult {
   unverified?: boolean;
   amountCents: number;
   paymentStatus: string;
+  /** The Stripe PaymentIntent, when a card or wallet paid (joins the booking to its payment). */
+  paymentIntentId?: string;
+  /** form | apple_pay | google_pay | link | express | redirect | package_credit | referral_credit */
+  paymentMethod?: string;
 }
 
 /** A redirect payment method came back to finish (§7.4). */
