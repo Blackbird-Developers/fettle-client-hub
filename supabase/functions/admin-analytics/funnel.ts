@@ -16,6 +16,9 @@
 //     bundle bought in the hub after the website's hand-off.
 //   - Test runs (?mock=1, /book-a-session-v1/, local dev) are already left
 //     out by the SQL.
+//   - Each visit belongs to one booking form: its first booking_flow (the
+//     booking popup, a service page calendar, a therapist profile, the quiz v2
+//     wizard, the hub, ...). See sessionForm().
 
 import { addDays } from "../admin-customer-insights/logic.ts";
 import { type DateRange, daysInRange, dublinDate, isDate, weekStart } from "./logic.ts";
@@ -199,6 +202,32 @@ export function sessionService(s: FunnelSession): string | null {
 }
 
 // ---------------------------------------------------------------------------
+// Booking forms (booking_flow)
+// ---------------------------------------------------------------------------
+
+/** The website's quiz v2 wizard sends quiz_v2_time_first, quiz_v2_details_first, ... */
+const QUIZ_V2 = "quiz_v2";
+/** Visits with no booking_flow: older events, or a Book Now click only. */
+export const UNKNOWN_FORM = "unknown";
+/**
+ * The website's free call page. It reports only "call booked"
+ * (booking_free_call_booked), never a funnel of its own.
+ */
+export const FREE_CALL_FORM = "website_free_call";
+const FORM_NAME = /^[a-z0-9_]{1,64}$/;
+
+/**
+ * Which booking form a visit used: its first booking_flow, with the quiz v2
+ * variants counted as one form. A visit that moved on to another form counts
+ * for the first one.
+ */
+export function sessionForm(s: FunnelSession): string {
+  const flow = s.bookingFlow?.toLowerCase();
+  if (!flow) return UNKNOWN_FORM;
+  return flow.startsWith(QUIZ_V2) ? QUIZ_V2 : flow;
+}
+
+// ---------------------------------------------------------------------------
 // Params
 // ---------------------------------------------------------------------------
 
@@ -208,6 +237,8 @@ export const FUNNEL_DAILY_MAX_DAYS = 31;
 
 export interface FunnelFilters {
   flow: FunnelFlow | null;
+  /** A booking form, as sessionForm() names it. */
+  form: string | null;
   device: string | null;
   path: FunnelPath | null;
   service: string | null;
@@ -228,6 +259,8 @@ export function parseFunnelParams(search: URLSearchParams): FunnelParams | strin
 
   const flow = search.get("flow");
   if (flow !== null && !(FUNNEL_FLOWS as readonly string[]).includes(flow)) return "flow must be website or hub";
+  const form = search.get("form")?.trim().toLowerCase() || null;
+  if (form !== null && !FORM_NAME.test(form)) return "form must be a booking form name";
   const device = search.get("device");
   if (device !== null && !(FUNNEL_DEVICES as readonly string[]).includes(device)) return "device must be mobile, tablet or desktop";
   const path = search.get("path");
@@ -237,7 +270,7 @@ export function parseFunnelParams(search: URLSearchParams): FunnelParams | strin
 
   return {
     range,
-    filters: { flow: flow as FunnelFlow | null, device, path: path as FunnelPath | null, service, therapist },
+    filters: { flow: flow as FunnelFlow | null, form, device, path: path as FunnelPath | null, service, therapist },
   };
 }
 
@@ -253,6 +286,7 @@ const inRange = (s: FunnelSession, range: DateRange) => {
 
 function matches(s: FunnelSession, f: FunnelFilters, ignore: keyof FunnelFilters | null = null): boolean {
   if (ignore !== "flow" && f.flow && s.flow !== f.flow) return false;
+  if (ignore !== "form" && f.form && sessionForm(s) !== f.form) return false;
   if (ignore !== "device" && f.device && s.device !== f.device) return false;
   if (ignore !== "path" && f.path && sessionPath(s) !== f.path) return false;
   if (ignore !== "service" && f.service && sessionService(s) !== f.service) return false;
@@ -287,6 +321,21 @@ export interface TherapistRow {
   conversion: number | null;
   /** Of those who chose them through matching. */
   matched: number;
+}
+
+export interface FormRow {
+  /** sessionForm(): booking_flow, quiz v2 variants as one. */
+  form: string;
+  opened: number;
+  reachedPayment: number;
+  booked: number;
+  /** booked / opened, %. */
+  conversion: number | null;
+  /**
+   * Free calls booked: on the free call page itself, or after a visit to this
+   * form sent the visitor there ("Can't find a time that suits?").
+   */
+  callsBooked: number;
 }
 
 export interface FunnelPoint {
@@ -324,6 +373,11 @@ export interface FunnelReport {
    */
   timeHelp: { opened: number; therapist: number; therapistBooked: number; call: number; callBooked: number };
   outcomes: { sessionsBooked: number; bundleHandoffs: number; bundlesBought: number };
+  /**
+   * One row per booking form, busiest first. Ignores the form filter (all the
+   * other filters apply), so the forms can always be compared.
+   */
+  byForm: FormRow[];
   byPath: { path: FunnelPath; opened: number; booked: number; conversion: number | null }[];
   byDevice: { device: string; opened: number; booked: number; conversion: number | null }[];
   therapists: TherapistRow[];
@@ -331,8 +385,8 @@ export interface FunnelReport {
   referralSources: { source: string; sessions: number }[];
   groupBy: "day" | "week";
   series: FunnelPoint[];
-  /** For the filter dropdowns: every value seen in the range (other filters ignored). */
-  options: { therapists: string[]; services: string[] };
+  /** For the filter dropdowns: every value seen in the range (their own filter ignored). */
+  options: { therapists: string[]; services: string[]; forms: string[] };
 }
 
 const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : null);
@@ -441,6 +495,28 @@ export function funnelReport(all: FunnelSession[], params: FunnelParams): Funnel
     .map((r) => ({ ...r, conversion: pct(r.booked, r.opened) }))
     .sort((a, b) => b.opened - a.opened || b.clicks - a.clicks || a.therapist.localeCompare(b.therapist));
 
+  // Booking forms: every form, whatever the form filter says.
+  const forms = new Map<string, FormRow>();
+  for (const s of inPeriod.filter((s) => matches(s, params.filters, "form"))) {
+    const isOpened = reached(s, "opened");
+    const call = s.markers.includes("booking_free_call_booked");
+    if (!isOpened && !call) continue;
+    const name = sessionForm(s);
+    let r = forms.get(name);
+    if (!r) {
+      r = { form: name, opened: 0, reachedPayment: 0, booked: 0, conversion: null, callsBooked: 0 };
+      forms.set(name, r);
+    }
+    if (call) r.callsBooked++;
+    if (!isOpened) continue;
+    r.opened++;
+    if (reached(s, "pay")) r.reachedPayment++;
+    if (booked(s)) r.booked++;
+  }
+  const byForm = [...forms.values()]
+    .map((r) => ({ ...r, conversion: pct(r.booked, r.opened) }))
+    .sort((a, b) => b.opened - a.opened || b.callsBooked - a.callsBooked || a.form.localeCompare(b.form));
+
   // Breakdowns
   const byPath = FUNNEL_PATHS.map((path) => {
     const group = opened.filter((s) => sessionPath(s) === path);
@@ -496,6 +572,7 @@ export function funnelReport(all: FunnelSession[], params: FunnelParams): Funnel
       bundleHandoffs: opened.filter((s) => s.markers.includes("booking_bundle_handoff")).length,
       bundlesBought: opened.filter((s) => s.markers.includes("booking_bundle_purchased")).length,
     },
+    byForm,
     byPath,
     byDevice,
     therapists,
@@ -506,6 +583,7 @@ export function funnelReport(all: FunnelSession[], params: FunnelParams): Funnel
     options: {
       therapists: [...therapistOptions].sort((a, b) => a.localeCompare(b)),
       services: [...serviceOptions].sort(),
+      forms: byForm.map((r) => r.form).sort(),
     },
   };
 }

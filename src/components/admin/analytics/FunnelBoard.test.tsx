@@ -42,7 +42,7 @@ function s(over: Partial<FunnelSession>): FunnelSession {
 }
 
 function response(sessions: FunnelSession[], trackingStart: string | null = "2026-11-05T09:00:00Z"): FunnelResponse {
-  const filters = { flow: null, device: null, path: null, service: null, therapist: null };
+  const filters = { flow: null, form: null, device: null, path: null, service: null, therapist: null };
   return { generatedAt: new Date().toISOString(), trackingStart, params: { range, filters }, funnel: funnelReport(sessions, { range, filters }) };
 }
 
@@ -141,6 +141,52 @@ describe("FunnelBoard", () => {
     renderBoard();
     expect(screen.queryByText(/vs previous period/)).toBeNull();
     expect(state.queries.every((q) => q.includes("from=2026-11-01"))).toBe(true);
+  });
+
+  it("compares the booking forms and filters the tab to one", async () => {
+    state.data = response([
+      s({}),
+      s({ bookingFlow: "website_quiz", clickTherapist: null, markers: ["booking_page_view", "step:slot"] }),
+      s({ bookingFlow: "website_quiz", clickTherapist: null, markers: ["booking_page_view", "step:slot", "booking_payment_initiated", "booking_payment_submitted", "booking_completed"] }),
+      s({ bookingFlow: "website_free_call", clickTherapist: null, therapist: null, markers: ["booking_free_call_booked"] }),
+    ]);
+    renderBoard();
+
+    const table = screen.getByRole("columnheader", { name: "Free calls booked" }).closest("table")!;
+    const popup = within(table).getByRole("button", { name: "Booking popup" }).closest("tr")!;
+    // opened, reached payment, booked, conversion, free calls
+    expect(within(popup).getAllByRole("cell").map((c) => c.textContent)).toEqual(["Booking popup", "2", "1", "1", "50%", "0"]);
+    const call = within(table).getByRole("button", { name: "Free care call page" }).closest("tr")!;
+    expect(within(call).getAllByRole("cell").map((c) => c.textContent)).toEqual(["Free care call page", "0", "0", "0", "–", "1"]);
+    expect(within(table).getByRole("button", { name: "Booking wizard (Book a Session)" })).toBeTruthy();
+    expect(screen.getByLabelText("Booking form")).toBeTruthy();
+
+    await userEvent.click(within(table).getByRole("button", { name: "Booking popup" }));
+    expect(location).toContain("fform=website_quiz");
+    expect(state.queries.at(-1)).toContain("form=website_quiz");
+    expect(within(table).getByRole("button", { name: "Booking popup" }).getAttribute("aria-pressed")).toBe("true");
+
+    // Selecting it again clears the filter.
+    await userEvent.click(within(table).getByRole("button", { name: "Booking popup" }));
+    expect(location).not.toContain("fform");
+  });
+
+  it("keeps a form from a shared link and sends it with the comparison", () => {
+    state.data = response([s({ bookingFlow: "website_profile" })]);
+    renderBoard("/admin?fform=website_profile", { preset: "previous", range: { from: "2026-10-02", to: "2026-10-31" } });
+    expect(state.queries.every((q) => q.includes("form=website_profile"))).toBe(true);
+    expect(screen.getByLabelText("Booking form").textContent).toContain("Therapist profiles");
+  });
+
+  it("hides the booking forms with an admin-analytics from before them", () => {
+    const old = response([s({})]);
+    delete (old.funnel as Partial<typeof old.funnel>).byForm;
+    delete (old.funnel.options as Partial<typeof old.funnel.options>).forms;
+    state.data = old;
+    renderBoard();
+    expect(screen.queryByText("By booking form")).toBeNull();
+    expect(screen.queryByLabelText("Booking form")).toBeNull();
+    expect(screen.getByText("How far visitors get")).toBeTruthy();
   });
 
   it("explains when nothing has been recorded yet", () => {

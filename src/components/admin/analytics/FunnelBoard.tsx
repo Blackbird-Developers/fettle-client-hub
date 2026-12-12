@@ -27,6 +27,7 @@ import {
   NO_FUNNEL_FILTERS,
   PATH_LABELS,
   failReasonLabel,
+  formLabel,
   formatPct,
   formatSeconds,
   funnelQuery,
@@ -171,6 +172,71 @@ function SmallTable({
   );
 }
 
+/** One row per booking form; a name filters the whole tab to that form. */
+function FormTable({
+  rows,
+  selected,
+  onFilter,
+}: {
+  rows: FunnelResponse["funnel"]["byForm"];
+  selected: string | null;
+  onFilter: (patch: Partial<FunnelFilters>) => void;
+}) {
+  return (
+    <section aria-labelledby="funnel-forms-title" className="space-y-2">
+      <h4 id="funnel-forms-title" className="text-sm font-medium">
+        By booking form
+      </h4>
+      <p className="text-xs text-muted-foreground">
+        Each visit counts for the first booking form it used. This table ignores the Booking form filter, so the forms
+        can always be compared; select one to see its own steps above. The booking popup, service page calendars,
+        therapist profiles, insurer pages, assessment pages and the free care call page are recorded from 11 December
+        2026. Free calls booked include visitors sent to the free care call page from another form.
+      </p>
+      {rows.length === 0 ? (
+        <p className="rounded-lg bg-muted/40 p-4 text-center text-xs text-muted-foreground">No booking forms yet.</p>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Booking form</TableHead>
+              <TableHead className="text-right">Opened</TableHead>
+              <TableHead className="text-right">Reached payment</TableHead>
+              <TableHead className="text-right">Booked</TableHead>
+              <TableHead className="text-right">Conversion</TableHead>
+              <TableHead className="text-right">Free calls booked</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((r) => {
+              const isSelected = r.form === selected;
+              return (
+                <TableRow key={r.form} data-state={isSelected ? "selected" : undefined}>
+                  <TableCell>
+                    <button
+                      type="button"
+                      aria-pressed={isSelected}
+                      className="text-left font-medium text-primary underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      onClick={() => onFilter({ form: isSelected ? null : r.form })}
+                    >
+                      {formLabel(r.form)}
+                    </button>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{r.opened}</TableCell>
+                  <TableCell className="text-right tabular-nums">{r.reachedPayment}</TableCell>
+                  <TableCell className="text-right tabular-nums">{r.booked}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatPct(r.conversion)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{r.callsBooked}</TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      )}
+    </section>
+  );
+}
+
 function FunnelSkeleton() {
   return (
     <Card className="border-border/50" aria-label="Loading the booking funnel">
@@ -198,6 +264,7 @@ function FunnelContent({
   data,
   previous,
   compareLabel,
+  selectedForm,
   onFilter,
 }: {
   data: FunnelResponse;
@@ -205,6 +272,8 @@ function FunnelContent({
   previous: FunnelResponse | undefined;
   /** What it's compared with; null when compare is off. */
   compareLabel: string | null;
+  /** The form filter, to mark its row. */
+  selectedForm: string | null;
   onFilter: (patch: Partial<FunnelFilters>) => void;
 }) {
   const f = data.funnel;
@@ -339,6 +408,9 @@ function FunnelContent({
           time on the questions before Date &amp; time; "Pressed Pay" is the wait for the payment to finish.
         </p>
       </section>
+
+      {/* Missing until admin-analytics is redeployed. */}
+      {f.byForm && <FormTable rows={f.byForm} selected={selectedForm} onFilter={onFilter} />}
 
       <section aria-labelledby="funnel-trend-title" className="space-y-3">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -499,6 +571,14 @@ export function FunnelBoard({ range: requestedRange, compare }: { range: DateRan
 
   const therapistOptions = (data?.funnel.options.therapists ?? []).map((t) => ({ value: t, label: t }));
   const serviceOptions = (data?.funnel.options.services ?? []).map((s) => ({ value: s, label: serviceLabel(s) }));
+  // Forms come from admin-analytics; an older one has no list and ignores the filter.
+  const formList = data?.funnel.options.forms;
+  const formOptions = (formList ?? [])
+    .map((v) => ({ value: v, label: formLabel(v) }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+  if (filters.form && !formOptions.some((o) => o.value === filters.form)) {
+    formOptions.push({ value: filters.form, label: formLabel(filters.form) });
+  }
 
   return (
     <Card className="border-border/50">
@@ -509,8 +589,8 @@ export function FunnelBoard({ range: requestedRange, compare }: { range: DateRan
             Booking funnel
           </CardTitle>
           <CardDescription>
-            How far visitors get through the booking forms on fettle.ie/book-a-session and in My Fettle, where they
-            drop off, and which therapists they choose. Anonymous visits; test bookings left out.
+            How far visitors get through each booking form on fettle.ie and in My Fettle, where they drop off, and
+            which forms and therapists they choose. Anonymous visits; test bookings left out.
           </CardDescription>
         </div>
         <div className="flex flex-wrap items-end gap-3">
@@ -523,6 +603,17 @@ export function FunnelBoard({ range: requestedRange, compare }: { range: DateRan
             onChange={(v) => setFilters({ flow: v as FunnelFilters["flow"] })}
             width="w-44"
           />
+          {(formList || filters.form) && (
+            <FilterSelect
+              id="funnel-form"
+              label="Booking form"
+              value={filters.form}
+              allLabel="All booking forms"
+              options={formOptions}
+              onChange={(v) => setFilters({ form: v })}
+              width="w-56"
+            />
+          )}
           <FilterSelect
             id="funnel-path"
             label="Path"
@@ -617,6 +708,7 @@ export function FunnelBoard({ range: requestedRange, compare }: { range: DateRan
               data={data}
               previous={previous.data}
               compareLabel={compareLabel}
+              selectedForm={filters.form}
               onFilter={setFilters}
             />
           </>

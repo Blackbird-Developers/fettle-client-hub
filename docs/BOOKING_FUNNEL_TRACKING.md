@@ -286,7 +286,21 @@ The tab is `src/components/admin/analytics/FunnelBoard.tsx`. Its data comes from
   - Gaps under 1 second (screens skipped automatically) and over 30 minutes (tab left open) are ignored.
   - "Pressed Let's begin" is the time on the questions before Date & time. "Pressed Pay" is the wait for the payment to finish.
   - The times come from `admin_funnel_sessions()` (migration `20261203120000_booking_funnel_step_times.sql`). Until it's run, the board shows no times.
-- **Filters** are kept in the URL (`fflow`, `fpath`, `fservice`, `ftherapist`, `fdevice`), so a filtered view can be shared as a link. The tab shows at most one year.
+- **Booking forms:** each visit belongs to the form named by its first `booking_flow` (`sessionForm()`). The quiz v2 variants (`quiz_v2_time_first`, `quiz_v2_details_first`) count as one form, and a visit with no `booking_flow` shows as "Not recorded". A visit that moves on to another form counts for the first one. The fettle.ie site-wide tracker (Code Snippet 69, live from 11 December 2026) sends:
+
+  | `booking_flow` | Shown as |
+  |---|---|
+  | `website_quiz` | Booking popup (opened from the header, a service calendar, a therapist card or the quiz) |
+  | `website_therapists` | Our Therapists page |
+  | `website_service` | Service page calendars |
+  | `website_profile` | Therapist profiles |
+  | `website_insurer` | Insurer pages |
+  | `website_assessment` | Assessment pages |
+  | `website_free_call` | Free care call page |
+  | `website_other` | Other website forms |
+
+  The hub sends `hub_quiz` (My Fettle booking) and `hub_packages` (My Fettle bundles). The "By booking form" table ignores the form filter, so the forms can always be compared; every other filter applies. The free call page sends only `booking_free_call_booked`, never a funnel, so it shows under "Free calls booked", not as a booking. That column also counts visitors sent to the free call page from another form.
+- **Filters** are kept in the URL (`fflow`, `fform`, `fpath`, `fservice`, `ftherapist`, `fdevice`), so a filtered view can be shared as a link. The tab shows at most one year.
 
 ## 10. Deploying
 
