@@ -11,6 +11,7 @@ import { AchievementBadges } from "@/components/dashboard/AchievementBadges";
 import { MyTherapist } from "@/components/dashboard/MyTherapist";
 import { BookAgainPrompt } from "@/components/dashboard/BookAgainPrompt";
 import { UnpaidSessionsBanner } from "@/components/dashboard/UnpaidSessionsBanner";
+import { InsurancePrompt } from "@/components/dashboard/InsurancePrompt";
 
 export default function Dashboard() {
   return (
@@ -30,6 +31,7 @@ export default function Dashboard() {
         <div className="md:col-span-2 xl:col-span-1 space-y-4 lg:space-y-6 min-w-0 w-full">
           <MyTherapist />
           <PackageSessionsCounter />
+          <InsurancePrompt />
           <AddBundleCodeCard />
           <AchievementBadges />
           <PackagesPromo />

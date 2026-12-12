@@ -457,6 +457,45 @@ export type Database = {
         }
         Relationships: []
       }
+      client_insurance: {
+        Row: {
+          created_at: string
+          insurer: string
+          insurer_other: string | null
+          main_policy_holder: boolean | null
+          plan_listed: boolean
+          plan_name: string | null
+          renewal_month: number | null
+          source: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          insurer: string
+          insurer_other?: string | null
+          main_policy_holder?: boolean | null
+          plan_listed?: boolean
+          plan_name?: string | null
+          renewal_month?: number | null
+          source?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          insurer?: string
+          insurer_other?: string | null
+          main_policy_holder?: boolean | null
+          plan_listed?: boolean
+          plan_name?: string | null
+          renewal_month?: number | null
+          source?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       therapist_pay: {
         Row: {
           calendar_id: number
@@ -961,6 +1000,10 @@ export type Database = {
     }
     Functions: {
       admin_therapist_pay: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      admin_client_insurance: {
         Args: Record<PropertyKey, never>
         Returns: Json
       }

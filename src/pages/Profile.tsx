@@ -26,6 +26,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Link } from "react-router-dom";
+import { InsuranceCard } from "@/components/insurance/InsuranceCard";
 
 interface ConsentRecord {
   consent_type: string;
@@ -341,6 +342,8 @@ export default function Profile() {
               </div>
             </CardContent>
           </Card>
+
+          <InsuranceCard />
 
           <Card className="border-border/50 animate-fade-in" style={{ animationDelay: "0.15s" }}>
             <CardHeader>

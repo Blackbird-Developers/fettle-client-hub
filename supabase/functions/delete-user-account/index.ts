@@ -86,6 +86,18 @@ serve(async (req) => {
       logStep("User consent records deleted");
     }
 
+    // Delete health insurance details (also removed with the auth user)
+    const { error: insuranceError } = await adminClient
+      .from("client_insurance")
+      .delete()
+      .eq("user_id", user.id);
+
+    if (insuranceError) {
+      logStep("Error deleting insurance", { error: insuranceError.message });
+    } else {
+      logStep("User insurance deleted");
+    }
+
     // Delete profile
     const { error: profileError } = await adminClient
       .from("profiles")

@@ -4,6 +4,7 @@ import {
   CalendarSearch,
   ClipboardList,
   Flame,
+  HeartHandshake,
   History,
   Inbox,
   Pill,
@@ -31,6 +32,7 @@ export type AdminSectionId =
   | "churn"
   | "therapists"
   | "not-booked"
+  | "insurance"
   | "inbox"
   | "availability"
   | "therapist-pay"
@@ -156,6 +158,14 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     href: "/admin/not-booked",
     icon: CalendarX,
     description: "Clients who had a session and didn't book their next one within 24 hours, with therapist, sessions and bundle.",
+  },
+  {
+    id: "insurance",
+    name: "Insurance",
+    href: "/admin/insurance",
+    icon: HeartHandshake,
+    description:
+      "Members' health insurer and plan, as they told us, and whether their therapist's accreditation is one that insurer refunds.",
   },
   {
     id: "inbox",
