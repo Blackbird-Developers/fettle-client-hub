@@ -25,21 +25,31 @@ export interface FunnelResponse {
 
 export const FUNNEL_URL_KEYS = {
   flow: "fflow",
+  form: "fform",
   device: "fdevice",
   path: "fpath",
   service: "fservice",
   therapist: "ftherapist",
 } as const satisfies Record<keyof FunnelFilters, string>;
 
-export const NO_FUNNEL_FILTERS: FunnelFilters = { flow: null, device: null, path: null, service: null, therapist: null };
+export const NO_FUNNEL_FILTERS: FunnelFilters = {
+  flow: null,
+  form: null,
+  device: null,
+  path: null,
+  service: null,
+  therapist: null,
+};
 
 /** Reads the tab's filters from the URL; unknown values are ignored. */
 export function readFunnelFilters(search: URLSearchParams): FunnelFilters {
   const flow = search.get(FUNNEL_URL_KEYS.flow);
   const device = search.get(FUNNEL_URL_KEYS.device);
   const path = search.get(FUNNEL_URL_KEYS.path);
+  const form = search.get(FUNNEL_URL_KEYS.form)?.trim().toLowerCase() ?? "";
   return {
     flow: (FUNNEL_FLOWS as readonly string[]).includes(flow ?? "") ? (flow as FunnelFlow) : null,
+    form: /^[a-z0-9_]{1,64}$/.test(form) ? form : null,
     device: (FUNNEL_DEVICES as readonly string[]).includes(device ?? "") ? device : null,
     path: (FUNNEL_PATHS as string[]).includes(path ?? "") ? (path as FunnelPath) : null,
     service: search.get(FUNNEL_URL_KEYS.service)?.trim().toLowerCase() || null,
@@ -85,6 +95,33 @@ export function funnelQuery(range: DateRange, filters: FunnelFilters): string {
 }
 
 export const FLOW_LABELS: Record<FunnelFlow, string> = { website: "Website (fettle.ie)", hub: "My Fettle (hub)" };
+
+/**
+ * The booking forms, by sessionForm() name. The website ones are recorded by
+ * the fettle.ie site-wide tracker (Code Snippet 69) from 11 December 2026.
+ */
+const FORM_LABELS: Record<string, string> = {
+  quiz_v2: "Booking wizard (Book a Session)",
+  website_quiz: "Booking popup",
+  website_therapists: "Our Therapists page",
+  website_service: "Service page calendars",
+  website_profile: "Therapist profiles",
+  website_insurer: "Insurer pages",
+  website_assessment: "Assessment pages",
+  website_free_call: "Free care call page",
+  website_other: "Other website forms",
+  website_bundle_handoff: "Bundle from the website",
+  hub_quiz: "My Fettle booking",
+  hub_packages: "My Fettle bundles",
+  unknown: "Not recorded",
+};
+
+export function formLabel(form: string): string {
+  const label = FORM_LABELS[form];
+  if (label) return label;
+  const words = form.replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
 
 export const PATH_LABELS: Record<FunnelPath, string> = {
   therapist: "Chose a therapist",

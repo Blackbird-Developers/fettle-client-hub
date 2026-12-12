@@ -6,12 +6,13 @@ import {
   parseFunnelParams,
   parseFunnelRows,
   queryBounds,
+  sessionForm,
   sessionPath,
 } from "./funnel.ts";
 
 const T = Date.parse("2026-11-10T12:00:00Z");
 const range = { from: "2026-11-01", to: "2026-11-30" };
-const NO_FILTERS = { flow: null, device: null, path: null, service: null, therapist: null };
+const NO_FILTERS = { flow: null, form: null, device: null, path: null, service: null, therapist: null };
 
 const WEBSITE_TO = (last: string) => {
   const all = ["booking_page_view", "step:who", "step:slot", "step:history", "step:details", "step:plan", "step:review", "step:pay", "booking_payment_submitted", "booking_completed"];
@@ -194,10 +195,71 @@ describe("funnelReport", () => {
   });
 });
 
+describe("booking forms", () => {
+  const SITE = ["booking_page_view", "step:slot", "booking_details_submitted", "booking_payment_initiated", "booking_payment_submitted", "booking_completed"];
+  const forms = [
+    session({ bookingFlow: "quiz_v2_time_first" }), // booked
+    session({ bookingFlow: "quiz_v2_details_first", markers: WEBSITE_TO("step:slot") }),
+    session({ bookingFlow: "website_quiz", clickTherapist: null, markers: SITE }), // booked
+    session({ bookingFlow: "website_quiz", clickTherapist: null, markers: SITE.slice(0, 4) }), // reached payment
+    session({ bookingFlow: "website_quiz", clickTherapist: null, markers: SITE.slice(0, 2), device: "desktop" }),
+    session({ bookingFlow: "website_service", clickTherapist: null, markers: SITE.slice(0, 3) }),
+    // free call page: no funnel, only the call
+    session({ bookingFlow: "website_free_call", clickTherapist: null, therapist: null, markers: ["booking_free_call_booked"] }),
+    // hub visit sent to the free call page by "Can't find a time that suits?"
+    session({ flow: "hub", bookingFlow: "hub_quiz", clickTherapist: null, markers: ["booking_page_view", "step:slot", "booking_time_help_call", "booking_free_call_booked"] }),
+    // older visit with no booking_flow
+    session({ bookingFlow: null, clickTherapist: null, markers: ["booking_page_view"] }),
+    // Book Now click only: no form
+    session({ bookingFlow: null, markers: ["booking_page_redirect"] }),
+  ];
+
+  it("names a visit's form from its first booking_flow, quiz v2 variants as one", () => {
+    expect(sessionForm(session({ bookingFlow: "quiz_v2_time_first" }))).toBe("quiz_v2");
+    expect(sessionForm(session({ bookingFlow: "quiz_v2" }))).toBe("quiz_v2");
+    expect(sessionForm(session({ bookingFlow: "Website_Profile" }))).toBe("website_profile");
+    expect(sessionForm(session({ bookingFlow: null }))).toBe("unknown");
+  });
+
+  it("gives one row per form, busiest first, with free calls on their own", () => {
+    const r = funnelReport(forms, { range, filters: NO_FILTERS });
+    expect(r.byForm).toEqual([
+      { form: "website_quiz", opened: 3, reachedPayment: 2, booked: 1, conversion: 33.3, callsBooked: 0 },
+      { form: "quiz_v2", opened: 2, reachedPayment: 1, booked: 1, conversion: 50, callsBooked: 0 },
+      { form: "hub_quiz", opened: 1, reachedPayment: 0, booked: 0, conversion: 0, callsBooked: 1 },
+      { form: "unknown", opened: 1, reachedPayment: 0, booked: 0, conversion: 0, callsBooked: 0 },
+      { form: "website_service", opened: 1, reachedPayment: 0, booked: 0, conversion: 0, callsBooked: 0 },
+      { form: "website_free_call", opened: 0, reachedPayment: 0, booked: 0, conversion: null, callsBooked: 1 },
+    ]);
+    expect(r.options.forms).toEqual(["hub_quiz", "quiz_v2", "unknown", "website_free_call", "website_quiz", "website_service"]);
+    // The free call is not a booking, and never opened a funnel.
+    expect(r.stages[0].sessions).toBe(8);
+    expect(r.stages.at(-1)!.sessions).toBe(2);
+  });
+
+  it("filters the tab to one form but keeps every form in the table and the list", () => {
+    const r = funnelReport(forms, { range, filters: { ...NO_FILTERS, form: "website_quiz" } });
+    expect(r.stages[0].sessions).toBe(3);
+    expect(r.stages.find((s) => s.stage === "pay")!.sessions).toBe(2);
+    expect(r.stages.at(-1)!.sessions).toBe(1);
+    expect(r.byForm.map((f) => f.form)).toContain("quiz_v2");
+    expect(r.options.forms).toHaveLength(6);
+  });
+
+  it("applies the other filters to the form table", () => {
+    const r = funnelReport(forms, { range, filters: { ...NO_FILTERS, device: "desktop" } });
+    expect(r.byForm).toEqual([{ form: "website_quiz", opened: 1, reachedPayment: 0, booked: 0, conversion: 0, callsBooked: 0 }]);
+    expect(funnelReport(forms, { range, filters: { ...NO_FILTERS, flow: "hub" } }).byForm.map((f) => f.form)).toEqual(["hub_quiz"]);
+  });
+});
+
 describe("params", () => {
   it("reads and checks the query string", () => {
     expect(parseFunnelParams(new URLSearchParams("from=2026-11-01&to=2026-11-30&flow=website&path=matching&therapist=Lisa%20Kelly")))
-      .toEqual({ range, filters: { flow: "website", device: null, path: "matching", service: null, therapist: "Lisa Kelly" } });
+      .toEqual({ range, filters: { flow: "website", form: null, device: null, path: "matching", service: null, therapist: "Lisa Kelly" } });
+    expect(parseFunnelParams(new URLSearchParams("from=2026-11-01&to=2026-11-30&form=Website_Quiz")))
+      .toMatchObject({ filters: { form: "website_quiz" } });
+    expect(parseFunnelParams(new URLSearchParams("from=2026-11-01&to=2026-11-30&form=drop%20table"))).toMatch(/form/);
     expect(parseFunnelParams(new URLSearchParams("from=2026-11-30&to=2026-11-01"))).toMatch(/from first/);
     expect(parseFunnelParams(new URLSearchParams("from=2025-01-01&to=2026-11-30"))).toMatch(/one year/);
     expect(parseFunnelParams(new URLSearchParams("from=2026-11-01&to=2026-11-30&flow=app"))).toMatch(/flow/);

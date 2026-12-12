@@ -8,7 +8,7 @@
 //       → the numbers for both boards (no names or contact details)
 //   GET ?action=customers&segment=…&from&to&basis[&returning][&type][&calendar]
 //       → the customers behind one number on the Customers board
-//   GET ?action=funnel&from&to[&flow][&device][&path][&service][&therapist]
+//   GET ?action=funnel&from&to[&flow][&form][&device][&path][&service][&therapist]
 //       → the Booking funnel tab (anonymous counts from booking_funnel_events,
 //         see ./funnel.ts and docs/BOOKING_FUNNEL_TRACKING.md)
 //   GET ?action=marketing&from&to[&group][&compare]
