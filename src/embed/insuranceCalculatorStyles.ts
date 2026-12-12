@@ -204,19 +204,64 @@ dl.rows .tot { font-weight: 700; color: var(--ink); }
 }
 .btn:hover { background: var(--cta-dark); }
 .lnk { color: var(--teal-dark); font-weight: 600; }
+/* layout="compact": the short card on an insurer's own page. */
+.compact { display: grid; gap: 14px; max-width: 640px; background: var(--pale); border-color: #99d5cd; border-radius: 18px; }
+.compact h2 { font-size: 1.375rem; line-height: 1.25; margin: 0; }
+.lede { margin: 4px 0 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 1.5px solid #99d5cd;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.chip.on { background: var(--teal-dark); border-color: var(--teal-dark); color: #fff; }
+.compact label[for] { font-size: 0.875rem; margin-bottom: 6px; }
+.answer { background: #fff; border-radius: 14px; padding: 14px 16px; display: grid; gap: 4px; }
+.headline { margin: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; }
+.compact .net { margin: 0; font-size: 2.375rem; }
+.per { font-weight: 600; color: var(--ink); }
+.pays { margin: 6px 0 0; font-size: 0.875rem; }
+.compact .callout { margin-top: 10px; }
+.toggle {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--teal-dark);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.compact #estimate { gap: 0; }
+.compact #workings { border-top: 1px solid var(--line); padding-top: 10px; }
+.msg-title { margin: 0; font-size: 1.0625rem; font-weight: 700; color: var(--ink); }
+.msg { margin: 4px 0 0; font-size: 0.875rem; }
+.compact .fine { margin: 0; }
 @container (max-width: 400px) {
   .card { padding: 18px 14px; }
   .result { padding: 14px 12px; }
   .tile { padding: 10px 12px; font-size: 0.9375rem; }
   .opt { padding: 0 10px; gap: 8px; }
-  .btn { padding: 13px 16px; }
+  .btn { padding: 13px 16px; font-size: 0.9375rem; }
+  .chip { padding: 6px 12px; }
 }
 .small { margin: 0; font-size: 0.8125rem; }
 .small a { color: var(--mute); }
 .fine { font-size: 0.8125rem; color: var(--mute); margin: 18px 0 0; }
 .fine a { color: inherit; }
 button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible,
-.seg-opt:has(input:focus-visible), .tile:has(input:focus-visible) {
+.seg-opt:has(input:focus-visible), .tile:has(input:focus-visible), .chip:has(input:focus-visible) {
   outline: 3px solid var(--teal);
   outline-offset: 2px;
 }
