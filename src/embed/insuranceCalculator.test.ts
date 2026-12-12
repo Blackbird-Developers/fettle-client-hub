@@ -16,7 +16,12 @@ function mount(attrs: Record<string, string> = {}) {
   return { el, root, ui: within(root as unknown as HTMLElement) };
 }
 
-const resultText = (root: ShadowRoot) => root.getElementById("result")!.textContent!.replace(/\s+/g, " ").trim();
+// The result's text, leaving out parts that are hidden (the folded workings still count).
+function resultText(root: ShadowRoot) {
+  const result = root.getElementById("result")!.cloneNode(true) as HTMLElement;
+  result.querySelectorAll("[hidden]:not(#workings)").forEach((el) => el.remove());
+  return result.textContent!.replace(/\s+/g, " ").trim();
+}
 const rows = (root: ShadowRoot) =>
   Array.from(root.querySelectorAll("dl.rows dt")).map((dt) => [dt.textContent!.trim(), dt.nextElementSibling!.textContent!.trim()]);
 const links = (root: ShadowRoot) =>
@@ -39,6 +44,7 @@ describe("priceOptions", () => {
       ["6-session bundle", "€88 a session (€528)"],
       ["9-session bundle", "€85 a session (€765)"],
     ]);
+    expect(priceOptions("individual").map((o) => o.each)).toEqual([95, 90.5, 88, 85]);
     expect(priceOptions("couples")[0].fee).toBe(135);
     expect(priceOptions("youth").map((o) => o.label)).toEqual(["Single sessions", "3-session bundle", "5-session bundle"]);
   });
@@ -56,28 +62,40 @@ describe("recognitionText", () => {
 
 describe("<fettle-insurance-calculator>", () => {
   it("asks for an insurer first", () => {
-    const { root } = mount();
-    expect(root.querySelector("h2")!.textContent).toBe("What could your health insurance pay back?");
+    const { root, ui } = mount();
+    expect(root.querySelector("h2")!.textContent).toBe("What does a session cost once you've claimed?");
     expect(resultText(root)).toBe("Choose your insurer to see an estimate.");
     expect(root.getElementById("planBox")!.hidden).toBe(true);
+    expect(ui.getAllByRole("radio", { checked: true }).map((r) => r.getAttribute("value"))).toEqual(["individual"]);
+    expect(
+      Array.from(root.querySelectorAll('input[name="insurer"]')).map((r) => r.closest("label")!.textContent!.trim())
+    ).toEqual(["Laya", "Vhi", "Irish Life", "Another insurer"]);
   });
 
-  it("estimates Laya Prime from the insurer attribute: 20 sessions at €95", () => {
-    const { root } = mount({ insurer: "laya" });
-    expect((root.getElementById("ins") as HTMLSelectElement).value).toBe("laya");
+  it("estimates Laya Prime from the insurer attribute: €55 a session after claiming", () => {
+    const { root, ui } = mount({ insurer: "laya" });
+    expect(ui.getByRole("radio", { name: "Laya" })).toBeChecked();
+    expect(ui.getByLabelText("Your Laya plan")).toBe(root.getElementById("plan"));
     expect((root.getElementById("plan") as HTMLSelectElement).selectedOptions[0].textContent).toBe("Prime");
     expect((root.getElementById("n") as HTMLInputElement).value).toBe("20");
+    // Prime pays €40 of each €95 session.
+    expect(root.querySelector(".eyebrow")!.textContent).toBe("With Laya Prime, a €95 session costs you about");
+    expect(root.querySelector(".net")!.textContent).toBe("€55");
+    expect(root.querySelector(".split")!.textContent).toBe("Laya pays €40You pay €55");
+    expect((root.querySelector(".bar span") as HTMLElement).style.width).toBe("42%");
     const text = resultText(root);
     // €800 less the €10 yearly excess on Prime.
-    expect(text).toContain("About €790 back from Laya");
-    expect(text).toContain("over 20 sessions in a policy year, if your claims are paid. That's about €55.50 a session after claiming.");
+    expect(text).toContain(
+      "About €790 back over 20 sessions in a policy year, if your claims are paid. The first €10 goes to the plan's yearly excess."
+    );
+    expect(ui.getByRole("button", { name: /How we worked this out/ })).toHaveAttribute("aria-expanded", "false");
+    expect(root.getElementById("workings")!.hidden).toBe(true);
     expect(rows(root)).toEqual([
       ["20 sessions at €95", "€1,900"],
       ["Back from Laya", "−€790"],
       ["You pay after claiming", "€1,110"],
     ]);
     expect(text).toContain("Prime pays up to €40 a session, 20 sessions a year.");
-    expect(text).toContain("The first €10 goes to the plan's yearly out-patient excess.");
     expect(text).toContain("After each session, ask our care team for a receipt to send to Laya.");
     expect(links(root)).toEqual([
       ["See therapists Laya recognises", "https://fettle.ie/our-therapists/?insurance=laya"],
@@ -86,14 +104,28 @@ describe("<fettle-insurance-calculator>", () => {
     ]);
   });
 
-  it("recalculates for a bundle and a different number of sessions", async () => {
+  it("lists the options with a price a session, and recalculates for a bundle and a different number of sessions", async () => {
     const user = userEvent.setup();
     const { root, ui } = mount({ insurer: "laya" });
+    expect(
+      Array.from(root.querySelectorAll("#prices .opt")).map((o) => o.textContent!.replace(/\s+/g, " ").trim())
+    ).toEqual([
+      "Single sessions €95/session",
+      "3-session bundle €90.50/session",
+      "6-session bundle €88/session",
+      "9-session bundle €85/session",
+    ]);
+    expect(root.querySelector("#priceBox legend")!.textContent).toBe("Available options");
     await user.click(ui.getByLabelText(/6-session bundle/));
+    expect(root.querySelector(".net")!.textContent).toBe("€48");
+    expect(root.querySelector("#prices .opt.on")!.textContent).toContain("6-session bundle");
+    await user.click(ui.getByRole("button", { name: /How we worked this out/ }));
+    expect(root.getElementById("workings")!.hidden).toBe(false);
     expect(rows(root)[0]).toEqual(["20 sessions at €88", "€1,760"]);
-    await user.click(ui.getByRole("button", { name: "One session fewer" }));
+    // jsdom keeps the workings' old display: none inside a shadow root, so ask for hidden buttons too.
+    await user.click(ui.getByRole("button", { name: "One session fewer", hidden: true }));
     expect((root.getElementById("n") as HTMLInputElement).value).toBe("19");
-    expect(resultText(root)).toContain("About €750 back from Laya");
+    expect(resultText(root)).toContain("About €750 back over 19 sessions");
     const n = root.getElementById("n") as HTMLInputElement;
     // jsdom can't focus inside a shadow root for user.type, so type the value directly.
     n.value = "24";
@@ -104,10 +136,13 @@ describe("<fettle-insurance-calculator>", () => {
   it("switches plans and insurers", async () => {
     const user = userEvent.setup();
     const { root, ui } = mount();
-    await user.selectOptions(ui.getByLabelText("Your health insurer"), "irish_life");
-    await user.selectOptions(ui.getByLabelText("Your plan"), "Horizon 4");
+    await user.click(ui.getByRole("radio", { name: "Irish Life" }));
+    expect((root.getElementById("plan") as HTMLSelectElement).selectedOptions[0].textContent).toBe("Horizon 4");
+    await user.selectOptions(ui.getByLabelText("Your Irish Life plan"), "HealthAction 3");
+    await user.selectOptions(ui.getByLabelText("Your Irish Life plan"), "Horizon 4");
+    expect(root.querySelector(".net")!.textContent).toBe("€47.50");
     expect(resultText(root)).toContain("Horizon 4 pays 50% of the fee a session, 12 sessions a year, up to €1,000 a year.");
-    expect(resultText(root)).toContain("About €570 back from Irish Life");
+    expect(resultText(root)).toContain("About €570 back over 12 sessions");
     expect(resultText(root)).toContain("Irish Life refunds sessions with therapists fully accredited with IACP or ICP.");
     expect(links(root)[0]).toEqual(["See therapists Irish Life recognises", "https://fettle.ie/our-therapists/?insurance=irish-life"]);
   });
@@ -121,8 +156,9 @@ describe("<fettle-insurance-calculator>", () => {
   it("explains couples claims and uses couples prices", async () => {
     const user = userEvent.setup();
     const { root, ui } = mount({ insurer: "laya" });
-    await user.click(ui.getByRole("radio", { name: "Couples counselling" }));
-    expect(resultText(root)).toContain("at €135");
+    await user.click(ui.getByRole("radio", { name: "Couples" }));
+    expect(resultText(root)).toContain("a €135 session costs you about");
+    expect(root.querySelectorAll("#prices .opt")).toHaveLength(3);
     expect(resultText(root)).toContain("the partner on the policy claims each session under their counselling and psychotherapy benefit");
   });
 
@@ -130,39 +166,50 @@ describe("<fettle-insurance-calculator>", () => {
     const user = userEvent.setup();
     const { root, ui } = mount({ insurer: "laya", service: "youth" });
     expect(resultText(root)).toContain("Prime pays up to €50 a session, 8 sessions a year.");
-    await user.selectOptions(ui.getByLabelText("Your health insurer"), "irish_life");
+    expect(root.querySelector(".net")!.textContent).toBe("€75");
+    await user.click(ui.getByRole("radio", { name: "Irish Life" }));
     expect(resultText(root)).toContain("Irish Life covers counselling for young people through its Children Extra add-on");
   });
 
   it("says when a plan has no cover", async () => {
     const user = userEvent.setup();
     const { root, ui } = mount({ insurer: "laya" });
-    await user.selectOptions(ui.getByLabelText("Your plan"), "Simply Connect Care");
+    await user.selectOptions(ui.getByLabelText("Your Laya plan"), "Simply Connect Care");
     expect(resultText(root)).toContain("Laya Simply Connect Care doesn't list cover for individual therapy");
     expect(resultText(root)).toContain("Sessions would be €95 each.");
-    expect(root.getElementById("nBox")!.hidden).toBe(true);
+    expect(root.getElementById("estimate")!.hidden).toBe(true);
   });
 
   it("offers a Care Call for unlisted plans and insurers we don't hold", async () => {
     const user = userEvent.setup();
     const { root, ui } = mount({ insurer: "vhi" });
-    await user.selectOptions(ui.getByLabelText("Your plan"), "__unlisted__");
+    await user.selectOptions(ui.getByLabelText("Your Vhi plan"), "__unlisted__");
     expect(resultText(root)).toContain("Let's check your plan together");
+    expect(links(root)[0]).toEqual(["Book a free Care Call", "https://fettle.ie/free-consultation/"]);
     expect(links(root)[2][1]).toBe("https://my.fettle.ie/profile?insurer=vhi");
-    await user.selectOptions(ui.getByLabelText("Your health insurer"), "level_health");
+    await user.click(ui.getByRole("radio", { name: "Another insurer" }));
+    expect(root.getElementById("planBox")!.hidden).toBe(true);
+    expect(resultText(root)).toContain("We don't hold plan details for Level Health, Garda Medical Aid, POMAS or other insurers yet.");
+    expect(links(root)[1]).toEqual(["Find a therapist", "https://fettle.ie/our-therapists/"]);
+  });
+
+  it("shows an insurer from the attribute that we hold no plans for under Another insurer", () => {
+    const { root, ui } = mount({ insurer: "level-health" });
+    expect(ui.getByRole("radio", { name: "Another insurer" })).toBeChecked();
     expect(resultText(root)).toContain("We don't hold Level Health's plan details yet.");
-    expect(links(root)[0]).toEqual(["Find a therapist", "https://fettle.ie/our-therapists/"]);
   });
 
   it("tells the dataLayer which buttons were used, without insurance details", async () => {
     const user = userEvent.setup();
     const { root, ui } = mount();
-    await user.selectOptions(ui.getByLabelText("Your health insurer"), "laya");
-    await user.selectOptions(ui.getByLabelText("Your plan"), "Inspire");
+    await user.click(ui.getByRole("radio", { name: "Laya" }));
+    await user.click(ui.getByRole("button", { name: /How we worked this out/, hidden: true }));
+    await user.selectOptions(ui.getByLabelText("Your Laya plan"), "Inspire");
     root.querySelector<HTMLAnchorElement>('a[data-track="care_call"]')!.addEventListener("click", (e) => e.preventDefault());
     await user.click(within(root as unknown as HTMLElement).getByRole("link", { name: /Book a free Care Call/ }));
     expect(pushed).toEqual([
       { event: "fettle_insurance_calculator", calculator_action: "started" },
+      { event: "fettle_insurance_calculator", calculator_action: "workings_opened" },
       { event: "fettle_insurance_calculator", calculator_action: "care_call" },
     ]);
     expect(JSON.stringify(pushed)).not.toMatch(/laya|inspire/i);
