@@ -47,11 +47,11 @@ vi.mock("@/integrations/supabase/client", () => {
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "user-1" }, profile: null }) }));
 vi.mock("@/hooks/useAdmin", () => ({ useIsAdmin: () => ({ data: false }) }));
 
-function wrap(node: ReactNode) {
+function wrap(node: ReactNode, path = "/") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>{node}</MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>{node}</MemoryRouter>
     </QueryClientProvider>
   );
 }
@@ -147,6 +147,24 @@ describe("Profile › Health insurance", () => {
     await waitFor(() => expect(db.deletes).toBe(1));
     expect(await screen.findByText("Your insurance details are removed.")).toBeInTheDocument();
     expect(screen.getByLabelText("Your health insurer")).toHaveValue("");
+  });
+
+  it("fills in the answer from a calculator link for members who haven't told us", async () => {
+    const user = userEvent.setup();
+    wrap(<InsuranceCard />, "/profile?insurer=laya&plan=prime");
+    expect(await screen.findByLabelText("Your health insurer")).toHaveValue("laya");
+    expect(screen.getByLabelText("Your plan")).toHaveValue("Prime");
+    expect(screen.getByText("We've filled this in from the insurance calculator. Check it and save it to your account.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove my insurance details" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save insurance details" }));
+    await waitFor(() => expect(db.upserts[0]).toMatchObject({ insurer: "laya", plan_name: "Prime", plan_listed: true, source: "calculator" }));
+  });
+
+  it("keeps a saved answer over a calculator link", async () => {
+    db.row = { user_id: "user-1", insurer: "vhi", insurer_other: null, plan_name: "One Plan", plan_listed: true, main_policy_holder: null, renewal_month: null, source: "profile", updated_at: "2026-12-01T09:00:00Z" };
+    wrap(<InsuranceCard />, "/profile?insurer=laya&plan=Prime");
+    expect(await screen.findByLabelText("Your health insurer")).toHaveValue("vhi");
+    expect(screen.queryByText(/filled this in from the insurance calculator/)).not.toBeInTheDocument();
   });
 
   it("says when saving fails", async () => {

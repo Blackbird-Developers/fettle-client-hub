@@ -43,6 +43,26 @@ export interface ClientInsuranceRow {
 }
 
 /** A saved row as an answer, or null when it can't be read. */
+/**
+ * The answer a link from the fettle.ie insurance calculator carries
+ * (/profile?insurer=laya&plan=Prime), for members who haven't told us yet.
+ * null when the link has no insurer we know.
+ */
+export function answerFromCalculatorLink(search: string): InsuranceAnswer | null {
+  const params = new URLSearchParams(search);
+  const insurer = params.get("insurer");
+  if (!isInsurerId(insurer) || insurer === "none") return null;
+  const plan = findPlan(insurer, params.get("plan"));
+  return {
+    insurer,
+    insurerOther: null,
+    planName: plan?.name ?? null,
+    planListed: !!plan,
+    mainPolicyHolder: null,
+    renewalMonth: null,
+  };
+}
+
 export function answerFromRow(row: Partial<ClientInsuranceRow> | null | undefined): InsuranceAnswer | null {
   if (!row || !isInsurerId(row.insurer)) return null;
   return {
