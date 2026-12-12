@@ -22,6 +22,7 @@ import { SessionProgression } from "@/components/admin/SessionProgression";
 import { TherapistPay } from "@/components/admin/TherapistPay";
 import { TherapistStats } from "@/components/admin/TherapistStats";
 import { NotBookedBack } from "@/components/admin/NotBookedBack";
+import { MemberInsurance } from "@/components/admin/MemberInsurance";
 import { useIsAdmin, usePreloadAdminData } from "@/hooks/useAdmin";
 import {
   type AdminSectionId,
@@ -40,6 +41,7 @@ const SECTION_CONTENT: Record<AdminSectionId, (props: { subsectionId?: string })
   ),
   therapists: TherapistStats,
   "not-booked": NotBookedBack,
+  insurance: MemberInsurance,
   inbox: Inbox,
   availability: Availability,
   "therapist-pay": TherapistPay,

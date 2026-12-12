@@ -83,6 +83,17 @@ serve(async (req) => {
       logStep("Error fetching consents", { error: consentsError.message });
     }
 
+    // Health insurance the member told us about (insurer, plan, renewal month)
+    const { data: insurance, error: insuranceError } = await supabase
+      .from("client_insurance")
+      .select("insurer, insurer_other, plan_name, plan_listed, main_policy_holder, renewal_month, source, created_at, updated_at")
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    if (insuranceError) {
+      logStep("Error fetching insurance", { error: insuranceError.message });
+    }
+
     // Compile all user data - GDPR Article 20 compliant format
     const exportData = {
       export_date: new Date().toISOString(),
@@ -98,11 +109,13 @@ serve(async (req) => {
       profile: profile || null,
       activities: activities || [],
       consent_records: consents || [],
+      health_insurance: insurance || null,
       data_categories_collected: [
         "Account information (email, name)",
         "Session booking history",
         "Activity logs",
         "Consent records",
+        "Health insurance you told us about (insurer, plan, renewal month)",
       ],
       your_rights: {
         right_to_access: "This export fulfills your right to access your personal data",
@@ -122,6 +135,7 @@ serve(async (req) => {
       profileFound: !!profile,
       activitiesCount: activities?.length || 0,
       consentsCount: consents?.length || 0,
+      insuranceFound: !!insurance,
     });
 
     return new Response(JSON.stringify(exportData, null, 2), {
