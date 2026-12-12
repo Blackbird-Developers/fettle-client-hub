@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   type AdminInsuranceRow,
+  answerFromCalculatorLink,
   type InsuranceAnswer,
   answerFromRow,
   countByInsurer,
@@ -194,5 +195,26 @@ describe("admin rows", () => {
       { insurer: "level_health", count: 1 },
       { insurer: "none", count: 1 },
     ]);
+  });
+});
+
+describe("answerFromCalculatorLink", () => {
+  it("reads the insurer and a listed plan from the link", () => {
+    expect(answerFromCalculatorLink("?insurer=laya&plan=prime")).toEqual({
+      insurer: "laya",
+      insurerOther: null,
+      planName: "Prime",
+      planListed: true,
+      mainPolicyHolder: null,
+      renewalMonth: null,
+    });
+    expect(answerFromCalculatorLink("?insurer=level_health")).toMatchObject({ insurer: "level_health", planName: null, planListed: false });
+    expect(answerFromCalculatorLink("?insurer=vhi&plan=Made%20up")).toMatchObject({ insurer: "vhi", planName: null });
+  });
+
+  it("ignores links without an insurer we know", () => {
+    expect(answerFromCalculatorLink("")).toBeNull();
+    expect(answerFromCalculatorLink("?insurer=bupa")).toBeNull();
+    expect(answerFromCalculatorLink("?insurer=none")).toBeNull();
   });
 });
