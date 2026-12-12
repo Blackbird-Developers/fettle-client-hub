@@ -222,3 +222,88 @@ describe("<fettle-insurance-calculator>", () => {
     expect(fine.querySelector("a")!.getAttribute("href")).toBe("https://www.layahealthcare.ie/productsandservices/plan/scheme/prime");
   });
 });
+
+describe('<fettle-insurance-calculator layout="compact">', () => {
+  const status = (root: ShadowRoot) => root.getElementById("status")!.textContent!.replace(/\s+/g, " ").trim();
+  const ctaLinks = (root: ShadowRoot) =>
+    Array.from(root.querySelectorAll<HTMLAnchorElement>("#ctas a")).map((a) => [a.textContent!.trim(), a.getAttribute("href")]);
+
+  it("shows the short card for an insurer's page: Laya Prime, €55 a session after claiming", () => {
+    const { root, ui } = mount({ insurer: "laya", layout: "compact", "book-href": "#book-therapy" });
+    expect(root.querySelector("h2")!.textContent).toBe("On a Laya plan?");
+    expect(root.querySelector('input[name="insurer"]')).toBeNull();
+    expect(root.querySelector("#prices")).toBeNull();
+    expect(ui.getByLabelText("Your Laya plan")).toBe(root.getElementById("plan"));
+    expect((root.getElementById("plan") as HTMLSelectElement).selectedOptions[0].textContent).toBe("Prime");
+    expect(root.querySelector(".net")!.textContent).toBe("€55");
+    expect(status(root)).toBe("€55a session after claiming Laya pays back up to €40 of each €95 session, for up to 20 sessions a year.");
+    expect(ctaLinks(root)).toEqual([
+      ["Book with a therapist Laya recognises", "#book-therapy"],
+      ["Not sure of your plan? Book a free Care Call", "https://fettle.ie/free-consultation/"],
+    ]);
+    expect(root.getElementById("fine")!.textContent).toBe(
+      "An estimate from Laya's published benefits, last checked 10 December 2026. Laya decides each claim."
+    );
+  });
+
+  it("opens the breakdown and switches session type", async () => {
+    const user = userEvent.setup();
+    const { root, ui } = mount({ insurer: "laya", layout: "compact" });
+    const toggle = ui.getByRole("button", { name: "Show the breakdown" });
+    await user.click(toggle);
+    expect(toggle).toHaveTextContent("Hide the breakdown");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(rows(root)).toEqual([
+      ["20 sessions at €95", "€1,900"],
+      ["Back from Laya", "−€790"],
+      ["You pay in a year", "€1,110"],
+    ]);
+    expect(root.getElementById("notes")!.textContent).toContain("The first €10 of refunds goes to the plan's yearly excess.");
+    await user.click(ui.getByRole("radio", { name: "Youth 11 to 17" }));
+    expect(root.querySelector(".chip.on")!.textContent).toBe("Youth 11 to 17");
+    expect(root.querySelector(".net")!.textContent).toBe("€75");
+    expect(status(root)).toContain("Laya pays back up to €50 of each €125 session, for up to 8 sessions a year.");
+  });
+
+  it("uses percent cover, the Vhi online rule and the directory when there's no book-href", async () => {
+    const user = userEvent.setup();
+    const ir = mount({ insurer: "irish-life", layout: "compact" });
+    expect(status(ir.root)).toBe("€47.50a session after claiming Irish Life pays back €47.50 of each €95 session, for up to 12 sessions a year.");
+    expect(ctaLinks(ir.root)[0]).toEqual(["Book with a therapist Irish Life recognises", "https://fettle.ie/our-therapists/?insurance=irish-life"]);
+    await user.click(ir.ui.getByRole("radio", { name: "Youth 11 to 17" }));
+    expect(status(ir.root)).toContain("We can't estimate this one");
+    const vhi = mount({ insurer: "vhi", layout: "compact" });
+    expect(status(vhi.root)).toContain("Vhi only refunds online sessions if your plan's table of benefits includes them");
+  });
+
+  it("handles unlisted plans and plans with no cover", async () => {
+    const user = userEvent.setup();
+    const { root, ui } = mount({ insurer: "laya", layout: "compact" });
+    await user.selectOptions(ui.getByLabelText("Your Laya plan"), "__unlisted__");
+    expect(status(root)).toBe("Let's check your plan togetherOn a free Care Call we'll go through what your plan pays back for therapy.");
+    expect(root.getElementById("estimate")!.hidden).toBe(true);
+    await user.selectOptions(ui.getByLabelText("Your Laya plan"), "Simply Connect Care");
+    expect(status(root)).toContain("Laya Simply Connect Care doesn't list cover for individual therapy");
+    expect(ctaLinks(root)[0][0]).toBe("Book with a therapist Laya recognises");
+  });
+
+  it("falls back to the full calculator without an insurer we hold plans for", () => {
+    const { root } = mount({ insurer: "level-health", layout: "compact" });
+    expect(root.querySelector("h2")!.textContent).toBe("What does a session cost once you've claimed?");
+  });
+
+  it("tells the dataLayer about the booking button, without insurance details", async () => {
+    const user = userEvent.setup();
+    const { root, ui } = mount({ insurer: "vhi", layout: "compact", "book-href": "#book-therapy" });
+    await user.selectOptions(ui.getByLabelText("Your Vhi plan"), "Health Access");
+    await user.click(ui.getByRole("button", { name: "Show the breakdown", hidden: true }));
+    root.querySelector<HTMLAnchorElement>('a[data-track="book_here"]')!.addEventListener("click", (e) => e.preventDefault());
+    await user.click(ui.getByRole("link", { name: /Book with a therapist/ }));
+    expect(pushed).toEqual([
+      { event: "fettle_insurance_calculator", calculator_action: "started" },
+      { event: "fettle_insurance_calculator", calculator_action: "workings_opened" },
+      { event: "fettle_insurance_calculator", calculator_action: "book_here" },
+    ]);
+    expect(JSON.stringify(pushed)).not.toMatch(/vhi|health access/i);
+  });
+});

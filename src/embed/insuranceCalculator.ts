@@ -6,6 +6,11 @@
 //
 // insurer (optional) picks an insurer to start with: laya, vhi or irish-life.
 // service (optional) picks individual, couples or youth.
+// layout="compact" (optional, with an insurer we hold plans for) shows the
+//   short card for an insurer's own page: plan, cost a session after claiming
+//   and a button to the page's booking calendar.
+// book-href (optional, compact only) is where that button goes, e.g.
+//   "#book-therapy"; without it the button opens the therapist directory.
 //
 // Layout "A, answer first" (Dec 2026): the answer is what a session costs after
 // claiming, with the insurer's share beside it; the price options sit under it
@@ -142,6 +147,8 @@ interface State {
 
 export class FettleInsuranceCalculator extends HTMLElement {
   private root: ShadowRoot;
+  /** The short card for an insurer's own page (layout="compact"). */
+  private compact = false;
   private state: State = {
     service: "individual",
     insurer: "",
@@ -164,6 +171,14 @@ export class FettleInsuranceCalculator extends HTMLElement {
     if (service) this.state.service = service;
     this.state.insurer = normaliseInsurer(this.getAttribute("insurer"));
     this.state.plan = this.defaultPlan();
+    this.compact = this.getAttribute("layout") === "compact" && !!this.insurer()?.plans.length;
+    if (this.compact) {
+      this.buildCompact();
+      this.renderPlans();
+      this.resetSessions();
+      this.renderResult();
+      return;
+    }
     this.build();
     this.renderInsurers();
     this.renderPlans();
@@ -207,7 +222,8 @@ export class FettleInsuranceCalculator extends HTMLElement {
   private resetSessions() {
     if (this.state.sessionsChosen) return;
     this.state.sessions = suggestedSessions(this.cover(), this.fee(), this.plan()?.outpatientLimit).sessions;
-    this.$<HTMLInputElement>("n").value = String(this.state.sessions);
+    const n = this.root.getElementById("n") as HTMLInputElement | null;
+    if (n) n.value = String(this.state.sessions);
   }
 
   private start() {
@@ -380,7 +396,8 @@ export class FettleInsuranceCalculator extends HTMLElement {
       : "";
     select.value = this.state.plan;
     this.$("planLabel").textContent = hasPlans ? `Your ${insurer!.short} plan` : "Your plan";
-    this.$("planHint").textContent = hasPlans ? `It's on your membership card or in the ${insurer!.short} app.` : "";
+    const hint = this.root.getElementById("planHint");
+    if (hint) hint.textContent = hasPlans ? `It's on your membership card or in the ${insurer!.short} app.` : "";
   }
 
   private renderPrices() {
@@ -406,6 +423,7 @@ export class FettleInsuranceCalculator extends HTMLElement {
   }
 
   private renderResult() {
+    if (this.compact) return this.renderCompactResult();
     const insurer = this.insurer();
     const plan = this.plan();
     const cover = this.cover();
@@ -511,6 +529,137 @@ export class FettleInsuranceCalculator extends HTMLElement {
     this.$("notes").innerHTML = notes.map((n) => `<li>${esc(n)}</li>`).join("");
 
     ctas.innerHTML = this.ctas(insurer, plan, true);
+  }
+
+  // ---- compact card (layout="compact") -----------------------------------
+
+  private buildCompact() {
+    const insurer = this.insurer()!;
+    const services = SERVICES.map(
+      (s) => `<label class="chip"><input class="sr" type="radio" name="service" value="${s.id}"><span>${esc(s.label)}</span></label>`
+    ).join("");
+    this.root.innerHTML = `<style>${CALCULATOR_CSS}</style>
+<section class="card compact" aria-labelledby="title">
+  <div>
+    <h2 id="title">On a ${esc(insurer.short)} plan?</h2>
+    <p class="lede">Pick yours to see what a session costs after claiming.</p>
+  </div>
+  <fieldset>
+    <legend class="sr-text">Type of session</legend>
+    <div class="chips" id="services">${services}</div>
+  </fieldset>
+  <div id="planBox">
+    <label for="plan" id="planLabel">Your plan</label>
+    <select id="plan"></select>
+  </div>
+  <div class="answer" id="result">
+    <div id="status" aria-live="polite"></div>
+    <div id="estimate">
+      <button type="button" class="toggle" id="more" aria-expanded="false" aria-controls="workings">Show the breakdown</button>
+      <div id="workings" hidden>
+        <dl class="rows" id="rows"></dl>
+        <ul class="notes" id="notes"></ul>
+      </div>
+    </div>
+  </div>
+  <div class="ctas" id="ctas"></div>
+  <p class="fine" id="fine"></p>
+</section>`;
+
+    this.root.querySelectorAll<HTMLInputElement>('input[name="service"]').forEach((input) =>
+      input.addEventListener("change", () => {
+        if (input.value === this.state.service) return;
+        this.start();
+        this.state.service = input.value as Service;
+        this.renderServices();
+        this.resetSessions();
+        this.renderResult();
+      })
+    );
+    this.$<HTMLSelectElement>("plan").addEventListener("change", (e) => {
+      this.start();
+      this.state.plan = (e.target as HTMLSelectElement).value;
+      this.resetSessions();
+      this.renderResult();
+    });
+    this.$("more").addEventListener("click", () => {
+      const workings = this.$("workings");
+      workings.hidden = !workings.hidden;
+      this.$("more").setAttribute("aria-expanded", String(!workings.hidden));
+      this.$("more").textContent = workings.hidden ? "Show the breakdown" : "Hide the breakdown";
+      if (!workings.hidden && !this.state.workingsSeen) {
+        this.state.workingsSeen = true;
+        track("workings_opened");
+      }
+    });
+    this.$("ctas").addEventListener("click", (e) => {
+      const link = (e.target as Element).closest<HTMLAnchorElement>("a[data-track]");
+      if (link) track(link.dataset.track!);
+    });
+    this.renderServices();
+  }
+
+  private renderCompactResult() {
+    const insurer = this.insurer()!;
+    const plan = this.plan();
+    const cover = this.cover();
+    const service = SERVICES.find((s) => s.id === this.state.service)!;
+    const fee = this.fee();
+    const status = this.$("status");
+    this.$("estimate").hidden = true;
+
+    const bookHref = this.getAttribute("book-href");
+    const directory = DIRECTORY_FILTER[insurer.id];
+    const href = bookHref || `${SITE_URL}/our-therapists/${directory ? `?insurance=${directory}` : ""}`;
+    this.$("ctas").innerHTML = `<a class="btn" data-track="${bookHref ? "book_here" : "see_therapists"}" href="${esc(href)}">Book with a therapist ${esc(insurer.short)} recognises</a>
+<a class="lnk" data-track="care_call" href="${SITE_URL}/free-consultation/">Not sure of your plan? Book a free Care Call</a>`;
+    this.$("fine").textContent = `An estimate from ${insurer.short}'s published benefits, last checked ${checkedOnText()}. ${insurer.short} decides each claim.`;
+
+    const message = (title: string, text: string) => {
+      status.innerHTML = `<p class="msg-title">${title}</p><p class="msg">${text}</p>`;
+    };
+    if (!plan) {
+      return message("Let's check your plan together", "On a free Care Call we'll go through what your plan pays back for therapy.");
+    }
+    if (cover === false) {
+      return message(
+        `${esc(insurer.short)} ${esc(plan.name)} doesn't list cover for ${esc(service.noun)}`,
+        `Sessions are ${esc(euro(cents(fee)))} each. Think your plan covers it? We'll check with you on a free Care Call.`
+      );
+    }
+    if (cover === null) {
+      return message(
+        "We can't estimate this one",
+        this.state.service === "youth" && insurer.id === "irish_life"
+          ? "Irish Life covers counselling for young people through its Children Extra add-on, which isn't in our data. Check your table of cover."
+          : `We don't have ${esc(insurer.short)}'s cover for ${esc(service.noun)} on this plan. Check your table of benefits.`
+      );
+    }
+
+    const e = estimateClaims(cover, fee, this.state.sessions, { excess: plan.excess, outpatientLimit: plan.outpatientLimit });
+    const refund = refundPerSession(cover, fee);
+    const refundText = cover.kind === "fixed" ? `up to ${euro(refund)}` : euro(refund);
+    const visits = cover.visits ? `, for up to ${plural(cover.visits, "session")} a year` : "";
+    const vhi =
+      insurer.id === "vhi"
+        ? `<p class="callout">Vhi only refunds online sessions if your plan's table of benefits includes them, so check with Vhi on ${esc(insurer.phone)} before you rely on this.</p>`
+        : "";
+    status.innerHTML = `<p class="headline"><span class="net">${esc(euro(cents(fee - refund)))}</span><span class="per">a session after claiming</span></p>
+<p class="pays">${esc(insurer.short)} pays back ${esc(refundText)} of each ${esc(euro(cents(fee)))} session${esc(visits)}.</p>${vhi}`;
+
+    this.$("estimate").hidden = false;
+    this.$("rows").innerHTML = `<dt>${esc(plural(e.sessions, "session"))} at ${esc(euro(cents(fee)))}</dt><dd>${esc(euro(e.paid))}</dd>
+<dt>Back from ${esc(insurer.short)}</dt><dd>${e.total ? "&minus;" : ""}${esc(euro(e.total))}</dd>
+<dt class="tot">You pay in a year</dt><dd class="tot">${esc(euro(e.net))}</dd>`;
+    const notes: string[] = [];
+    if (e.excessUsed) notes.push(`The first ${euro(e.excessUsed)} of refunds goes to the plan's yearly excess.`);
+    if (e.limitedBy !== null) notes.push(`The plan's yearly limit of ${euro(e.limitedBy)} caps the refund.`);
+    if (this.state.service === "couples")
+      notes.push("There's no separate couples benefit: the partner on the policy claims each session under their counselling and psychotherapy benefit.");
+    const recognition = recognitionText(insurer);
+    if (recognition) notes.push(recognition);
+    notes.push(`After each session, ask our care team for a receipt to send to ${insurer.short}.`);
+    this.$("notes").innerHTML = notes.map((n) => `<li>${esc(n)}</li>`).join("");
   }
 
   /** With an estimate the main button finds a therapist; otherwise it books a Care Call. */
