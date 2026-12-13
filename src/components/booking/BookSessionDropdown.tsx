@@ -12,6 +12,7 @@ import { BookingModal, SessionCategory } from '@/components/booking/BookingModal
 import { PackageBookingModal } from '@/components/booking/PackageBookingModal';
 import { CalendarPlus, Plus, ChevronDown, User, Gift, Users, Heart, Zap, ClipboardCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { SESSION_BUNDLES, formatEuro, maxBundleSaving } from '@/lib/sessionBundles';
 import { useNextAvailable, formatNextAvailableShort } from '@/hooks/useNextAvailable';
 
 /** Compact "Next available: ..." line shown under a session category item. */
@@ -146,7 +147,7 @@ export function BookSessionDropdown({
             <Gift className="h-4 w-4 mr-3 text-success" />
             <div className="flex flex-col">
               <span className="font-medium">Session Bundles</span>
-              <span className="text-xs text-muted-foreground">Save up to 25%</span>
+              <span className="text-xs text-muted-foreground">Save up to {formatEuro(maxBundleSaving(SESSION_BUNDLES))}</span>
             </div>
           </DropdownMenuItem>
         </DropdownMenuContent>

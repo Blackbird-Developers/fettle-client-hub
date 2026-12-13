@@ -20,12 +20,21 @@ export interface SessionBundle {
   sessions: number;
   sessionDuration: number;
   price: number;
+  /** Price of one session of this kind bought on its own. */
   individualPrice: number;
+  /** Euro saved against buying the sessions one at a time; worked out, never typed in. */
   savings: number;
   popular: boolean;
 }
 
-export const SESSION_BUNDLES: SessionBundle[] = [
+type BundleDefinition = Omit<SessionBundle, 'savings'>;
+
+/** Euro saved by the bundle against single sessions, to the cent. */
+export function bundleSaving(bundle: Pick<SessionBundle, 'sessions' | 'price' | 'individualPrice'>): number {
+  return Math.round((bundle.sessions * bundle.individualPrice - bundle.price) * 100) / 100;
+}
+
+const BUNDLE_DEFINITIONS: BundleDefinition[] = [
   {
     id: 1122832,
     category: 'individual',
@@ -34,7 +43,6 @@ export const SESSION_BUNDLES: SessionBundle[] = [
     sessionDuration: 50,
     price: 271.50,
     individualPrice: 95,
-    savings: 13.50,
     popular: false
   },
   {
@@ -45,7 +53,6 @@ export const SESSION_BUNDLES: SessionBundle[] = [
     sessionDuration: 50,
     price: 528,
     individualPrice: 95,
-    savings: 42,
     popular: true
   },
   {
@@ -56,7 +63,6 @@ export const SESSION_BUNDLES: SessionBundle[] = [
     sessionDuration: 50,
     price: 765,
     individualPrice: 95,
-    savings: 90,
     popular: false
   },
   {
@@ -67,7 +73,6 @@ export const SESSION_BUNDLES: SessionBundle[] = [
     sessionDuration: 60,
     price: 325,
     individualPrice: 125,
-    savings: 50,
     popular: false
   },
   {
@@ -78,7 +83,6 @@ export const SESSION_BUNDLES: SessionBundle[] = [
     sessionDuration: 60,
     price: 550,
     individualPrice: 125,
-    savings: 75,
     popular: true
   },
   {
@@ -89,7 +93,6 @@ export const SESSION_BUNDLES: SessionBundle[] = [
     sessionDuration: 60,
     price: 345,
     individualPrice: 135,
-    savings: 60,
     popular: false
   },
   {
@@ -100,10 +103,30 @@ export const SESSION_BUNDLES: SessionBundle[] = [
     sessionDuration: 60,
     price: 575,
     individualPrice: 135,
-    savings: 100,
     popular: true
   },
 ];
+
+export const SESSION_BUNDLES: SessionBundle[] = BUNDLE_DEFINITIONS.map((bundle) => ({
+  ...bundle,
+  savings: bundleSaving(bundle),
+}));
+
+/** The biggest euro saving among these bundles, for "Save up to …" copy. */
+export function maxBundleSaving(bundles: SessionBundle[]): number {
+  return bundles.reduce((max, bundle) => Math.max(max, bundle.savings), 0);
+}
+
+/** The lowest price per session among these bundles, for "from …/session" copy. */
+export function lowestPerSessionPrice(bundles: SessionBundle[]): number {
+  return bundles.reduce((min, bundle) => Math.min(min, bundle.price / bundle.sessions), Infinity);
+}
+
+export function bundlesInCategory(category: PackageCategory): SessionBundle[] {
+  return SESSION_BUNDLES.filter((bundle) => bundle.category === category).sort(
+    (a, b) => a.sessions - b.sessions
+  );
+}
 
 /** Euro amount for display: "€528", "€271.50", "€13.50". */
 export function formatEuro(amount: number): string {

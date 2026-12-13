@@ -20,6 +20,7 @@ import {
   Trophy,
   type LucideIcon,
 } from "lucide-react";
+import { bundlesInCategory, formatEuro, maxBundleSaving } from "@/lib/sessionBundles";
 
 export type HelpCategory =
   | "getting-started"
@@ -439,7 +440,7 @@ export const helpArticles: HelpArticle[] = [
     category: "packages",
     icon: Package,
     summary:
-      "Packages let you buy several sessions at once and save up to 19%.",
+      `Packages let you buy several sessions at once and save up to ${formatEuro(maxBundleSaving(bundlesInCategory("individual")))}.`,
     intro:
       "If you plan to have more than one or two sessions, buying a package upfront is cheaper than paying per session. Here's exactly how they work.",
     sections: [
