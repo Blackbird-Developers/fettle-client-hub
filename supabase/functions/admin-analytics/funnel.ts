@@ -6,19 +6,26 @@
 // under Vitest (funnel.test.ts) and its types are shared with the browser.
 //
 // How a session is counted:
-//   - Each session is placed at the furthest stage it reached. A stage it
-//     skipped on the way ("Who it's for" for one-service therapists, the plan
-//     for psychologists, "About you" for returning hub clients) counts as
-//     passed, so skipped steps never look like drop-offs.
+//   - Each visit belongs to one booking form: its first booking_flow (the
+//     booking popup, a service page calendar, a therapist profile, the quiz v2
+//     wizard, the hub, ...). See sessionForm().
+//   - Each form has its own steps, in its own order (formSteps()): the booking
+//     wizard (quiz v2 and the hub) has Date & time before the plan, the popup
+//     and the Our Therapists engine have the plan first, and the widgets
+//     record fewer steps. Only a form's own steps are shown and counted.
+//   - Each session is placed at the furthest step of its form it reached. A
+//     step it skipped on the way ("Who it's for" for one-service therapists,
+//     the plan for psychologists, "About you" for returning hub clients)
+//     counts as passed, so skipped steps never look like drop-offs.
+//   - With visits from forms whose steps differ, only the steps every form
+//     has are shown: opened, reached payment, booked.
 //   - "Book Now clicks" (the /our-therapists card) are not a stage: many
-//     visitors land on the booking page straight from ads or links.
+//     visitors land on the booking page straight from ads or links. They
+//     open the booking wizard, so they count for it.
 //   - Booked = a session booked (booking_completed / the Done step) or a
 //     bundle bought in the hub after the website's hand-off.
 //   - Test runs (?mock=1, /book-a-session-v1/, local dev) are already left
 //     out by the SQL.
-//   - Each visit belongs to one booking form: its first booking_flow (the
-//     booking popup, a service page calendar, a therapist profile, the quiz v2
-//     wizard, the hub, ...). See sessionForm().
 
 import { addDays } from "../admin-customer-insights/logic.ts";
 import { type DateRange, daysInRange, dublinDate, isDate, weekStart } from "./logic.ts";
@@ -224,7 +231,247 @@ const FORM_NAME = /^[a-z0-9_]{1,64}$/;
 export function sessionForm(s: FunnelSession): string {
   const flow = s.bookingFlow?.toLowerCase();
   if (!flow) return UNKNOWN_FORM;
+  // Book Now on an /our-therapists card goes to the booking wizard
+  // (/book-a-session/). The site tracker (snippet 69) tags that click with the
+  // Our Therapists engine's name, so without this the wizard visit it starts
+  // would count for the engine ("Book Earliest Available") instead.
+  if (flow === THERAPISTS_FORM && s.markers.includes("booking_page_redirect")) return QUIZ_V2;
   return flow.startsWith(QUIZ_V2) ? QUIZ_V2 : flow;
+}
+
+const THERAPISTS_FORM = "website_therapists";
+
+/** Forms that Book Now clicks lead to (unknown: clicks before 11 December 2026 had no booking_flow). */
+const BOOK_NOW_FORMS = new Set([QUIZ_V2, UNKNOWN_FORM]);
+
+// ---------------------------------------------------------------------------
+// Steps per booking form
+// ---------------------------------------------------------------------------
+
+/** Which steps a form has. Forms with the same steps share a set; "shared" is the mixed view. */
+export type StepSetId =
+  | "wizard"
+  | "popup"
+  | "therapists"
+  | "service"
+  | "insurer"
+  | "profile"
+  | "assessment"
+  | "other"
+  | "free_call"
+  | "shared";
+
+export interface FunnelStep {
+  id: string;
+  label: string;
+  /** Markers that prove a visit reached this step. */
+  markers: readonly string[];
+  /** Shown only once a visit in the period has recorded it (the tracker doesn't send it yet). */
+  untilRecorded?: boolean;
+}
+
+export interface StepSet {
+  id: StepSetId;
+  /** In the order the visitor sees them. The first is "opened", the last "booked". */
+  steps: readonly FunnelStep[];
+  /** marker → step id: the screen whose time that marker's step_seconds is. */
+  timed: Readonly<Record<string, string>>;
+  /** A timed marker listed here counts only for visits that also have the marker given. */
+  timedIf?: Readonly<Record<string, string>>;
+}
+
+/** The hub's booking wizard and the website's quiz v2 wizard it was modelled on (the same event names). */
+const WIZARD: StepSet = {
+  id: "wizard",
+  steps: FUNNEL_STAGES.map((id) => ({
+    id,
+    label: STAGE_LABELS[id],
+    markers: Object.keys(MARKER_STAGE).filter((m) => MARKER_STAGE[m] === id),
+  })),
+  timed: TIMED_STAGE,
+};
+
+// The website widgets, as the site tracker (Code Snippet 69, booking-tracker/
+// in the project folder) reports them. A step is listed only if the widget
+// sends an event for it.
+
+/**
+ * The booking popup (website_quiz), opened from the header's Explore Pathways
+ * menu, the service pages, pricing, a therapist card or the matching quiz:
+ * Plans → Time → Details → Payment. A bundle sends the visitor to My Fettle
+ * from the plans. The Details screen sends no event yet.
+ */
+const POPUP: StepSet = {
+  id: "popup",
+  steps: [
+    { id: "opened", label: "Opened the popup", markers: ["booking_page_view", "step:topics"] },
+    { id: "plan", label: "Chose a plan", markers: ["booking_plan_selected", "booking_bundle_handoff"] },
+    { id: "slot", label: "Date & time", markers: ["step:slot", "booking_no_availability"] },
+    { id: "time", label: "Picked a time", markers: ["booking_time_selected"] },
+    { id: "details", label: "Your details", markers: ["step:details"], untilRecorded: true },
+    { id: "pay", label: "Payment form", markers: ["booking_payment_initiated", "step:pay"] },
+    { id: "paid", label: "Pressed Pay", markers: ["booking_payment_submitted", "booking_payment_failed"] },
+    { id: "booked", label: "Booked", markers: ["booking_completed"] },
+  ],
+  timed: {
+    booking_page_view: "opened",
+    "step:topics": "opened",
+    "step:slot": "slot",
+    "step:details": "details",
+    "step:pay": "pay",
+    booking_payment_failed: "pay",
+    booking_payment_submitted: "paid",
+  },
+  // Without a Details event the calendar's time runs on to Pressed Pay.
+  timedIf: { "step:slot": "step:details" },
+};
+
+/** The Our Therapists booking engine (Book Earliest Available): plan, date, time, details, review, payment. */
+const THERAPISTS: StepSet = {
+  id: "therapists",
+  steps: [
+    { id: "opened", label: "Opened the booking form", markers: ["booking_page_view"] },
+    { id: "plan", label: "Choose a plan", markers: ["step:plan", "booking_plan_selected"] },
+    { id: "slot", label: "Date & time", markers: ["step:slot", "booking_time_selected"] },
+    { id: "details", label: "Your details", markers: ["step:details", "booking_details_submitted"] },
+    { id: "review", label: "Review", markers: ["step:review"] },
+    { id: "pay", label: "Payment form", markers: ["step:pay", "booking_payment_initiated"] },
+    { id: "paid", label: "Pressed Pay", markers: ["booking_payment_submitted", "booking_payment_failed"] },
+    { id: "booked", label: "Booked", markers: ["booking_completed"] },
+  ],
+  timed: {
+    booking_page_view: "opened",
+    "step:plan": "plan",
+    "step:slot": "slot",
+    "step:details": "details",
+    "step:review": "review",
+    "step:pay": "pay",
+    booking_payment_failed: "pay",
+    booking_payment_submitted: "paid",
+  },
+};
+
+/**
+ * The service page calendars: counted from the first step that sends an
+ * event (a time picked from the banner, or the details sent; times picked in
+ * the calendar itself send none). Pressed Pay is sent for wallets only.
+ */
+const SERVICE: StepSet = {
+  id: "service",
+  steps: [
+    { id: "opened", label: "Started booking", markers: ["booking_page_view", "booking_time_selected"] },
+    { id: "details", label: "Sent their details", markers: ["booking_details_submitted"] },
+    { id: "pay", label: "Payment form", markers: ["booking_payment_initiated"] },
+    { id: "booked", label: "Booked", markers: ["booking_completed"] },
+  ],
+  timed: {},
+};
+
+/** The insurer pages: counted from the time picked. Pressed Pay is sent for wallets only. */
+const INSURER: StepSet = {
+  id: "insurer",
+  steps: [
+    { id: "opened", label: "Picked a time", markers: ["booking_page_view", "booking_time_selected"] },
+    { id: "details", label: "Sent their details", markers: ["booking_details_submitted"] },
+    { id: "pay", label: "Payment form", markers: ["booking_payment_initiated"] },
+    { id: "booked", label: "Booked", markers: ["booking_completed"] },
+  ],
+  timed: {},
+};
+
+/** The therapist profile calendars send no step events: the window opening, the payment form loading, the booking. */
+const PROFILE: StepSet = {
+  id: "profile",
+  steps: [
+    { id: "opened", label: "Opened the calendar", markers: ["booking_page_view"] },
+    { id: "pay", label: "Payment form", markers: ["booking_payment_initiated"] },
+    { id: "booked", label: "Booked", markers: ["booking_completed"] },
+  ],
+  timed: {},
+};
+
+/** The assessment pages: details, payment, Pay pressed, booked. */
+const ASSESSMENT: StepSet = {
+  id: "assessment",
+  steps: [
+    { id: "opened", label: "Your details", markers: ["booking_page_view", "step:details"] },
+    { id: "pay", label: "Payment form", markers: ["booking_payment_initiated"] },
+    { id: "paid", label: "Pressed Pay", markers: ["booking_payment_submitted", "booking_payment_failed"] },
+    { id: "booked", label: "Booked", markers: ["booking_completed"] },
+  ],
+  timed: { booking_payment_submitted: "paid" },
+};
+
+/** Any other form that books (the match quiz, ...): only the booking is reported. */
+const OTHER: StepSet = {
+  id: "other",
+  steps: [
+    { id: "opened", label: "Opened a booking form", markers: ["booking_page_view"] },
+    { id: "booked", label: "Booked", markers: ["booking_completed"] },
+  ],
+  timed: {},
+};
+
+/** The free care call page reports only the call booked, never a funnel. */
+const FREE_CALL: StepSet = { id: "free_call", steps: [], timed: {} };
+
+/** Visits from forms with different steps: only what every form has. Counted by each visit's own form. */
+const SHARED: StepSet = {
+  id: "shared",
+  steps: [
+    { id: "opened", label: "Opened a booking form", markers: [] },
+    { id: "pay", label: "Reached payment", markers: [] },
+    { id: "booked", label: "Booked", markers: [] },
+  ],
+  timed: {},
+};
+
+const FORM_STEPS: Record<string, StepSet> = {
+  website_quiz: POPUP,
+  [THERAPISTS_FORM]: THERAPISTS,
+  website_service: SERVICE,
+  website_insurer: INSURER,
+  website_profile: PROFILE,
+  website_assessment: ASSESSMENT,
+  website_other: OTHER,
+  [FREE_CALL_FORM]: FREE_CALL,
+};
+
+/** A form's steps, as sessionForm() names it. Quiz v2, the hub and older visits use the wizard's. */
+export function formSteps(form: string): StepSet {
+  return FORM_STEPS[form] ?? WIZARD;
+}
+
+/** Index of the furthest step reached, or -1 for a visit that never opened a booking form. */
+function furthestIn(steps: readonly FunnelStep[], markers: string[]): number {
+  if (!markers.some((m) => m === "booking_page_view" || m.startsWith("step:"))) return -1;
+  let best = -1;
+  steps.forEach((step, i) => {
+    if (step.markers.some((m) => markers.includes(m))) best = i;
+  });
+  return best;
+}
+
+interface Milestones {
+  opened: boolean;
+  /** Reached the payment form (or booked, for a form that reports no payment form). */
+  pay: boolean;
+  booked: boolean;
+}
+
+/** What every form has, counted by the visit's own form. */
+function milestones(s: FunnelSession): Milestones {
+  const { steps } = formSteps(sessionForm(s));
+  const furthest = furthestIn(steps, s.markers);
+  const at = (id: string) => {
+    const i = steps.findIndex((step) => step.id === id);
+    return i >= 0 && furthest >= i;
+  };
+  return {
+    opened: furthest >= 0,
+    pay: steps.some((step) => step.id === "pay") ? at("pay") : at("booked"),
+    booked: at("booked"),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -299,7 +546,8 @@ function matches(s: FunnelSession, f: FunnelFilters, ignore: keyof FunnelFilters
 // ---------------------------------------------------------------------------
 
 export interface StageCount {
-  stage: FunnelStage;
+  /** The step's id in its form's steps (a FunnelStage for the wizard). */
+  stage: string;
   label: string;
   /** Sessions that reached this stage or further. */
   sessions: number;
@@ -348,15 +596,26 @@ export interface FunnelPoint {
 export interface FunnelReport {
   sessions: number;
   bookNowClicks: number;
+  /**
+   * Whether Book Now clicks lead to what's shown: not for a form they don't
+   * open, nor for the hub. Missing from older admin-analytics (it was always shown).
+   */
+  bookNowApplies: boolean;
+  /**
+   * Whose steps `stages` are: the form filtered to, the one form all the
+   * visits used, or "shared" (only the steps every form has) when they used
+   * forms with different steps. Missing from older admin-analytics (wizard).
+   */
+  stepSet: StepSetId;
   stages: StageCount[];
   /**
    * The step most visitors leave on: the biggest share of those who reached
    * `stage` and never reached `next`.
    */
   biggestDrop: {
-    stage: FunnelStage;
+    stage: string;
     label: string;
-    next: FunnelStage;
+    next: string;
     nextLabel: string;
     lost: number;
     lostPct: number;
@@ -364,6 +623,7 @@ export interface FunnelReport {
   /**
    * Visitors whose furthest step was Date & time, split by what they did
    * there. Hub visits before 1 December 2026 count as "didn't pick a time".
+   * All 0 when the steps shown have no Date & time.
    */
   slotExits: { left: number; freeCall: number; pickedTime: number; noTimes: number; noPick: number };
   /**
@@ -391,24 +651,33 @@ export interface FunnelReport {
 
 const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : null);
 
-function reached(s: FunnelSession, stage: FunnelStage): boolean {
-  const furthest = furthestStage(s.markers);
-  return furthest !== null && stageIndex(furthest) >= stageIndex(stage);
-}
-
 function countBy<T extends string>(items: T[]): { key: T; n: number }[] {
   const m = new Map<T, number>();
   for (const k of items) m.set(k, (m.get(k) ?? 0) + 1);
   return [...m].map(([key, n]) => ({ key, n })).sort((a, b) => b.n - a.n || a.key.localeCompare(b.key));
 }
 
-/** Average and median time on a stage, over the visits that have one. */
-function stageTime(sessions: FunnelSession[], stage: FunnelStage): StageCount["time"] {
+/**
+ * Whose steps to show: the form filtered to, else the one set of steps all
+ * the opened visits share, else only what every form has.
+ */
+function viewSteps(opened: FunnelSession[], form: string | null): StepSet {
+  if (form) return formSteps(form);
+  const sets = new Set(opened.map((s) => formSteps(sessionForm(s))));
+  if (sets.size === 0) return WIZARD;
+  return sets.size === 1 ? [...sets][0] : SHARED;
+}
+
+/** Average and median time on a step, over the visits that have one. */
+function stageTime(sessions: FunnelSession[], set: StepSet, stepId: string): StageCount["time"] {
   const times: number[] = [];
   for (const s of sessions) {
     let total = 0;
     for (const [marker, secs] of Object.entries(s.stepSeconds ?? {})) {
-      if (TIMED_STAGE[marker] === stage) total += secs;
+      if (set.timed[marker] !== stepId) continue;
+      const needs = set.timedIf?.[marker];
+      if (needs && !s.markers.includes(needs)) continue;
+      total += secs;
     }
     if (total > 0) times.push(total);
   }
@@ -425,33 +694,55 @@ function stageTime(sessions: FunnelSession[], stage: FunnelStage): StageCount["t
 export function funnelReport(all: FunnelSession[], params: FunnelParams): FunnelReport {
   const inPeriod = all.filter((s) => inRange(s, params.range));
   const sessions = inPeriod.filter((s) => matches(s, params.filters));
-  const opened = sessions.filter((s) => reached(s, "opened"));
+
+  // Opened, reached payment and booked, each by the visit's own form.
+  const own = new Map<FunnelSession, Milestones>();
+  const ms = (s: FunnelSession) => {
+    let m = own.get(s);
+    if (!m) {
+      m = milestones(s);
+      own.set(s, m);
+    }
+    return m;
+  };
+  const opened = sessions.filter((s) => ms(s).opened);
+
+  // The steps shown. A step the tracker doesn't send yet appears once a visit has it.
+  const set = viewSteps(opened, params.filters.form);
+  const steps = set.steps.filter((step) => !step.untilRecorded || opened.some((s) => step.markers.some((m) => s.markers.includes(m))));
+  const furthest = (s: FunnelSession) => {
+    if (set.id !== "shared") return furthestIn(steps, s.markers);
+    const m = ms(s);
+    return m.booked ? 2 : m.pay ? 1 : 0;
+  };
+  const reachedIndex = new Map(opened.map((s) => [s, furthest(s)]));
 
   // Stages
   const stages: StageCount[] = [];
   let biggestDrop: FunnelReport["biggestDrop"] = null;
-  for (let i = 0; i < FUNNEL_STAGES.length; i++) {
-    const stage = FUNNEL_STAGES[i];
-    const n = opened.filter((s) => reached(s, stage)).length;
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i];
+    const n = opened.filter((s) => reachedIndex.get(s)! >= i).length;
     const prev = i > 0 ? stages[i - 1].sessions : null;
     stages.push({
-      stage,
-      label: STAGE_LABELS[stage],
+      stage: step.id,
+      label: step.label,
       sessions: n,
       fromPrevious: prev === null ? null : pct(n, prev),
       fromStart: pct(n, opened.length),
-      time: stageTime(opened, stage),
+      time: stageTime(opened, set, step.id),
     });
     if (prev !== null && prev > n) {
       const lostPct = Math.round(((prev - n) / prev) * 1000) / 10;
       if (!biggestDrop || lostPct > biggestDrop.lostPct) {
-        const left = FUNNEL_STAGES[i - 1];
-        biggestDrop = { stage: left, label: STAGE_LABELS[left], next: stage, nextLabel: STAGE_LABELS[stage], lost: prev - n, lostPct };
+        const left = steps[i - 1];
+        biggestDrop = { stage: left.id, label: left.label, next: step.id, nextLabel: step.label, lost: prev - n, lostPct };
       }
     }
   }
 
-  const leftOnSlot = opened.filter((s) => furthestStage(s.markers) === "slot");
+  const slotIndex = steps.findIndex((step) => step.id === "slot");
+  const leftOnSlot = slotIndex < 0 ? [] : opened.filter((s) => reachedIndex.get(s) === slotIndex);
   const slotExits = { left: leftOnSlot.length, freeCall: 0, pickedTime: 0, noTimes: 0, noPick: 0 };
   for (const { markers } of leftOnSlot) {
     if (markers.includes("booking_time_help_call")) slotExits.freeCall++;
@@ -464,12 +755,12 @@ export function funnelReport(all: FunnelSession[], params: FunnelParams): Funnel
   const timeHelp = {
     opened: helped("booking_time_help_opened").length,
     therapist: helped("booking_time_help_therapist").length,
-    therapistBooked: helped("booking_time_help_therapist").filter((s) => reached(s, "booked")).length,
+    therapistBooked: helped("booking_time_help_therapist").filter((s) => ms(s).booked).length,
     call: helped("booking_time_help_call").length,
     callBooked: helped("booking_time_help_call").filter((s) => s.markers.includes("booking_free_call_booked")).length,
   };
 
-  const booked = (s: FunnelSession) => reached(s, "booked");
+  const booked = (s: FunnelSession) => ms(s).booked;
 
   // Therapists: clicks by the card clicked, the rest by the therapist the session ended with.
   const rows = new Map<string, TherapistRow>();
@@ -484,10 +775,10 @@ export function funnelReport(all: FunnelSession[], params: FunnelParams): Funnel
   for (const s of sessions) {
     if (s.clickTherapist && s.markers.includes("booking_page_redirect")) row(s.clickTherapist).clicks++;
     const name = s.therapist ?? null;
-    if (!name || !reached(s, "opened")) continue;
+    if (!name || !ms(s).opened) continue;
     const r = row(name);
     r.opened++;
-    if (reached(s, "pay")) r.reachedPayment++;
+    if (ms(s).pay) r.reachedPayment++;
     if (booked(s)) r.booked++;
     if (sessionPath(s) === "matching") r.matched++;
   }
@@ -498,7 +789,7 @@ export function funnelReport(all: FunnelSession[], params: FunnelParams): Funnel
   // Booking forms: every form, whatever the form filter says.
   const forms = new Map<string, FormRow>();
   for (const s of inPeriod.filter((s) => matches(s, params.filters, "form"))) {
-    const isOpened = reached(s, "opened");
+    const isOpened = ms(s).opened;
     const call = s.markers.includes("booking_free_call_booked");
     if (!isOpened && !call) continue;
     const name = sessionForm(s);
@@ -510,7 +801,7 @@ export function funnelReport(all: FunnelSession[], params: FunnelParams): Funnel
     if (call) r.callsBooked++;
     if (!isOpened) continue;
     r.opened++;
-    if (reached(s, "pay")) r.reachedPayment++;
+    if (ms(s).pay) r.reachedPayment++;
     if (booked(s)) r.booked++;
   }
   const byForm = [...forms.values()]
@@ -563,6 +854,8 @@ export function funnelReport(all: FunnelSession[], params: FunnelParams): Funnel
   return {
     sessions: sessions.length,
     bookNowClicks: sessions.filter((s) => s.markers.includes("booking_page_redirect")).length,
+    bookNowApplies: params.filters.flow !== "hub" && (params.filters.form === null || BOOK_NOW_FORMS.has(params.filters.form)),
+    stepSet: set.id,
     stages,
     biggestDrop,
     slotExits,

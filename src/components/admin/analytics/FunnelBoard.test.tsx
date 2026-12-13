@@ -6,7 +6,7 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BoardComparison } from "@/lib/adminAnalytics";
 import type { FunnelResponse } from "@/lib/adminFunnel";
-import { type FunnelSession, funnelReport } from "../../../../supabase/functions/admin-analytics/funnel.ts";
+import { type FunnelFilters, type FunnelSession, funnelReport } from "../../../../supabase/functions/admin-analytics/funnel.ts";
 import { FunnelBoard } from "./FunnelBoard";
 
 const state = vi.hoisted(() => ({ data: null as unknown, queries: [] as string[] }));
@@ -41,10 +41,17 @@ function s(over: Partial<FunnelSession>): FunnelSession {
   };
 }
 
-function response(sessions: FunnelSession[], trackingStart: string | null = "2026-11-05T09:00:00Z"): FunnelResponse {
-  const filters = { flow: null, form: null, device: null, path: null, service: null, therapist: null };
+function response(
+  sessions: FunnelSession[],
+  trackingStart: string | null = "2026-11-05T09:00:00Z",
+  over: Partial<FunnelFilters> = {},
+): FunnelResponse {
+  const filters = { flow: null, form: null, device: null, path: null, service: null, therapist: null, ...over };
   return { generatedAt: new Date().toISOString(), trackingStart, params: { range, filters }, funnel: funnelReport(sessions, { range, filters }) };
 }
+
+const POPUP = ["booking_page_view", "booking_plan_selected", "step:slot", "booking_time_selected", "booking_payment_initiated"];
+const popup = (markers: string[]) => s({ bookingFlow: "website_quiz", clickTherapist: null, therapist: null, markers });
 
 let location = "";
 function LocationProbe() {
@@ -169,6 +176,69 @@ describe("FunnelBoard", () => {
     // Selecting it again clears the filter.
     await userEvent.click(within(table).getByRole("button", { name: "Booking popup" }));
     expect(location).not.toContain("fform");
+  });
+
+  it("shows the booking popup's own steps and cards", () => {
+    state.data = response(
+      [
+        popup(POPUP.slice(0, 2)),
+        popup(POPUP.slice(0, 3)),
+        popup(POPUP.slice(0, 3)),
+        popup([...POPUP.slice(0, 3), "booking_no_availability"]),
+        popup(POPUP.slice(0, 4)),
+        popup(POPUP),
+        popup(["booking_page_view", "booking_bundle_handoff"]),
+      ],
+      "2026-11-05T09:00:00Z",
+      { form: "website_quiz" },
+    );
+    renderBoard("/admin?fform=website_quiz");
+
+    const steps = screen.getByRole("list", { name: "How far visitors get" });
+    const labels = within(steps).getAllByRole("listitem").map((li) => li.querySelector("span")!.textContent!.replace("biggest drop", ""));
+    expect(labels).toEqual(["1. Opened the popup", "2. Chose a plan", "3. Date & time", "4. Picked a time", "5. Payment form", "6. Pressed Pay", "7. Booked"]);
+    expect(within(steps).queryByText(/About you|Pressed Let's begin|Review/)).toBeNull();
+    expect(screen.getByText(/1 chose a bundle and were sent to My Fettle/)).toBeTruthy();
+    expect(screen.getByText(/3 left here: 1 saw no open times · 2 didn't pick a time\./)).toBeTruthy();
+    expect(screen.getByText(/The details form sends no event yet/)).toBeTruthy();
+
+    // No Book Now card: those clicks open the booking wizard, not the popup.
+    expect(screen.queryByText("Book Now clicks", { selector: "p" })).toBeNull();
+    expect(screen.getByText("Opened a booking form")).toBeTruthy();
+    expect(screen.getByText("Booking popup", { selector: "p" })).toBeTruthy();
+    expect(screen.getByText("Reached payment", { selector: "p" })).toBeTruthy();
+    expect(screen.getByText("0 sessions · 1 sent to My Fettle for a bundle")).toBeTruthy();
+  });
+
+  it("shows only the shared steps when the visits used forms with different steps", () => {
+    state.data = response([s({}), popup(POPUP), popup(POPUP.slice(0, 2))]);
+    renderBoard();
+    const steps = screen.getByRole("list", { name: "How far visitors get" });
+    expect(within(steps).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(steps).getByText("2. Reached payment")).toBeTruthy();
+    expect(screen.getByText(/only the steps every form has are shown/)).toBeTruthy();
+    expect(screen.getByText("Book Now clicks", { selector: "p" })).toBeTruthy();
+  });
+
+  it("explains that the free care call page has no steps", () => {
+    state.data = response(
+      [s({ bookingFlow: "website_free_call", clickTherapist: null, therapist: null, markers: ["booking_free_call_booked"] })],
+      "2026-11-05T09:00:00Z",
+      { form: "website_free_call" },
+    );
+    renderBoard("/admin?fform=website_free_call");
+    expect(screen.getByText(/reports only the calls booked, so it has no steps to show: 1 booked/)).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "How far visitors get" })).toBeNull();
+  });
+
+  it("shows the wizard's steps from an admin-analytics from before steps per form", () => {
+    const old = response([s({}), popup(POPUP)]);
+    delete (old.funnel as Partial<typeof old.funnel>).stepSet;
+    delete (old.funnel as Partial<typeof old.funnel>).bookNowApplies;
+    state.data = old;
+    renderBoard();
+    expect(screen.getByText("Book Now clicks", { selector: "p" })).toBeTruthy();
+    expect(screen.getByText(/Steps a visitor never sees still count as passed/)).toBeTruthy();
   });
 
   it("keeps a form from a shared link and sends it with the comparison", () => {
