@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Gift, TrendingUp, Sparkles, ArrowRight } from "lucide-react";
 import { useState, useEffect } from "react";
 import { PackageBookingModal } from "@/components/booking/PackageBookingModal";
-import { getAndClearPackagesIntent } from "@/pages/Packages";
+import { getAndClearPackagesIntent } from "@/lib/packagesIntent";
 
 export function PackagesPromo() {
   const [bookingOpen, setBookingOpen] = useState(false);

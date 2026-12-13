@@ -7,22 +7,7 @@ import {
   readBundleFunnelIntent,
   saveBundleFunnelIntent,
 } from '@/lib/bundleFunnel';
-
-// Session storage key for package modal intent
-export const SHOW_PACKAGES_INTENT_KEY = 'show-packages-modal';
-
-export function setPackagesIntent() {
-  sessionStorage.setItem(SHOW_PACKAGES_INTENT_KEY, 'true');
-}
-
-export function getAndClearPackagesIntent(): boolean {
-  const intent = sessionStorage.getItem(SHOW_PACKAGES_INTENT_KEY);
-  if (intent) {
-    sessionStorage.removeItem(SHOW_PACKAGES_INTENT_KEY);
-    return true;
-  }
-  return false;
-}
+import { setPackagesIntent } from '@/lib/packagesIntent';
 
 export default function Packages() {
   const { user, loading } = useAuth();
@@ -48,16 +33,11 @@ export default function Packages() {
       return;
     }
 
-    // Always set intent so modal opens after reaching dashboard
+    // The bundle modal opens on the dashboard (PackagesPromo). The intent is
+    // kept for 7 days, so a new client who registers and verifies in another
+    // tab still gets there; the sign-in pages say so (BundleFunnelNotice).
     setPackagesIntent();
-
-    if (user) {
-      // User is logged in - go straight to dashboard (intent will trigger modal)
-      navigate('/dashboard', { replace: true });
-    } else {
-      // User not logged in - redirect to login, intent is stored for after login
-      navigate('/login', { replace: true });
-    }
+    navigate(user ? '/dashboard' : '/login', { replace: true });
   }, [user, loading, navigate, searchParams]);
 
   // Show loading while determining auth state

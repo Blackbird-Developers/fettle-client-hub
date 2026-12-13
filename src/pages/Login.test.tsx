@@ -5,14 +5,15 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Login from "./Login";
 import { LAST_SIGN_IN_KEY } from "@/lib/lastSignInMethod";
+import { setPackagesIntent } from "@/lib/packagesIntent";
 
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({ signIn: vi.fn(), signInWithGoogle: vi.fn(), user: null }),
 }));
 
-function renderLogin() {
+function renderLogin(path = "/login") {
   render(
-    <MemoryRouter initialEntries={["/login"]}>
+    <MemoryRouter initialEntries={[path]}>
       <Login />
     </MemoryRouter>
   );
@@ -72,5 +73,40 @@ describe("Login 'Last used' badge", () => {
       expect(screen.getByText("Or continue with")).toBeInTheDocument();
       unmount();
     }
+  });
+});
+
+describe("Login for someone sent here by a link", () => {
+  it("offers sign-up up front, keeping the booking link", () => {
+    renderLogin(`/login?returnTo=${encodeURIComponent("/book?therapist=12&service=34")}`);
+
+    expect(screen.getByText("New to Fettle?")).toBeInTheDocument();
+    expect(screen.getByText(/Create a free account to book your session/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Create a free account" })).toHaveAttribute(
+      "href",
+      `/signup?returnTo=${encodeURIComponent("/book?therapist=12&service=34")}`
+    );
+  });
+
+  it("uses plain wording for other links, such as the insurance calculator", () => {
+    renderLogin(`/login?returnTo=${encodeURIComponent("/profile?insurer=laya&plan=Prime")}`);
+
+    expect(screen.getByText(/Create a free account to carry on/)).toBeInTheDocument();
+  });
+
+  it("explains the bundle after a plain /packages link instead", () => {
+    setPackagesIntent();
+    renderLogin();
+
+    expect(screen.getByText("Your session bundle")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "I'm new to Fettle, create an account" })).toHaveAttribute("href", "/signup");
+    expect(screen.queryByText("New to Fettle?")).not.toBeInTheDocument();
+  });
+
+  it("shows neither on a plain visit to sign in", () => {
+    renderLogin();
+
+    expect(screen.queryByText("New to Fettle?")).not.toBeInTheDocument();
+    expect(screen.queryByText("Your session bundle")).not.toBeInTheDocument();
   });
 });
