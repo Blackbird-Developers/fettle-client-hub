@@ -192,3 +192,9 @@ verify_jwt = false
 # x-cron-secret header.
 [functions.stripe-payments-mirror]
 verify_jwt = false
+
+[functions.therapist-portal]
+verify_jwt = false
+
+[functions.admin-therapist-access]
+verify_jwt = false

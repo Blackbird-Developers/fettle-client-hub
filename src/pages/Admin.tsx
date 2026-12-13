@@ -2,6 +2,7 @@ import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { ActivityLog } from "@/components/admin/ActivityLog";
 import { AdminDashboard } from "@/components/admin/AdminDashboard";
 import { AdminInvite } from "@/components/admin/AdminInvite";
+import { TherapistAccess } from "@/components/admin/TherapistAccess";
 import { AdminNotificationsBell } from "@/components/admin/AdminNotificationsBell";
 import { AssessmentPipeline } from "@/components/admin/AssessmentPipeline";
 import { Availability } from "@/components/admin/Availability";
@@ -60,6 +61,7 @@ const SECTION_CONTENT: Record<AdminSectionId, (props: { subsectionId?: string })
   feedback: Feedback,
   activity: ActivityLog,
   team: AdminInvite,
+  "therapist-access": TherapistAccess,
   notifications: NotificationsPage,
 };
 

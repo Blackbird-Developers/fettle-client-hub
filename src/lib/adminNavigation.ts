@@ -20,6 +20,7 @@ import {
   Stethoscope,
   CalendarX,
   UserMinus,
+  UserCog,
   UserPlus,
   type LucideIcon,
 } from "lucide-react";
@@ -49,6 +50,7 @@ export type AdminSectionId =
   | "feedback"
   | "activity"
   | "team"
+  | "therapist-access"
   | "notifications";
 
 /** A page under a section, e.g. Progression → Session 2–3. */
@@ -283,6 +285,13 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     href: "/admin/team",
     icon: UserPlus,
     description: "Manage who has admin access.",
+  },
+  {
+    id: "therapist-access",
+    name: "Therapist access",
+    href: "/admin/therapist-access",
+    icon: UserCog,
+    description: "Link therapists' accounts to their Acuity calendars for the therapist area.",
   },
   {
     id: "notifications",
