@@ -301,7 +301,8 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     name: "Therapist access",
     href: "/admin/therapist-access",
     icon: UserCog,
-    description: "Link therapists' accounts to their Acuity calendars for the therapist area.",
+    description:
+      "Link a therapist's account to their Acuity calendar. They then sign in at my.fettle.ie and see only that calendar's sessions and booking form answers, never client email addresses or phone numbers.",
   },
   {
     id: "notifications",

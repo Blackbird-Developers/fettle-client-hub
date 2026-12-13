@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   type TherapistSession,
+  acuityCalendarEmails,
   dayLabel,
   dublinDate,
   formatTime,
@@ -130,5 +131,29 @@ describe("attendance", () => {
       ["late_cancel", true],
     ]);
     expect(attendanceOptions(session(), start + 60_000).every((o) => o.blocked === null)).toBe(true);
+  });
+});
+
+describe("acuityCalendarEmails", () => {
+  it("splits a calendar email field that holds several addresses", () => {
+    expect(acuityCalendarEmails("Jane.Doe@Example.com, jane@clinic.ie, team@clinic.ie")).toEqual([
+      "jane.doe@example.com",
+      "jane@clinic.ie",
+      "team@clinic.ie",
+    ]);
+  });
+
+  it("accepts semicolons and spaces, drops repeats and anything that isn't an address", () => {
+    expect(acuityCalendarEmails(" jane@clinic.ie;JANE@clinic.ie  not-an-email ; sam@clinic.ie ")).toEqual([
+      "jane@clinic.ie",
+      "sam@clinic.ie",
+    ]);
+  });
+
+  it("returns one address as it is, and nothing for an empty field", () => {
+    expect(acuityCalendarEmails("jane@clinic.ie")).toEqual(["jane@clinic.ie"]);
+    expect(acuityCalendarEmails("")).toEqual([]);
+    expect(acuityCalendarEmails(null)).toEqual([]);
+    expect(acuityCalendarEmails(undefined)).toEqual([]);
   });
 });
