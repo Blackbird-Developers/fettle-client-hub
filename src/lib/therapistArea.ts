@@ -1,5 +1,6 @@
 // Therapist area helpers: date ranges, grouping and the Join call window.
 // All dates are in Dublin time, which is what therapists and clients book in.
+import { normaliseEmail } from "../../supabase/functions/admin-therapist-access/logic.ts";
 import type { TherapistSession } from "../../supabase/functions/therapist-portal/logic.ts";
 import {
   ATTENDANCE_STATUSES,
@@ -18,6 +19,20 @@ export type {
   TherapistComment,
 } from "../../supabase/functions/therapist-portal/attendance.ts";
 export { ATTENDANCE_TEXT, COMMENT_MAX } from "../../supabase/functions/therapist-portal/attendance.ts";
+
+/**
+ * The addresses in an Acuity calendar's email field. Acuity lets it hold
+ * several, separated by commas (for example a personal, a work and a shared
+ * inbox), and only one of them can be the therapist's sign-in.
+ */
+export function acuityCalendarEmails(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  const emails = raw
+    .split(/[\s,;]+/)
+    .map((part) => normaliseEmail(part))
+    .filter((email): email is string => email !== null);
+  return [...new Set(emails)];
+}
 
 export const DUBLIN_TZ = "Europe/Dublin";
 export type TherapistTab = "today" | "upcoming" | "past";

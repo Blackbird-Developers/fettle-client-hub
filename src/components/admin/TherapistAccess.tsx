@@ -21,6 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { type LinkedTherapist, useLinkTherapist, useTherapistAccess, useUnlinkTherapist } from "@/hooks/useTherapist";
+import { acuityCalendarEmails } from "@/lib/therapistArea";
 
 function RemoveButton({ therapist }: { therapist: LinkedTherapist }) {
   const unlink = useUnlinkTherapist();
@@ -73,12 +74,15 @@ export function TherapistAccess() {
   );
   const freeCalendars = (access.data?.calendars ?? []).filter((cal) => !linkedCalendars.has(cal.id));
   const chosen = freeCalendars.find((cal) => String(cal.id) === calendarId);
+  const calendarEmails = acuityCalendarEmails(chosen?.email);
 
   const onCalendarChange = (value: string) => {
     setCalendarId(value);
     const calendar = freeCalendars.find((cal) => String(cal.id) === value);
-    // Suggest the email Acuity holds for that calendar.
-    if (calendar?.email) setEmail(calendar.email);
+    // Fill in the email Acuity holds for that calendar. When it holds several,
+    // staff pick one, because only one can be the therapist's sign-in.
+    const emails = acuityCalendarEmails(calendar?.email);
+    setEmail(emails.length === 1 ? emails[0] : "");
   };
 
   const onSubmit = (event: React.FormEvent) => {
@@ -107,14 +111,6 @@ export function TherapistAccess() {
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="font-heading text-2xl font-bold text-foreground">Therapist access</h1>
-        <p className="text-sm text-muted-foreground">
-          Link a therapist's account to their Acuity calendar. They then sign in at my.fettle.ie and see only that calendar's
-          sessions, client contact details and booking form answers.
-        </p>
-      </div>
-
       <Card className="border-border/50">
         <CardHeader className="pb-2">
           <CardTitle className="flex items-center gap-2 text-base">
@@ -156,6 +152,29 @@ export function TherapistAccess() {
                     placeholder="name@example.com"
                     autoComplete="off"
                   />
+                  {calendarEmails.length > 1 && (
+                    <div className="space-y-1.5">
+                      <p className="text-xs text-muted-foreground">
+                        Acuity has {calendarEmails.length} addresses for this calendar. Choose the therapist's own, not a shared
+                        inbox:
+                      </p>
+                      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Addresses from Acuity">
+                        {calendarEmails.map((address) => (
+                          <Button
+                            key={address}
+                            type="button"
+                            size="sm"
+                            variant={email.trim().toLowerCase() === address ? "default" : "outline"}
+                            aria-pressed={email.trim().toLowerCase() === address}
+                            className="h-auto max-w-full whitespace-normal break-all px-2 py-1 text-xs"
+                            onClick={() => setEmail(address)}
+                          >
+                            {address}
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
               <div className="flex items-start gap-2">
