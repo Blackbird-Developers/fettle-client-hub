@@ -11,7 +11,7 @@ import {
   type Customer,
   DAY_MS,
   appointmentTime,
-  classifyAppointmentType,
+  classifyAppointment,
   daysSince,
   isCompleted,
   isUpcoming,
@@ -55,7 +55,7 @@ export function assessmentStep(appt: AcuityAppointment): AssessmentStep | null {
   if (appt.appointmentTypeID && SCREENING_TYPE_IDS.includes(appt.appointmentTypeID)) {
     return "screening";
   }
-  if (isPsychiatry(appt) || classifyAppointmentType(appt.type) !== "assessment") return null;
+  if (isPsychiatry(appt) || classifyAppointment(appt) !== "assessment") return null;
   const name = appt.type ?? "";
   // Recovery programmes are grouped with assessments for progression, but
   // they aren't an assessment step.
@@ -303,7 +303,7 @@ export function buildAssessmentView(customers: Customer[], now: number): Assessm
     const nextAssessment = after.find((appt) => assessmentStep(appt) !== null) ?? null;
     const therapy =
       nextStep === "therapy"
-        ? (after.find((appt) => classifyAppointmentType(appt.type) === "therapy") ?? null)
+        ? (after.find((appt) => classifyAppointment(appt) === "therapy") ?? null)
         : null;
     const next = nextAssessment ?? therapy;
 

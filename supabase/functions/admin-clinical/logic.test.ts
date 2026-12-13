@@ -181,6 +181,13 @@ describe("buildAssessmentView", () => {
     ).toBe("in_therapy");
   });
 
+  it("doesn't count a call on a care team calendar as aftercare therapy", () => {
+    // Courtney's calendar; a type name that would otherwise read as therapy.
+    const careCall = { type: "Check-in session", calendar: "Care team", calendarID: 14071650 };
+    const [row] = assessmentRows([appt(-8, { type: FULL }), appt(-1, careCall)]);
+    expect(row).toMatchObject({ status: "needs_booking", nextStep: "therapy" });
+  });
+
   it("lists a booked first assessment as upcoming", () => {
     const [row] = assessmentRows([appt(7, { type: SCREENING })]);
     expect(row).toMatchObject({ status: "upcoming", nextType: SCREENING, nextStep: null });

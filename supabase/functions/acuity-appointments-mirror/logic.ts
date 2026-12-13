@@ -7,7 +7,7 @@ import {
   type AcuityAppointment,
   DAY_MS,
   addDays,
-  classifyAppointmentType,
+  classifyAppointment,
   customerKey,
   normalizeEmail,
 } from "../admin-customer-insights/logic.ts";
@@ -33,7 +33,6 @@ export const API_BOOKED_BY = "art@blackbird.marketing";
 
 /** Fields of Acuity's appointment this sync reads, beyond the shared ones. */
 export interface AcuityMirrorAppointment extends AcuityAppointment {
-  calendarID?: number | null;
   datetimeCreated?: string | null;
 }
 
@@ -75,7 +74,7 @@ const isoOrNull = (value: string | null | undefined) => {
 export function toMirrorRow(appt: AcuityMirrorAppointment, syncedAt: number): MirrorRow | null {
   const datetime = isoOrNull(appt.datetime);
   if (!datetime || !Number.isInteger(appt.id)) return null;
-  const kind = classifyAppointmentType(appt.type);
+  const kind = classifyAppointment(appt);
   return {
     id: appt.id,
     customer_key: customerKey(appt),

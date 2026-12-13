@@ -69,6 +69,20 @@ describe("toMirrorRow", () => {
     expect(row?.kind).toBe("excluded");
   });
 
+  it("stores anything on a care team calendar as excluded, with no session category", () => {
+    // Courtney's calendar; a type name that would otherwise read as therapy.
+    const row = toMirrorRow(
+      { id: 5, datetime: "2026-10-20T10:00:00Z", type: "Check-in session", calendar: "Care team", calendarID: 14071650 },
+      SYNCED_AT
+    );
+    expect(row?.kind).toBe("excluded");
+    expect(row?.category).toBeNull();
+    expect(row?.calendar_id).toBe(14071650);
+    expect(
+      toMirrorRow({ id: 6, datetime: "2026-10-20T10:00:00Z", type: "Check-in session", calendarID: 3 }, SYNCED_AT)?.kind
+    ).toBe("therapy");
+  });
+
   it("falls back to phone, then the appointment id, for the customer key", () => {
     expect(toMirrorRow({ id: 2, datetime: "2026-10-20T10:00:00Z", phone: "087 123 4567" }, SYNCED_AT)?.customer_key)
       .toBe("phone:353871234567");

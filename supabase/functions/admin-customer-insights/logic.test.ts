@@ -2,15 +2,19 @@ import { describe, expect, it } from "vitest";
 import {
   type AcuityAppointment,
   type HistoryCheck,
+  CARE_TEAM_CALENDAR_IDS,
   DAY_MS,
   PROGRESSION_RANGES,
   buildAdoptionView,
   buildPortalEmailSet,
   buildProgressionView,
+  classifyAppointment,
   classifyAppointmentType,
   evaluateHistory,
   fetchAppointmentsInWindows,
   groupCustomers,
+  isCareTeamCalendar,
+  isSession,
   matchPortalAccount,
   normalizeEmail,
   phoneKey,
@@ -92,6 +96,78 @@ describe("classifyAppointmentType", () => {
       appt(-3, { type: THERAPY }),
     ]);
     expect(summary).toEqual([{ type: "Mystery", count: 2 }]);
+  });
+});
+
+describe("care team calendars", () => {
+  const ALEX = 12862331;
+  const COURTNEY = 14071650;
+  // Synthetic therapist calendar.
+  const THERAPIST_CALENDAR = 5000001;
+
+  it("lists the care team's two Acuity calendars", () => {
+    expect([...CARE_TEAM_CALENDAR_IDS].sort()).toEqual([ALEX, COURTNEY]);
+  });
+
+  it("recognises care team calendars, also when Acuity sends the ID as a string", () => {
+    expect(isCareTeamCalendar(ALEX)).toBe(true);
+    expect(isCareTeamCalendar(String(COURTNEY))).toBe(true);
+    expect(isCareTeamCalendar(THERAPIST_CALENDAR)).toBe(false);
+    expect(isCareTeamCalendar(null)).toBe(false);
+    expect(isCareTeamCalendar(undefined)).toBe(false);
+    expect(isCareTeamCalendar("")).toBe(false);
+  });
+
+  it.each([
+    "Individual Session with Jane Topkin",
+    "Check-in session",
+    "Introductory Call with Jane Topkin",
+    "Full Anxiety Assessment",
+    "Psychiatry Appointment",
+    "Something brand new",
+    "",
+  ])("classes %j on a care team calendar as excluded", (type) => {
+    expect(classifyAppointment({ type, calendarID: ALEX })).toBe("excluded");
+    expect(classifyAppointment({ type, calendarID: COURTNEY })).toBe("excluded");
+    expect(classifyAppointment({ type, calendarID: String(COURTNEY) })).toBe("excluded");
+  });
+
+  it("classes care calls as excluded on any calendar", () => {
+    for (const type of ["Fettle After session care call", "Fettle Care Call", "Talk with Alex"]) {
+      expect(classifyAppointment({ type, calendarID: THERAPIST_CALENDAR }), type).toBe("excluded");
+      expect(classifyAppointment({ type }), type).toBe("excluded");
+    }
+  });
+
+  it("goes by the type name on any other calendar, or when the calendar is unknown", () => {
+    expect(classifyAppointment({ type: THERAPY, calendarID: THERAPIST_CALENDAR })).toBe("therapy");
+    expect(classifyAppointment({ type: INTRO_CALL, calendarID: THERAPIST_CALENDAR })).toBe("intro");
+    expect(classifyAppointment({ type: SCREENING, calendarID: THERAPIST_CALENDAR })).toBe("assessment");
+    expect(classifyAppointment({ type: THERAPY })).toBe("therapy");
+    expect(classifyAppointment({ type: THERAPY, calendarID: null })).toBe("therapy");
+  });
+
+  it("never counts a booking on a care team calendar as a session", () => {
+    expect(isSession(appt(-1, { calendarID: THERAPIST_CALENDAR }))).toBe(true);
+    expect(isSession(appt(-1, { calendarID: COURTNEY }))).toBe(false);
+    expect(isSession(appt(-1, { calendarID: ALEX, type: SCREENING }))).toBe(false);
+  });
+
+  it("doesn't report a care team booking as an unrecognised type", () => {
+    const summary = summarizeUnknownTypes([
+      appt(-1, { type: "Mystery", calendarID: ALEX }),
+      appt(-2, { type: "Mystery", calendarID: THERAPIST_CALENDAR }),
+    ]);
+    expect(summary).toEqual([{ type: "Mystery", count: 1 }]);
+  });
+
+  it("keeps care team calendars out of the session views", () => {
+    const customers = groupCustomers([
+      appt(-10, { calendarID: COURTNEY, type: "Check-in session" }),
+      appt(-5, { calendarID: COURTNEY, type: "Check-in session" }),
+    ]);
+    expect(customers).toHaveLength(1);
+    expect(customers[0].appointments.filter(isSession)).toHaveLength(0);
   });
 });
 
