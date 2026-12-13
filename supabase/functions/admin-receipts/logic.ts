@@ -49,6 +49,8 @@ export interface ReceiptAppointment {
 
 /** An Acuity certificate (bundle code), as /certificates returns it. */
 export interface CertificateInfo {
+  /** Acuity's id for the code; the portal stamps it on the Stripe payment. */
+  id?: number | null;
   code: string;
   productID: number | null;
   orderID: number | null;
@@ -95,6 +97,14 @@ export interface ReceiptInputs {
   websiteBundlePayments: Map<string, StripePayment[]>;
   /** Hub bundles, keyed by lower-case email. */
   hubPackages: Map<string, HubPackage[]>;
+  /**
+   * Bundles bought in the portal, keyed by the Acuity code id. The portal
+   * creates an Acuity code for each purchase (with no Acuity order) and stamps
+   * its id on the Stripe payment as metadata acuity_certificate_id.
+   */
+  certificatePayments: Map<number, StripePayment>;
+  /** Hub bundles linked to an Acuity code, keyed by the code id. */
+  certificatePackages: Map<number, HubPackage>;
   /** Appointment ids paid with referral credit. */
   referralBookings: Set<string>;
   /** Acuity calendar id → accreditation label, e.g. "IACP Accredited". */
@@ -289,7 +299,9 @@ function bundleResolution(appt: ReceiptAppointment, inputs: ReceiptInputs): Reso
   }
   const product = cert.productID !== null ? inputs.products.get(cert.productID) : undefined;
   const name = (product?.name || cert.name || "Bundle").trim();
-  const sessions = sessionsInBundle(name, cert.productID);
+  const certId = cert.id ?? null;
+  const linked = certId !== null ? inputs.certificatePackages.get(certId) : undefined;
+  const sessions = sessionsInBundle(name, cert.productID) ?? (linked && linked.totalSessions > 0 ? linked.totalSessions : null);
   if (!sessions) {
     return {
       amount: null,
@@ -313,6 +325,28 @@ function bundleResolution(appt: ReceiptAppointment, inputs: ReceiptInputs): Reso
       detail: detail(0),
       status: "check",
       warnings: ["The bundle's Acuity order total is €0 (given free, or paid another way)."],
+    };
+  }
+
+  const portalPayment = certId !== null ? inputs.certificatePayments.get(certId) : undefined;
+  if (portalPayment) {
+    const paid = paidAmount(portalPayment);
+    if (paid === 0) {
+      return {
+        amount: 0,
+        source: "portal_bundle",
+        detail: detail(0),
+        status: "check",
+        warnings: ["The portal payment for this bundle was refunded in full."],
+      };
+    }
+    const warnings = portalPayment.refunded > 0 ? [`Part refunded (€${round2(portalPayment.refunded).toFixed(2)}).`] : [];
+    return {
+      amount: per(paid),
+      source: "portal_bundle",
+      detail: detail(paid),
+      status: warnings.length ? "check" : "ready",
+      warnings,
     };
   }
 

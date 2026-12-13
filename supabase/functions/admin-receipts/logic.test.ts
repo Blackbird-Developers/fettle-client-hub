@@ -42,6 +42,8 @@ function inputs(overrides: Partial<ReceiptInputs> = {}): ReceiptInputs {
     stripeById: new Map(),
     websiteBundlePayments: new Map(),
     hubPackages: new Map(),
+    certificatePayments: new Map(),
+    certificatePackages: new Map(),
     referralBookings: new Set(),
     accreditations: new Map([[111, "IACP Accredited"]]),
     ...overrides,
@@ -164,6 +166,71 @@ describe("resolvePayment", () => {
       ]]]),
     }));
     expect(two).toMatchObject({ amount: 85, status: "check" });
+  });
+
+  describe("bundles bought in the portal (Acuity code with no order)", () => {
+    const portal = {
+      certificates: new Map([["PORT6", { id: 5001, code: "PORT6", productID: 10, orderID: null, name: null }]]),
+      products: new Map([[10, { id: 10, name: "Bundle 6 x 50min Individual Therapy Sessions", price: 600 }]]),
+    };
+
+    it("uses the portal payment stamped with the code, not the list price", () => {
+      const r = resolvePayment(appt({ certificate: "port6" }), inputs({
+        ...portal,
+        certificatePayments: new Map([[5001, { id: "pi_portal", amount: 528, refunded: 0, created: "2026-11-20T10:00:00Z" }]]),
+        // A website bundle payment for the same email must not win over the exact match.
+        websiteBundlePayments: new Map([["sam@example.com", [
+          { id: "pi_web", amount: 765, refunded: 0, created: "2026-06-01T10:00:00Z" },
+        ]]]),
+      }));
+      expect(r).toMatchObject({ amount: 88, source: "portal_bundle", status: "ready", warnings: [] });
+      expect(r.detail).toBe("Bundle 6 x 50min Individual Therapy Sessions: €528.00 ÷ 6");
+    });
+
+    it("splits a single-session credit over one session", () => {
+      const r = resolvePayment(appt({ certificate: "ONE1" }), inputs({
+        certificates: new Map([["ONE1", { id: 5002, code: "ONE1", productID: 11, orderID: null, name: null }]]),
+        products: new Map([[11, { id: 11, name: "Single session", price: 85 }]]),
+        certificatePayments: new Map([[5002, { id: "pi_one", amount: 95, refunded: 0, created: "2026-12-01T10:00:00Z" }]]),
+      }));
+      expect(r).toMatchObject({ amount: 95, source: "portal_bundle", status: "ready" });
+    });
+
+    it("flags a refunded portal payment", () => {
+      const full = resolvePayment(appt({ certificate: "port6" }), inputs({
+        ...portal,
+        certificatePayments: new Map([[5001, { id: "pi_portal", amount: 528, refunded: 528, created: null }]]),
+      }));
+      expect(full).toMatchObject({ amount: 0, source: "portal_bundle", status: "check" });
+
+      const part = resolvePayment(appt({ certificate: "port6" }), inputs({
+        ...portal,
+        certificatePayments: new Map([[5001, { id: "pi_portal", amount: 528, refunded: 48, created: null }]]),
+      }));
+      expect(part).toMatchObject({ amount: 80, source: "portal_bundle", status: "check" });
+    });
+
+    it("takes the session count from the linked portal bundle when the name doesn't say", () => {
+      const r = resolvePayment(appt({ certificate: "FIRST4" }), inputs({
+        certificates: new Map([["FIRST4", { id: 5003, code: "FIRST4", productID: 12, orderID: null, name: null }]]),
+        products: new Map([[12, { id: 12, name: "First Steps Bundle - November 2026", price: 340 }]]),
+        certificatePackages: new Map([[5003, {
+          packageName: "First Steps Bundle - November 2026", totalSessions: 4, amountPaid: 300, purchasedAt: null, fromAcuity: true,
+        }]]),
+        certificatePayments: new Map([[5003, { id: "pi_first", amount: 300, refunded: 0, created: null }]]),
+      }));
+      expect(r).toMatchObject({ amount: 75, source: "portal_bundle", status: "ready" });
+    });
+
+    it("still prefers an Acuity order when the code has one", () => {
+      const r = resolvePayment(appt({ certificate: "port6" }), inputs({
+        certificates: new Map([["PORT6", { id: 5001, code: "PORT6", productID: 10, orderID: 77, name: null }]]),
+        products: portal.products,
+        orderTotals: new Map([[77, 540]]),
+        certificatePayments: new Map([[5001, { id: "pi_portal", amount: 528, refunded: 0, created: null }]]),
+      }));
+      expect(r).toMatchObject({ amount: 90, source: "bundle_order" });
+    });
   });
 
   it("falls back to the list price, flagged", () => {
