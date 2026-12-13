@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  ADMIN_NAV_GROUPS,
+  ADMIN_NAV_TOP,
   ADMIN_SECTIONS,
-  hasActiveChild,
+  adminNavGroupForPath,
+  getAdminSection,
+  isAdminSectionActive,
   parseProgressionRange,
   progressionRangeSlug,
   resolveAdminRoute,
@@ -84,11 +88,59 @@ describe("resolveAdminRoute", () => {
   });
 });
 
-describe("hasActiveChild", () => {
-  it("keeps Progression expanded only on its own pages", () => {
-    expect(hasActiveChild(progression.children, "/admin/progression/3-4")).toBe(true);
-    expect(hasActiveChild(progression.children, "/admin/progression")).toBe(false);
-    expect(hasActiveChild(progression.children, "/admin/adoption")).toBe(false);
-    expect(hasActiveChild(undefined, "/admin/progression/1-2")).toBe(false);
+describe("admin sidebar layout", () => {
+  const placed = [...ADMIN_NAV_TOP, ...ADMIN_NAV_GROUPS.flatMap((group) => group.sectionIds)];
+
+  it("puts every section with a sidebar item in exactly one place", () => {
+    const visible = ADMIN_SECTIONS.filter((section) => !section.hidden).map((section) => section.id);
+    expect([...placed].sort()).toEqual([...visible].sort());
+    expect(new Set(placed).size).toBe(placed.length);
+  });
+
+  it("leaves Notifications, opened from the bell, out of the sidebar", () => {
+    expect(placed).not.toContain("notifications");
+  });
+
+  it("shows Overview, Inbox and Availability, then Call lists, Reports and Admin", () => {
+    expect(ADMIN_NAV_TOP).toEqual(["overview", "inbox", "availability"]);
+    expect(ADMIN_NAV_GROUPS.map((group) => [group.name, group.sectionIds])).toEqual([
+      ["Call lists", ["sales-tasks", "leads", "no-answer", "followups", "not-booked", "psychiatry", "assessments"]],
+      ["Reports", ["churn", "progression", "therapists", "bundles", "insurance", "adoption", "klaviyo"]],
+      ["Admin", ["receipts", "feedback", "therapist-pay", "team", "therapist-access", "activity"]],
+    ]);
+  });
+});
+
+describe("isAdminSectionActive", () => {
+  const section = (id: string) => getAdminSection(id)!;
+
+  it("marks Overview only on /admin itself", () => {
+    expect(isAdminSectionActive(section("overview"), "/admin")).toBe(true);
+    expect(isAdminSectionActive(section("overview"), "/admin/inbox")).toBe(false);
+  });
+
+  it("marks a section on its own page and its child pages", () => {
+    expect(isAdminSectionActive(section("churn"), "/admin/churn/cohorts")).toBe(true);
+    expect(isAdminSectionActive(section("progression"), "/admin/progression/3-4")).toBe(true);
+    expect(isAdminSectionActive(section("team"), "/admin/team")).toBe(true);
+  });
+
+  it("doesn't mix up sections whose names start the same", () => {
+    expect(isAdminSectionActive(section("therapists"), "/admin/therapist-pay")).toBe(false);
+    expect(isAdminSectionActive(section("therapist-pay"), "/admin/therapists")).toBe(false);
+  });
+});
+
+describe("adminNavGroupForPath", () => {
+  it("finds the group holding the page", () => {
+    expect(adminNavGroupForPath("/admin/leads")).toBe("calls");
+    expect(adminNavGroupForPath("/admin/churn/ltv")).toBe("reports");
+    expect(adminNavGroupForPath("/admin/therapist-access")).toBe("admin");
+  });
+
+  it("finds none for the top links and pages outside the sidebar", () => {
+    expect(adminNavGroupForPath("/admin")).toBeUndefined();
+    expect(adminNavGroupForPath("/admin/inbox")).toBeUndefined();
+    expect(adminNavGroupForPath("/admin/notifications")).toBeUndefined();
   });
 });

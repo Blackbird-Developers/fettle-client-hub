@@ -4,6 +4,7 @@ import { AdminDashboard } from "@/components/admin/AdminDashboard";
 import { AdminInvite } from "@/components/admin/AdminInvite";
 import { TherapistAccess } from "@/components/admin/TherapistAccess";
 import { AdminNotificationsBell } from "@/components/admin/AdminNotificationsBell";
+import { AdminSubsectionTabs } from "@/components/admin/AdminSubsectionTabs";
 import { AssessmentPipeline } from "@/components/admin/AssessmentPipeline";
 import { Availability } from "@/components/admin/Availability";
 import { ChurnSection } from "@/components/admin/analytics/ChurnSection";
@@ -112,6 +113,7 @@ export default function Admin() {
           </div>
           <AdminNotificationsBell />
         </div>
+        <AdminSubsectionTabs section={section} />
         <Content key={subsection?.id} subsectionId={subsection?.id} />
       </div>
     </DashboardLayout>

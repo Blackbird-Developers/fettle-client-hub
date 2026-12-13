@@ -24,7 +24,16 @@ import {
   useNewFeedbackCount,
   useNoAnswerDueCount,
 } from "@/hooks/useAdmin";
-import { ADMIN_SECTIONS, hasActiveChild } from "@/lib/adminNavigation";
+import {
+  ADMIN_NAV_GROUPS,
+  ADMIN_NAV_TOP,
+  adminNavGroupForPath,
+  adminSectionsByIds,
+  isAdminSectionActive,
+  type AdminNavGroup,
+  type AdminNavGroupId,
+  type AdminSectionId,
+} from "@/lib/adminNavigation";
 import { useSalesTasksDueCount } from "@/hooks/useSalesTasks";
 import { useChatUnreadCount } from "@/hooks/useChatInbox";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -34,9 +43,6 @@ interface NavItem {
   name: string;
   href: string;
   icon: LucideIcon;
-  badge?: string;
-  /** Renders the item as an expandable group of these pages. */
-  children?: { name: string; href: string }[];
 }
 
 const authenticatedNavigation: NavItem[] = [
@@ -53,64 +59,158 @@ const publicNavigation: NavItem[] = [
   { name: "Help Center", href: "/help", icon: HelpCircle },
 ];
 
-// Admins only get the admin area — no customer pages or booking.
-// Pages without a sidebar item (Notifications) are left out.
-const adminNavigation: NavItem[] = ADMIN_SECTIONS.filter((section) => !section.hidden).map(({ name, href, icon, children }) => ({
-  name,
-  href,
-  icon,
-  children: children?.map((child) => ({ name: child.name, href: child.href })),
-}));
-
 const navItemClass =
   "flex items-center gap-2.5 2xl:gap-3 px-3 2xl:px-4 py-2.5 2xl:py-3 rounded-lg text-sm font-medium transition-all duration-200";
 const activeNavItemClass = "bg-primary text-primary-foreground shadow-soft";
 const inactiveNavItemClass =
   "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground";
 
-// An expandable item (e.g. Progression). It stays open while one of its pages
-// is active; otherwise the chevron toggles it.
-function NavGroup({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
+function NavBadge({ count, active }: { count: number; active?: boolean }) {
+  return (
+    <span
+      className={cn(
+        "rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide leading-none",
+        active ? "bg-primary-foreground/20 text-primary-foreground" : "bg-accent text-accent-foreground"
+      )}
+    >
+      {count}
+    </span>
+  );
+}
+
+type AdminBadges = Partial<Record<AdminSectionId, number>>;
+
+// Which admin groups are open is remembered on this device.
+const OPEN_GROUPS_KEY = "fettle:admin-nav-open";
+
+function readOpenGroups(): AdminNavGroupId[] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(OPEN_GROUPS_KEY) ?? "[]");
+    return Array.isArray(stored)
+      ? ADMIN_NAV_GROUPS.map((group) => group.id).filter((id) => stored.includes(id))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeOpenGroups(ids: AdminNavGroupId[]) {
+  try {
+    localStorage.setItem(OPEN_GROUPS_KEY, JSON.stringify(ids));
+  } catch {
+    // Private browsing: the groups just start folded next time.
+  }
+}
+
+// A folding group of admin pages. Folded, it shows the total of its pages'
+// counts; the group holding the current page stays open.
+function AdminGroup({
+  group,
+  badges,
+  open,
+  holdsCurrentPage,
+  onOpenChange,
+  onNavigate,
+}: {
+  group: AdminNavGroup;
+  badges: AdminBadges;
+  open: boolean;
+  holdsCurrentPage: boolean;
+  onOpenChange: (open: boolean) => void;
+  onNavigate?: () => void;
+}) {
   const { pathname } = useLocation();
-  const childActive = hasActiveChild(item.children, pathname);
-  const [manuallyOpen, setManuallyOpen] = useState(false);
-  const open = childActive || manuallyOpen;
+  const sections = adminSectionsByIds(group.sectionIds);
+  const total = sections.reduce((sum, section) => sum + (badges[section.id] ?? 0), 0);
 
   return (
-    <Collapsible open={open} onOpenChange={(next) => !childActive && setManuallyOpen(next)}>
+    <Collapsible open={open} onOpenChange={onOpenChange}>
       <CollapsibleTrigger
         className={cn(
           navItemClass,
           "w-full text-left",
-          childActive ? "text-primary bg-primary/5" : inactiveNavItemClass
+          holdsCurrentPage ? "text-primary bg-primary/5" : inactiveNavItemClass
         )}
       >
-        <item.icon className="h-4 w-4 2xl:h-5 2xl:w-5" />
-        <span className="flex-1">{item.name}</span>
+        <group.icon className="h-4 w-4 2xl:h-5 2xl:w-5" />
+        <span className="flex-1">{group.name}</span>
+        {!open && total > 0 ? <NavBadge count={total} /> : null}
         <ChevronDown
           className={cn("h-4 w-4 transition-transform duration-200", open && "rotate-180")}
         />
       </CollapsibleTrigger>
       <CollapsibleContent className="mt-1 ml-5 2xl:ml-6 space-y-1 border-l border-sidebar-border pl-2">
-        {item.children?.map((child) => {
-          const isActive = pathname === child.href;
+        {sections.map((section) => {
+          const isActive = isAdminSectionActive(section, pathname);
+          const badge = badges[section.id];
           return (
             <NavLink
-              key={child.href}
-              to={child.href}
-              end
+              key={section.id}
+              to={section.href}
               onClick={onNavigate}
               className={cn(
-                "block px-3 py-2 rounded-lg text-sm font-medium transition-all duration-200",
+                "flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-200",
                 isActive ? activeNavItemClass : inactiveNavItemClass
               )}
             >
-              {child.name}
+              <span className="flex-1">{section.name}</span>
+              {badge ? <NavBadge count={badge} active={isActive} /> : null}
             </NavLink>
           );
         })}
       </CollapsibleContent>
     </Collapsible>
+  );
+}
+
+// Admins only get the admin area: no customer pages or booking. A few pages
+// sit at the top; the rest fold into groups (see ADMIN_NAV_GROUPS).
+function AdminNav({ badges, onNavigate }: { badges: AdminBadges; onNavigate?: () => void }) {
+  const { pathname } = useLocation();
+  const currentGroup = adminNavGroupForPath(pathname);
+  const [openGroups, setOpenGroups] = useState<AdminNavGroupId[]>(readOpenGroups);
+
+  const setGroupOpen = (id: AdminNavGroupId, open: boolean) => {
+    if (!open && id === currentGroup) return;
+    const next = open
+      ? ADMIN_NAV_GROUPS.map((group) => group.id).filter((g) => g === id || openGroups.includes(g))
+      : openGroups.filter((g) => g !== id);
+    setOpenGroups(next);
+    writeOpenGroups(next);
+  };
+
+  return (
+    <>
+      {adminSectionsByIds(ADMIN_NAV_TOP).map((section) => {
+        const isActive = isAdminSectionActive(section, pathname);
+        const badge = badges[section.id];
+        return (
+          <NavLink
+            key={section.id}
+            to={section.href}
+            end={section.id === "overview"}
+            onClick={onNavigate}
+            className={cn(navItemClass, isActive ? activeNavItemClass : inactiveNavItemClass)}
+          >
+            <section.icon className="h-4 w-4 2xl:h-5 2xl:w-5" />
+            <span className="flex-1">{section.name}</span>
+            {badge ? <NavBadge count={badge} active={isActive} /> : null}
+          </NavLink>
+        );
+      })}
+      <div className="!my-3 border-t border-sidebar-border" aria-hidden="true" />
+      {ADMIN_NAV_GROUPS.map((group) => (
+        <AdminGroup
+          key={group.id}
+          group={group}
+          badges={badges}
+          open={group.id === currentGroup || openGroups.includes(group.id)}
+          holdsCurrentPage={group.id === currentGroup}
+          onOpenChange={(open) => setGroupOpen(group.id, open)}
+          onNavigate={onNavigate}
+        />
+      ))}
+    </>
   );
 }
 
@@ -135,25 +235,17 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
     ? `${profile.first_name} ${profile.last_name || ""}`.trim()
     : profile?.email || "User";
 
-  const navigation = adminMode
-    ? adminNavigation.map((item) =>
-        // Sales tasks, Follow-ups and No answer attempts due today or earlier; unread feedback;
-        // live chats with an unread visitor message.
-        item.href === "/admin/inbox" && unreadChats > 0
-          ? { ...item, badge: String(unreadChats) }
-          : item.href === "/admin/sales-tasks" && salesTasksDue > 0
-          ? { ...item, badge: String(salesTasksDue) }
-          : item.href === "/admin/followups" && followUpsDue > 0
-          ? { ...item, badge: String(followUpsDue) }
-          : item.href === "/admin/no-answer" && noAnswerDue > 0
-            ? { ...item, badge: String(noAnswerDue) }
-            : item.href === "/admin/feedback" && newFeedback > 0
-              ? { ...item, badge: String(newFeedback) }
-              : item
-      )
-    : user
-      ? authenticatedNavigation
-      : publicNavigation;
+  // Live chats with an unread visitor message; Sales tasks, Follow-ups and
+  // No answer attempts due today or earlier; unread feedback.
+  const adminBadges: AdminBadges = {
+    inbox: unreadChats,
+    "sales-tasks": salesTasksDue,
+    followups: followUpsDue,
+    "no-answer": noAnswerDue,
+    feedback: newFeedback,
+  };
+
+  const navigation = user ? authenticatedNavigation : publicNavigation;
 
   const bookSessionHref = user
     ? "/sessions"
@@ -175,40 +267,29 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
       {/* Navigation - scrollable */}
       <nav className="flex-1 px-3 2xl:px-4 py-4 2xl:py-6 space-y-1.5 2xl:space-y-2 overflow-y-auto">
-        {navigation.map((item) => {
-          if (item.children) {
-            return <NavGroup key={item.name} item={item} onNavigate={onNavigate} />;
-          }
-          const isActive =
-            item.href === "/help"
-              ? location.pathname.startsWith("/help")
-              : location.pathname === item.href;
-          return (
-            <NavLink
-              key={item.name}
-              to={item.href}
-              // The Feedback page records which page the client was on.
-              state={item.href === "/feedback" ? { from: location.pathname } : undefined}
-              onClick={onNavigate}
-              className={cn(navItemClass, isActive ? activeNavItemClass : inactiveNavItemClass)}
-            >
-              <item.icon className="h-4 w-4 2xl:h-5 2xl:w-5" />
-              <span className="flex-1">{item.name}</span>
-              {item.badge ? (
-                <span
-                  className={cn(
-                    "rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide leading-none",
-                    isActive
-                      ? "bg-primary-foreground/20 text-primary-foreground"
-                      : "bg-accent text-accent-foreground"
-                  )}
-                >
-                  {item.badge}
-                </span>
-              ) : null}
-            </NavLink>
-          );
-        })}
+        {adminMode ? (
+          <AdminNav badges={adminBadges} onNavigate={onNavigate} />
+        ) : (
+          navigation.map((item) => {
+            const isActive =
+              item.href === "/help"
+                ? location.pathname.startsWith("/help")
+                : location.pathname === item.href;
+            return (
+              <NavLink
+                key={item.name}
+                to={item.href}
+                // The Feedback page records which page the client was on.
+                state={item.href === "/feedback" ? { from: location.pathname } : undefined}
+                onClick={onNavigate}
+                className={cn(navItemClass, isActive ? activeNavItemClass : inactiveNavItemClass)}
+              >
+                <item.icon className="h-4 w-4 2xl:h-5 2xl:w-5" />
+                <span className="flex-1">{item.name}</span>
+              </NavLink>
+            );
+          })
+        )}
       </nav>
 
       {/* Sticky bottom section */}
