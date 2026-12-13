@@ -1678,7 +1678,7 @@ export function BookingModal({
                                                     onClick={() =>
                                                         openPricing(assessment)
                                                     }
-                                                    className="w-full p-4 rounded-xl border-2 border-border text-left transition-all hover:border-primary/50 hover:bg-accent/50">
+                                                    className="w-full p-4 rounded-xl border-2 border-border text-left transition-all hover:border-primary/50 hover:bg-highlight">
                                                     <div className="flex justify-between items-start">
                                                         <div>
                                                             <h4 className="font-semibold text-foreground">
@@ -1729,7 +1729,7 @@ export function BookingModal({
                                                 onClick={() =>
                                                     openPricing(assessment)
                                                 }
-                                                className="w-full p-4 rounded-xl border-2 border-border text-left transition-all hover:border-primary/50 hover:bg-accent/50">
+                                                className="w-full p-4 rounded-xl border-2 border-border text-left transition-all hover:border-primary/50 hover:bg-highlight">
                                                 <div className="flex justify-between items-start">
                                                     <div>
                                                         <h4 className="font-semibold text-foreground">
@@ -1999,7 +1999,7 @@ export function BookingModal({
                                                 handleTypeSelection(type.id)
                                             }
                                             className={cn(
-                                                'w-full p-4 rounded-xl border-2 text-left transition-all hover:border-primary/50 hover:bg-accent/50',
+                                                'w-full p-4 rounded-xl border-2 text-left transition-all hover:border-primary/50 hover:bg-highlight',
                                                 selectedType === type.id
                                                     ? 'border-primary bg-primary/5'
                                                     : 'border-border'

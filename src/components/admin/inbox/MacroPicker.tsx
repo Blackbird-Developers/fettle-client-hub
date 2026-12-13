@@ -55,10 +55,10 @@ export function MacroPicker({
                         onPick(text);
                         setOpen(false);
                       }}
-                      className="group flex-col items-start gap-0.5"
+                      className="flex-col items-start gap-0.5"
                     >
                       <span className="font-medium">{macro.title}</span>
-                      <span className="line-clamp-1 w-full text-xs text-muted-foreground group-data-[selected=true]:text-accent-foreground/90">{text}</span>
+                      <span className="line-clamp-1 w-full text-xs text-muted-foreground">{text}</span>
                     </CommandItem>
                   );
                 })}
