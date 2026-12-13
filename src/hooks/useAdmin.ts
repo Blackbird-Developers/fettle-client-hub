@@ -15,6 +15,7 @@ import type { ChurnCustomersResponse, ChurnResponse } from "@/lib/adminChurn";
 import type { CohortsResponse } from "@/lib/adminCohorts";
 import type { LtvResponse } from "@/lib/adminLtv";
 import type { NotBookedResponse } from "@/lib/adminNotBooked";
+import type { ReceiptsResponse } from "@/lib/adminReceipts";
 import type { TherapistStatsResponse } from "@/lib/adminTherapistStats";
 import type { PeriodsResponse } from "@/lib/adminWorklists";
 import {
@@ -806,6 +807,21 @@ export function useAdminLtv(query: string) {
   return useQuery<LtvResponse, ApiError>({
     queryKey: ["admin-analytics-ltv", query],
     queryFn: () => fetchAdminFunction("admin-analytics", query),
+    enabled: isAdmin === true,
+    placeholderData: keepPreviousData,
+    staleTime: 1000 * 60 * 5,
+    refetchOnWindowFocus: false,
+    retry: ACUITY_QUERY_OPTIONS.retry,
+  });
+}
+
+// The Receipts page (admin-receipts?date=YYYY-MM-DD): one day's sessions and
+// what each client paid.
+export function useAdminReceipts(date: string) {
+  const { data: isAdmin } = useIsAdmin();
+  return useQuery<ReceiptsResponse, ApiError>({
+    queryKey: ["admin-receipts", date],
+    queryFn: () => fetchAdminFunction("admin-receipts", `date=${encodeURIComponent(date)}`),
     enabled: isAdmin === true,
     placeholderData: keepPreviousData,
     staleTime: 1000 * 60 * 5,
