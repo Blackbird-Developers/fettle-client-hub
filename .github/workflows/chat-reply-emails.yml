@@ -1,12 +1,12 @@
 # Every 5 minutes: emails website visitors a reply from the team that they
 # haven't seen (supabase/functions/chat-reply-emails, docs/LIVE_CHAT.md).
-# The function does all the deciding; this workflow just rings the bell.
-# GitHub can start scheduled runs a few minutes late, which is fine here.
+# The function does all the deciding.
+# The schedule lives in pg_cron (the "chat-reply-emails" job, set up in the
+# database on 30 Nov), because GitHub started scheduled runs hours late or
+# skipped them. This workflow is for running it by hand ("Run workflow").
 name: Chat reply emails
 
 on:
-  schedule:
-    - cron: "*/5 * * * *"
   workflow_dispatch: {}
 
 jobs:

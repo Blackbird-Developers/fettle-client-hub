@@ -81,7 +81,7 @@ When staff reply and the visitor doesn't see it, for example because they closed
 
 - **Who:** only visitors who left an email address, either in the "Get replies by email too" card or the out-of-hours form.
 - **When:** the reply has gone unseen for 5 minutes. A reply counts as seen once the visitor has the chat open on screen.
-  - The job runs every 5 minutes (`.github/workflows/chat-reply-emails.yml`), so the email arrives 5–15 minutes after the reply.
+  - The job runs every 5 minutes (the `chat-reply-emails` pg_cron job in the database; `.github/workflows/chat-reply-emails.yml` runs it by hand), so the email arrives 5–15 minutes after the reply.
   - Replies more than 3 days old are never emailed.
 - **What:** "{Name} from Fettle replied to your message", quoting up to the 3 newest unseen replies and a "Continue the chat" button.
   - The button goes to `https://fettle.ie/?fettle-chat=open`, which opens the chat. The history appears in the browser the visitor chatted from.

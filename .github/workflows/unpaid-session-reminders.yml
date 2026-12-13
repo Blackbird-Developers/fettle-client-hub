@@ -1,12 +1,13 @@
 # Daily trigger for the unpaid-session payment reminders (4/3/2/1 days before
 # the session). The edge function does all the deciding — including dry-run
-# mode until UNPAID_REMINDERS_LIVE=true is set in Supabase — this workflow
-# just rings the bell once a day.
+# mode until UNPAID_REMINDERS_LIVE=true is set in Supabase. It runs daily at
+# 08:30 UTC.
+# The schedule lives in pg_cron (migration 20261213190000), because GitHub
+# started scheduled runs hours late or skipped them. This workflow is for
+# running it by hand ("Run workflow").
 name: Unpaid session reminders
 
 on:
-  schedule:
-    - cron: "30 8 * * *" # daily 08:30 UTC (09:30 Irish summer / 08:30 winter)
   workflow_dispatch: {}
 
 jobs:

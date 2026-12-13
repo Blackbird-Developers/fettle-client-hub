@@ -2,11 +2,12 @@
 # the work (new tasks, carrying over unfinished ones, re-scoring, closing
 # leads that have booked) and is safe to run again, so "Run workflow" by hand
 # is fine too. The response is counts only — never client data.
+# The schedule lives in pg_cron (migration 20261213190000), because GitHub
+# started scheduled runs hours late or skipped them. This workflow is for
+# running it again by hand ("Run workflow").
 name: Sales tasks
 
 on:
-  schedule:
-    - cron: "30 5 * * *" # daily 05:30 UTC (06:30 Irish summer / 05:30 winter)
   workflow_dispatch: {}
 
 concurrency:
