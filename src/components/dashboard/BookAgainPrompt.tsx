@@ -13,6 +13,7 @@ import { BookingModal } from "@/components/booking/BookingModal";
 import { useNavigate } from "react-router-dom";
 import { useTherapistRows } from "@/hooks/useTherapistDirectory";
 import { wizardLinkForCalendar } from "@/lib/booking/links";
+import { therapistSessions } from "@/lib/booking/clientTherapists";
 import { TherapistAvatar } from "@/components/dashboard/MyTherapist";
 
 /** Days since the last session before we nudge a client to book again. */
@@ -34,8 +35,10 @@ export function BookAgainPrompt() {
   const navigate = useNavigate();
   const { data: therapistRows = [] } = useTherapistRows();
 
+  // Therapist sessions only: a care call with the care team is neither the
+  // last session to rebook nor an upcoming one.
   const { lastSession, hasUpcoming } = useMemo(() => {
-    const active = appointments.filter((apt) => !apt.canceled);
+    const active = therapistSessions(appointments);
     const past = active
       .filter((apt) => isPast(parseISO(apt.datetime)))
       .sort(
