@@ -39,6 +39,7 @@ import {
 import {
   type FunnelFilters,
   type FunnelPoint,
+  type StepSetId,
   FUNNEL_DEVICES,
   FUNNEL_FLOWS,
   FUNNEL_PATHS,
@@ -253,11 +254,95 @@ function FunnelSkeleton() {
   );
 }
 
-/** The headline figures: clicks, visits that opened a form, bookings, and booked ÷ opened in %. */
+/** The headline figures: clicks, visits that opened a form, reached payment, bookings, and booked ÷ opened in %. */
 function headline(f: FunnelResponse["funnel"]) {
   const opened = f.stages[0]?.sessions ?? 0;
   const booked = f.stages[f.stages.length - 1]?.sessions ?? 0;
-  return { clicks: f.bookNowClicks, opened, booked, conversion: opened > 0 ? (booked / opened) * 100 : null };
+  const payment = f.stages.find((s) => s.stage === "pay")?.sessions ?? 0;
+  return { clicks: f.bookNowClicks, opened, payment, booked, conversion: opened > 0 ? (booked / opened) * 100 : null };
+}
+
+/** Whose steps are shown (older admin-analytics: always the wizard's). */
+const stepSetOf = (f: FunnelResponse["funnel"]): StepSetId => f.stepSet ?? "wizard";
+
+/** What the "Opened" card counts: the form chosen, or where. */
+function openedDetail(filters: FunnelFilters | undefined): string {
+  if (filters?.form) return formLabel(filters.form);
+  if (filters?.flow === "website") return "Visits on fettle.ie";
+  if (filters?.flow === "hub") return "Visits in My Fettle";
+  return "Visits, website and hub";
+}
+
+/** How to read the steps of each form. */
+function StepNotes({ f }: { f: FunnelResponse["funnel"] }) {
+  const set = stepSetOf(f);
+  const note = (text: string) => <p className="text-xs text-muted-foreground">{text}</p>;
+  const furthest = "Each visit counts up to the furthest step it reached.";
+  switch (set) {
+    case "popup":
+      return (
+        <>
+          {note(
+            `${furthest} The popup opens from the header's Explore Pathways menu, the service pages, pricing, a ` +
+              "therapist's card or the matching quiz, then shows the plans, the calendar, the details form and the " +
+              "payment form. Choosing a bundle sends the visitor to My Fettle to buy it, so they leave the popup at " +
+              "Chose a plan." +
+              (f.stages.some((s) => s.stage === "details")
+                ? ""
+                : " The details form sends no event yet, so visitors who leave on it show as leaving after Picked a time."),
+          )}
+          {note(
+            "Time on a step is counted only for visitors who moved on to another screen. Opened the popup is the time " +
+              "before choosing a plan (with the quiz, when opened from it); Pressed Pay is the wait for the payment to finish.",
+          )}
+        </>
+      );
+    case "therapists":
+      return note(
+        `${furthest} This is the booking form on /our-therapists that opens from Book Earliest Available. Book Now on ` +
+          "a therapist's card opens the booking wizard instead, so those visits count for the booking wizard.",
+      );
+    case "service":
+      return note(
+        `${furthest} The service page calendars are counted from the first step that sends an event: a time picked ` +
+          "from the banner, or the details sent. A time picked in the calendar itself sends none. Pressed Pay is " +
+          "recorded only for Apple Pay and Google Pay, so it isn't shown.",
+      );
+    case "insurer":
+      return note(
+        `${furthest} The insurer pages are counted from the time picked. Pressed Pay is recorded only for Apple Pay ` +
+          "and Google Pay, so it isn't shown.",
+      );
+    case "profile":
+      return note(
+        `${furthest} The therapist profile calendars send no step events of their own: Opened is the booking window ` +
+          "opening, Payment form is the payment form loading, and Booked comes from the booking itself.",
+      );
+    case "assessment":
+      return note(`${furthest} The assessment pages are counted from the details form.`);
+    case "shared":
+      return note(
+        `${furthest} Each visit is counted by the steps of its own form: Reached payment is its payment form, ` +
+          "Booked its booking.",
+      );
+    default:
+      return (
+        <>
+          {note(
+            `${furthest} Steps a visitor never sees still count as passed: "Who it's for" when the therapist offers ` +
+              "one service, the plan for psychologists, and Review and Pay for website bundle buyers, who pay in My " +
+              `Fettle. ${f.outcomes.bundleHandoffs} visitors were sent to My Fettle for a bundle; ` +
+              `${f.outcomes.bundlesBought} bought it. The hub reports time picks and "no open times" from 1 December ` +
+              '2026, so earlier hub visits show as "didn\'t pick a time".',
+          )}
+          {note(
+            "Time on a step is counted only for visitors who moved on to another screen, so the time spent by people " +
+              'who left there isn\'t included. Gaps under a second or over 30 minutes are ignored. "Pressed Let\'s ' +
+              'begin" is the time on the questions before Date & time; "Pressed Pay" is the wait for the payment to finish.',
+          )}
+        </>
+      );
+  }
 }
 
 function FunnelContent({
@@ -277,10 +362,13 @@ function FunnelContent({
   onFilter: (patch: Partial<FunnelFilters>) => void;
 }) {
   const f = data.funnel;
+  const set = stepSetOf(f);
+  // Book Now clicks open the booking wizard; for another form the card shows the payment form reached instead.
+  const bookNow = f.bookNowApplies ?? true;
   const [showTable, setShowTable] = useState(false);
-  const { opened, booked, conversion } = headline(f);
+  const { opened, payment, booked, conversion } = headline(f);
   const before = previous && compareLabel ? headline(previous.funnel) : null;
-  const countTile = (current: number, key: "clicks" | "opened" | "booked") =>
+  const countTile = (current: number, key: "clicks" | "opened" | "payment" | "booked") =>
     before
       ? { change: `${formatCountChange(current, before[key])} vs ${compareLabel}`, tone: toneOf(current - before[key]) }
       : {};
@@ -289,6 +377,7 @@ function FunnelContent({
       ? Math.round((conversion - before.conversion) * 10) / 10
       : null;
   const max = Math.max(opened, 1);
+  const hasTimeStep = f.stages.some((s) => s.stage === "time");
   const rows = useMemo(() => f.series.map((p) => ({ ...p, label: pointLabel(p.key, f.groupBy) })), [f.series, f.groupBy]);
 
   if (f.sessions === 0) {
@@ -301,113 +390,146 @@ function FunnelContent({
     );
   }
 
+  // Forms that report only their outcome have no steps to show.
+  const outcomeOnly =
+    set === "free_call"
+      ? `The free care call page reports only the calls booked, so it has no steps to show: ${
+          f.byForm?.find((r) => r.form === "website_free_call")?.callsBooked ?? 0
+        } booked in this period.`
+      : set === "other"
+        ? `These forms (the match quiz and others) report only their bookings, so they have no steps to show: ${booked} booked in this period.`
+        : null;
+
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <MetricTile
-          label="Book Now clicks"
-          value={String(f.bookNowClicks)}
-          {...countTile(f.bookNowClicks, "clicks")}
-          detail="On a therapist's card on /our-therapists"
-        />
-        <MetricTile
-          label="Opened a booking form"
-          value={String(opened)}
-          {...countTile(opened, "opened")}
-          detail="Visits, website and hub"
-        />
-        <MetricTile
-          label="Booked"
-          value={String(booked)}
-          {...countTile(booked, "booked")}
-          detail={`${f.outcomes.sessionsBooked} sessions · ${f.outcomes.bundlesBought} bundles`}
-        />
-        <MetricTile
-          label="Conversion"
-          value={formatPct(conversion)}
-          change={conversionChange === null ? null : `${formatPoints(conversionChange)} vs ${compareLabel}`}
-          tone={conversionChange === null ? undefined : toneOf(conversionChange)}
-          detail="Booked ÷ opened"
-        />
-      </div>
+      {outcomeOnly ? (
+        <p className="rounded-lg bg-muted/40 p-6 text-center text-sm text-muted-foreground">{outcomeOnly}</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {bookNow && (
+              <MetricTile
+                label="Book Now clicks"
+                value={String(f.bookNowClicks)}
+                {...countTile(f.bookNowClicks, "clicks")}
+                detail="On a therapist's card on /our-therapists"
+              />
+            )}
+            <MetricTile
+              label="Opened a booking form"
+              value={String(opened)}
+              {...countTile(opened, "opened")}
+              detail={openedDetail(data.params?.filters)}
+            />
+            {!bookNow && (
+              <MetricTile
+                label="Reached payment"
+                value={String(payment)}
+                {...countTile(payment, "payment")}
+                detail="Saw the payment form"
+              />
+            )}
+            <MetricTile
+              label="Booked"
+              value={String(booked)}
+              {...countTile(booked, "booked")}
+              detail={
+                set === "popup"
+                  ? `${f.outcomes.sessionsBooked} sessions · ${f.outcomes.bundleHandoffs} sent to My Fettle for a bundle`
+                  : `${f.outcomes.sessionsBooked} sessions · ${f.outcomes.bundlesBought} bundles`
+              }
+            />
+            <MetricTile
+              label="Conversion"
+              value={formatPct(conversion)}
+              change={conversionChange === null ? null : `${formatPoints(conversionChange)} vs ${compareLabel}`}
+              tone={conversionChange === null ? undefined : toneOf(conversionChange)}
+              detail="Booked ÷ opened"
+            />
+          </div>
 
-      {f.biggestDrop && (
-        <Alert>
-          <Info className="h-4 w-4" />
-          <AlertTitle>Biggest drop: {f.biggestDrop.label}</AlertTitle>
-          <AlertDescription>
-            {f.biggestDrop.lost} visitors ({formatPct(f.biggestDrop.lostPct)}) left on this step and never reached{" "}
-            {f.biggestDrop.nextLabel}.
-          </AlertDescription>
-        </Alert>
+          {f.biggestDrop && (
+            <Alert>
+              <Info className="h-4 w-4" />
+              <AlertTitle>Biggest drop: {f.biggestDrop.label}</AlertTitle>
+              <AlertDescription>
+                {f.biggestDrop.lost} visitors ({formatPct(f.biggestDrop.lostPct)}) left on this step and never reached{" "}
+                {f.biggestDrop.nextLabel}.
+              </AlertDescription>
+            </Alert>
+          )}
+
+          <section aria-labelledby="funnel-steps-title" className="space-y-3">
+            <h4 id="funnel-steps-title" className="text-sm font-medium">
+              How far visitors get
+            </h4>
+            {set === "shared" && (
+              <p className="text-xs text-muted-foreground">
+                These visits used booking forms with different steps, so only the steps every form has are shown. Select a
+                booking form to see its own steps.
+              </p>
+            )}
+            <ol className="space-y-2" aria-labelledby="funnel-steps-title">
+              {f.stages.map((s, i) => {
+                const isDrop = f.biggestDrop?.stage === s.stage;
+                return (
+                  <li key={s.stage} className="space-y-1">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
+                      <span className={isDrop ? "font-semibold" : "font-medium"}>
+                        {i + 1}. {s.label}
+                        {isDrop && <span className="ml-2 text-xs font-normal text-muted-foreground">biggest drop</span>}
+                      </span>
+                      <span className="tabular-nums">
+                        {s.sessions}
+                        <span className="ml-2 text-xs text-muted-foreground">
+                          {formatPct(s.fromStart)} of opened
+                          {s.fromPrevious !== null && ` · ${formatPct(s.fromPrevious)} of previous step`}
+                        </span>
+                      </span>
+                    </div>
+                    <div className="h-3 overflow-hidden rounded-full bg-muted" aria-hidden>
+                      <div
+                        className="h-full rounded-full"
+                        style={{ width: `${(s.sessions / max) * 100}%`, backgroundColor: SERIES_COLORS[0] }}
+                      />
+                    </div>
+                    {s.time && (
+                      <p className="text-xs text-muted-foreground">
+                        Average time {formatSeconds(s.time.avgSeconds)} · median {formatSeconds(s.time.medianSeconds)} (
+                        {s.time.visits} timed)
+                      </p>
+                    )}
+                    {s.stage === "plan" && set === "popup" && f.outcomes.bundleHandoffs > 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        {f.outcomes.bundleHandoffs} chose a bundle and were sent to My Fettle to buy it, so they leave the
+                        popup here.
+                      </p>
+                    )}
+                    {s.stage === "slot" && f.slotExits.left > 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        {f.slotExits.left} left here:{" "}
+                        {/* With a step of its own, a time picked is never a Date & time exit. */}
+                        {!hasTimeStep && `${f.slotExits.pickedTime} picked a time but didn't continue · `}
+                        {f.slotExits.noTimes} saw no open times · {f.slotExits.noPick} didn't pick a time
+                        {f.slotExits.freeCall > 0 && ` · ${f.slotExits.freeCall} went to the free call page`}.
+                      </p>
+                    )}
+                    {/* Missing until admin-analytics is redeployed. */}
+                    {s.stage === "slot" && f.timeHelp?.opened > 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        {f.timeHelp.opened} opened "Can't find a time that suits?": {f.timeHelp.therapist} took another
+                        therapist's time ({f.timeHelp.therapistBooked} booked) · {f.timeHelp.call} went to the free call page
+                        {f.timeHelp.callBooked > 0 && ` (${f.timeHelp.callBooked} booked a call)`}.
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+            <StepNotes f={f} />
+          </section>
+        </>
       )}
-
-      <section aria-labelledby="funnel-steps-title" className="space-y-3">
-        <h4 id="funnel-steps-title" className="text-sm font-medium">
-          How far visitors get
-        </h4>
-        <ol className="space-y-2" aria-labelledby="funnel-steps-title">
-          {f.stages.map((s, i) => {
-            const isDrop = f.biggestDrop?.stage === s.stage;
-            return (
-              <li key={s.stage} className="space-y-1">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
-                  <span className={isDrop ? "font-semibold" : "font-medium"}>
-                    {i + 1}. {s.label}
-                    {isDrop && <span className="ml-2 text-xs font-normal text-muted-foreground">biggest drop</span>}
-                  </span>
-                  <span className="tabular-nums">
-                    {s.sessions}
-                    <span className="ml-2 text-xs text-muted-foreground">
-                      {formatPct(s.fromStart)} of opened
-                      {s.fromPrevious !== null && ` · ${formatPct(s.fromPrevious)} of previous step`}
-                    </span>
-                  </span>
-                </div>
-                <div className="h-3 overflow-hidden rounded-full bg-muted" aria-hidden>
-                  <div
-                    className="h-full rounded-full"
-                    style={{ width: `${(s.sessions / max) * 100}%`, backgroundColor: SERIES_COLORS[0] }}
-                  />
-                </div>
-                {s.time && (
-                  <p className="text-xs text-muted-foreground">
-                    Average time {formatSeconds(s.time.avgSeconds)} · median {formatSeconds(s.time.medianSeconds)} (
-                    {s.time.visits} timed)
-                  </p>
-                )}
-                {s.stage === "slot" && f.slotExits.left > 0 && (
-                  <p className="text-xs text-muted-foreground">
-                    {f.slotExits.left} left here: {f.slotExits.pickedTime} picked a time but didn't continue ·{" "}
-                    {f.slotExits.noTimes} saw no open times · {f.slotExits.noPick} didn't pick a time
-                    {f.slotExits.freeCall > 0 && ` · ${f.slotExits.freeCall} went to the free call page`}.
-                  </p>
-                )}
-                {/* Missing until admin-analytics is redeployed. */}
-                {s.stage === "slot" && f.timeHelp?.opened > 0 && (
-                  <p className="text-xs text-muted-foreground">
-                    {f.timeHelp.opened} opened "Can't find a time that suits?": {f.timeHelp.therapist} took another
-                    therapist's time ({f.timeHelp.therapistBooked} booked) · {f.timeHelp.call} went to the free call page
-                    {f.timeHelp.callBooked > 0 && ` (${f.timeHelp.callBooked} booked a call)`}.
-                  </p>
-                )}
-              </li>
-            );
-          })}
-        </ol>
-        <p className="text-xs text-muted-foreground">
-          Each visit counts up to the furthest step it reached. Steps a visitor never sees still count as passed:
-          "Who it's for" when the therapist offers one service, the plan for psychologists, and Review and Pay for
-          website bundle buyers, who pay in My Fettle. {f.outcomes.bundleHandoffs} visitors were sent to My Fettle for
-          a bundle; {f.outcomes.bundlesBought} bought it. The hub reports time picks and "no open times" from 1
-          December 2026, so earlier hub visits show as "didn't pick a time".
-        </p>
-        <p className="text-xs text-muted-foreground">
-          Time on a step is counted only for visitors who moved on to another screen, so the time spent by people who
-          left there isn't included. Gaps under a second or over 30 minutes are ignored. "Pressed Let's begin" is the
-          time on the questions before Date &amp; time; "Pressed Pay" is the wait for the payment to finish.
-        </p>
-      </section>
 
       {/* Missing until admin-analytics is redeployed. */}
       {f.byForm && <FormTable rows={f.byForm} selected={selectedForm} onFilter={onFilter} />}
