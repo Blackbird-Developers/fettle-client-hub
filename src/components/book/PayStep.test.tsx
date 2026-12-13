@@ -48,7 +48,9 @@ vi.mock("@/contexts/AuthContext", () => ({
 vi.mock("@/hooks/useAcuity", () => ({
   useAcuityAppointments: () => ({
     // A returning client with a phone: no history question, compact details.
-    appointments: [{ canceled: false, phone: "087 765 4321", datetime: "2026-01-01T10:00:00+0000" }],
+    appointments: [
+      { canceled: false, phone: "087 765 4321", datetime: "2026-01-01T10:00:00+0000", type: "Individual Session with Elaine O'Dwyer" },
+    ],
     loading: false,
     error: null,
     refetch: vi.fn(),

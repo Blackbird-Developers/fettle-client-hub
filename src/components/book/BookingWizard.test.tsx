@@ -12,7 +12,7 @@ import { BookingWizard } from "./BookingWizard";
 
 const data = vi.hoisted(() => ({
   therapists: [] as TherapistRow[],
-  appointments: [] as { canceled: boolean; phone: string; datetime: string; calendarID?: number }[],
+  appointments: [] as { canceled: boolean; phone: string; datetime: string; calendarID?: number; type?: string }[],
   days: [] as { date: string; times: string[] }[],
 }));
 
@@ -162,7 +162,9 @@ describe("BookingWizard", () => {
 
   it("returns straight to review after editing the plan", async () => {
     const user = userEvent.setup();
-    data.appointments = [{ canceled: false, phone: "087 765 4321", datetime: "2026-01-01T10:00:00+0000" }];
+    data.appointments = [
+      { canceled: false, phone: "087 765 4321", datetime: "2026-01-01T10:00:00+0000", type: "Individual Session with Elaine O'Dwyer" },
+    ];
     renderWizard("?therapist=7&service=individual");
 
     await user.click(await screen.findByRole("button", { name: "Let’s begin →" }));
@@ -228,13 +230,49 @@ describe("BookingWizard", () => {
     const user = userEvent.setup();
     data.therapists = [elaine, { ...elaine, id: 8, name: "Una Walsh", calendarid: "999", appointmentidindividual: "222" }];
     earlier.slot = { date: data.days[0].date, time: data.days[0].times[0] };
-    data.appointments = [{ canceled: false, phone: "", datetime: "2026-01-05T10:00:00+0000", calendarID: 4567890 }];
+    data.appointments = [
+      {
+        canceled: false,
+        phone: "",
+        datetime: "2026-01-05T10:00:00+0000",
+        calendarID: 4567890,
+        type: "Individual Session with Elaine O'Dwyer",
+      },
+    ];
     renderWizard("?therapist=4567890&service=individual");
     await user.click(await screen.findByRole("button", { name: "Let’s begin →" }));
     await user.click(await screen.findByRole("button", { name: "Can’t find a time that suits?" }));
     expect(screen.getByRole("link", { name: /Book a free call instead/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Una Walsh/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/earlier time/i)).not.toBeInTheDocument();
+  });
+
+  it("doesn't count a free call as already seeing the therapist", async () => {
+    const user = userEvent.setup();
+    data.therapists = [elaine, { ...elaine, id: 8, name: "Una Walsh", calendarid: "999", appointmentidindividual: "222" }];
+    const early = `${addDaysToKey(dublinDateKey(new Date()), 1)}T10:00:00+0000`;
+    earlier.slot = { date: early.slice(0, 10), time: early };
+    data.appointments = [
+      { canceled: false, phone: "", datetime: "2026-01-05T10:00:00+0000", calendarID: 4567890, type: "Let's Talk - Finding your Path" },
+    ];
+    renderWizard("?therapist=4567890&service=individual");
+    await user.click(await screen.findByRole("button", { name: "Let’s begin →" }));
+    await user.click(await screen.findByRole("button", { name: "Can’t find a time that suits?" }));
+    expect(await screen.findByRole("button", { name: /Una Walsh/ })).toBeInTheDocument();
+  });
+
+  it("treats a client whose only booking was a care team call as new", async () => {
+    const user = userEvent.setup();
+    data.appointments = [
+      { canceled: false, phone: "087 765 4321", datetime: "2026-01-01T10:00:00+0000", calendarID: 12862331, type: "Let's Talk - Finding your Path" },
+    ];
+    renderWizard("?therapist=4567890&service=individual");
+    await user.click(await screen.findByRole("button", { name: "Let’s begin →" }));
+    expect(await screen.findByRole("heading", { name: "When suits you, Sarah?" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Earliest time/ }));
+    await user.click(screen.getByRole("button", { name: "Continue →" }));
+    // Not a returning client: the history question is asked.
+    expect(await screen.findByRole("heading", { name: "Have you had therapy before?" })).toBeInTheDocument();
   });
 
   it("tells the booking funnel when a therapist has no open times", async () => {

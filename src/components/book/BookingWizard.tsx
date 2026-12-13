@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAcuityAppointments } from '@/hooks/useAcuity';
+import { therapistSessions } from '@/lib/booking/clientTherapists';
 import { useReferrals } from '@/hooks/useReferrals';
 import { useTherapistDirectory } from '@/hooks/useTherapistDirectory';
 import { useActivePackages, useRefreshBundlesOnOpen } from '@/hooks/useUserPackages';
@@ -130,7 +131,9 @@ export function BookingWizard() {
   const startIndex = useRef(historyIndex());
 
   // ---- Client ----
-  const active = useMemo(() => appointments.filter((a) => !a.canceled), [appointments]);
+  // Sessions with a therapist: a free call with the care team doesn't make
+  // someone a returning client or "already seeing" a therapist.
+  const active = useMemo(() => therapistSessions(appointments), [appointments]);
   const hasPastSessions = active.length > 0;
   const knownPhone = useMemo(() => {
     const latest = [...appointments].filter((a) => a.phone?.trim()).sort((a, b) => b.datetime.localeCompare(a.datetime))[0];

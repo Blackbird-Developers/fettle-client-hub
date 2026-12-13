@@ -108,6 +108,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { TherapistAvatar, toSlug } from '@/components/dashboard/MyTherapist';
 import { useTherapistImages, type TherapistProfile } from '@/hooks/useTherapistImages';
 import { paymentAttribution } from '@/lib/booking/funnel';
+import { therapistSessions } from '@/lib/booking/clientTherapists';
 
 // Initialize Stripe with debugging
 const stripePublishableKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY as
@@ -648,12 +649,12 @@ export function BookingModal({
         );
     }, [selectedTypeData, calendars]);
 
-    // Get previous therapist from past appointments
+    // Get previous therapist from past appointments (therapist sessions
+    // only, so a care call with the care team doesn't hide them)
     const previousTherapist = useMemo(() => {
         if (!appointments.length) return null;
 
-        const sortedAppointments = [...appointments]
-            .filter((a) => !a.canceled)
+        const sortedAppointments = therapistSessions(appointments)
             .sort(
                 (a, b) =>
                     new Date(b.datetime).getTime() -
@@ -676,8 +677,7 @@ export function BookingModal({
         if (!appointments.length || !types.length) return [];
         const seen = new Set<number>();
         const options: { calendar: AcuityCalendar; typeId: number }[] = [];
-        const sorted = [...appointments]
-            .filter((a) => !a.canceled)
+        const sorted = therapistSessions(appointments)
             .sort(
                 (a, b) =>
                     new Date(b.datetime).getTime() -

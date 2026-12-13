@@ -12,6 +12,7 @@ import { BookingModal } from "@/components/booking/BookingModal";
 import { useNavigate } from "react-router-dom";
 import { useTherapistRows } from "@/hooks/useTherapistDirectory";
 import { wizardLinkForCalendar } from "@/lib/booking/links";
+import { type ClientTherapist, clientTherapists } from "@/lib/booking/clientTherapists";
 import {
   Carousel,
   CarouselContent,
@@ -39,11 +40,7 @@ function getInitials(name: string): string {
   return name.substring(0, 2).toUpperCase();
 }
 
-interface TherapistInfo {
-  name: string;
-  id: number;
-  count: number;
-}
+type TherapistInfo = ClientTherapist;
 
 /** Reusable therapist avatar with image from fettle.ie API, falls back to initials */
 export function TherapistAvatar({
@@ -129,26 +126,10 @@ export function MyTherapist() {
     };
   }, [api]);
 
-  // Get all unique therapists from appointments, sorted by most sessions
-  const therapists = useMemo(() => {
-    if (appointments.length === 0) return [];
-
-    const counts = new Map<number, TherapistInfo>();
-    for (const apt of appointments) {
-      const existing = counts.get(apt.calendarID);
-      if (existing) {
-        existing.count++;
-      } else {
-        counts.set(apt.calendarID, {
-          name: apt.calendar,
-          id: apt.calendarID,
-          count: 1,
-        });
-      }
-    }
-
-    return Array.from(counts.values()).sort((a, b) => b.count - a.count);
-  }, [appointments]);
+  // Therapists the client has sessions with, most sessions first. Free
+  // consultations and care calls with the care team, and cancelled
+  // bookings, are left out (lib/booking/clientTherapists).
+  const therapists = useMemo(() => clientTherapists(appointments), [appointments]);
 
   const handleBookSession = (therapist: TherapistInfo) => {
     // Therapists in the directory book in the /book wizard; anyone else
