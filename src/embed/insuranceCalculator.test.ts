@@ -268,11 +268,13 @@ describe('<fettle-insurance-calculator layout="compact">', () => {
   it("uses percent cover, the Vhi online rule and the directory when there's no book-href", async () => {
     const user = userEvent.setup();
     const ir = mount({ insurer: "irish-life", layout: "compact" });
+    expect(ir.root.querySelector("h2")!.textContent).toBe("On an Irish Life plan?");
     expect(status(ir.root)).toBe("€47.50a session after claiming Irish Life pays back €47.50 of each €95 session, for up to 12 sessions a year.");
     expect(ctaLinks(ir.root)[0]).toEqual(["Book with a therapist Irish Life recognises", "https://fettle.ie/our-therapists/?insurance=irish-life"]);
     await user.click(ir.ui.getByRole("radio", { name: "Youth 11 to 17" }));
     expect(status(ir.root)).toContain("We can't estimate this one");
     const vhi = mount({ insurer: "vhi", layout: "compact" });
+    expect(vhi.root.querySelector("h2")!.textContent).toBe("On a Vhi plan?");
     expect(status(vhi.root)).toContain("Vhi only refunds online sessions if your plan's table of benefits includes them");
   });
 
