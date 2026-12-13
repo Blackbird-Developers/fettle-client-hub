@@ -5,6 +5,10 @@
 # The schedule lives in pg_cron (migration 20261213190000), because GitHub
 # started scheduled runs hours late or skipped them. This workflow is for
 # running it by hand ("Run workflow").
+# The log shows only a counts summary of the response, never its body: the
+# repo is public, and the response lists clients (.github/scripts/call-function.sh).
+# A run that trips the mass-send fuse (recipient_count_exceeds_fuse) sends
+# nothing and now fails, so it no longer shows as a success.
 name: Unpaid session reminders
 
 on:
@@ -14,14 +18,9 @@ jobs:
   trigger:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - name: Invoke reminder function
-        run: |
-          set -euo pipefail
-          response=$(curl -sS -w "\n%{http_code}" -X POST \
-            -H "x-cron-secret: ${{ secrets.REMINDER_CRON_SECRET }}" \
-            -H "Content-Type: application/json" \
-            -d '{}' \
-            "https://gxeoillrmjezpehmcvrh.supabase.co/functions/v1/unpaid-session-reminders")
-          status=$(echo "$response" | tail -1)
-          echo "$response" | head -n -1
-          test "$status" = "200"
+        env:
+          FUNCTION_URL: https://gxeoillrmjezpehmcvrh.supabase.co/functions/v1/unpaid-session-reminders
+          CRON_SECRET: ${{ secrets.REMINDER_CRON_SECRET }}
+        run: bash .github/scripts/call-function.sh
