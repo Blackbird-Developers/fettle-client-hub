@@ -48,4 +48,29 @@ describe("Login 'Last used' badge", () => {
     expect(screen.queryByText("Last used")).not.toBeInTheDocument();
     expect(screen.queryByTestId("last-used-frame")).not.toBeInTheDocument();
   });
+
+  it("puts Google first, above the email form, when Google was used last", () => {
+    localStorage.setItem(LAST_SIGN_IN_KEY, "google");
+    renderLogin();
+
+    expect(googleButton().compareDocumentPosition(signInButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText("Or sign in with email")).toBeInTheDocument();
+    expect(screen.queryByText("Or continue with")).not.toBeInTheDocument();
+  });
+
+  it("keeps the usual order, email first, otherwise", () => {
+    for (const stored of ["email", null]) {
+      localStorage.clear();
+      if (stored) localStorage.setItem(LAST_SIGN_IN_KEY, stored);
+      const { unmount } = render(
+        <MemoryRouter initialEntries={["/login"]}>
+          <Login />
+        </MemoryRouter>
+      );
+
+      expect(signInButton().compareDocumentPosition(googleButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getByText("Or continue with")).toBeInTheDocument();
+      unmount();
+    }
+  });
 });
