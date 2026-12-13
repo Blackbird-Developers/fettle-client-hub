@@ -8,7 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Mail, Lock, User, ArrowRight, CheckCircle, Loader2, Gift } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
-import { supabase } from "@/integrations/supabase/client";
+import { signupConsentMeta } from "@/lib/signupConsent";
 import { BundleFunnelNotice } from "@/components/onboarding/BundleFunnelNotice";
 import { rememberReturnTo, safeReturnTo, takeRememberedReturnTo, withReturnTo } from "@/lib/returnTo";
 
@@ -55,41 +55,6 @@ export default function Signup() {
     }
   }, [user, navigate, returnTo]);
 
-  const recordConsent = async (userId: string) => {
-    const consents = [
-      {
-        user_id: userId,
-        consent_type: "privacy_policy",
-        consented: true,
-        consented_at: new Date().toISOString(),
-        user_agent: navigator.userAgent,
-      },
-      {
-        user_id: userId,
-        consent_type: "terms_of_service",
-        consented: true,
-        consented_at: new Date().toISOString(),
-        user_agent: navigator.userAgent,
-      },
-    ];
-
-    if (marketingConsent) {
-      consents.push({
-        user_id: userId,
-        consent_type: "marketing",
-        consented: true,
-        consented_at: new Date().toISOString(),
-        user_agent: navigator.userAgent,
-      });
-    }
-
-    // Insert consent records
-    const { error } = await supabase.from("user_consent").insert(consents);
-    if (error) {
-      console.error("Failed to record consent:", error);
-    }
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
@@ -115,7 +80,10 @@ export default function Signup() {
     // The verification link comes back to /; ReturnToResume goes on from there.
     rememberReturnTo(returnTo);
     
-    const { error } = await signUp(email, password, firstName, lastName, referralCode);
+    // No session until the email is verified, so the sign-up trigger records
+    // the consent from this metadata (src/lib/signupConsent.ts).
+    const consent = signupConsentMeta({ privacyAndTerms: privacyConsent, marketing: marketingConsent });
+    const { error } = await signUp(email, password, firstName, lastName, referralCode, consent);
     
     if (error) {
       setIsLoading(false);
