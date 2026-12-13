@@ -3,6 +3,7 @@ import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { clearCachedAdminData } from '@/lib/adminDataCache';
+import { rememberSignInMethod, signInMethodFromToken } from '@/lib/lastSignInMethod';
 import type { SignupConsentMeta } from '@/lib/signupConsent';
 import { completePendingOAuthSignup } from '@/lib/oauthSignup';
 
@@ -59,6 +60,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       (event, session) => {
         setSession(session);
         setUser(session?.user ?? null);
+        // For the login page's "Last used" badge (src/lib/lastSignInMethod.ts).
+        if (session) rememberSignInMethod(signInMethodFromToken(session.access_token));
 
         // Defer profile fetch with setTimeout to avoid deadlock
         if (session?.user) {
