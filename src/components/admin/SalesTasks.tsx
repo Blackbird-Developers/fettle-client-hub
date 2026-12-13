@@ -743,7 +743,7 @@ function CompleteDialog({
                   type="button"
                   onClick={() => choose(id)}
                   disabled={complete.isPending}
-                  className="flex w-full items-center gap-3 rounded-md px-2 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:outline-none disabled:opacity-50"
+                  className="flex w-full items-center gap-3 rounded-md px-2 py-2 text-left text-sm transition-colors hover:bg-highlight focus-visible:bg-highlight focus-visible:outline-none disabled:opacity-50"
                 >
                   <Icon className="h-4 w-4 shrink-0" />
                   <span className="flex-1">

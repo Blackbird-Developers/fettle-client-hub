@@ -36,6 +36,12 @@
     /* White on orange, the same as primary buttons. */
     --accent-foreground: 35 40% 98%;
 
+    /* Highlight - soft peach for hovered and keyboard-focused items (menus,
+       ghost and outline buttons). Light enough that grey, orange and coloured
+       text inside an item stays readable; the solid accent hid it. */
+    --highlight: 24 80% 95%;
+    --highlight-foreground: 25 25% 15%;
+
     --destructive: 0 72% 55%;
     --destructive-foreground: 0 0% 100%;
 
@@ -103,6 +109,9 @@
 
     --accent: 18 70% 55%;
     --accent-foreground: 35 30% 95%;
+
+    --highlight: 24 25% 20%;
+    --highlight-foreground: 35 30% 95%;
 
     --destructive: 0 65% 45%;
     --destructive-foreground: 0 0% 100%;

@@ -236,7 +236,7 @@ export function PackageBookingModal({
                         key={pkg.id}
                         onClick={() => handleSelectPackage(pkg)}
                         className={cn(
-                          "w-full p-4 rounded-xl border-2 text-left transition-all hover:border-primary/50 hover:bg-accent/30 relative",
+                          "w-full p-4 rounded-xl border-2 text-left transition-all hover:border-primary/50 hover:bg-highlight relative",
                           pkg.popular
                             ? "border-primary bg-primary/5"
                             : "border-border"
