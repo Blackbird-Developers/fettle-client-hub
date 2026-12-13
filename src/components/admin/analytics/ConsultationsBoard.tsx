@@ -430,7 +430,7 @@ function ConsultationsContent({
   );
 }
 
-/** The Overview's Free consultations tab: Let's Talk and Introduction Chat calls. */
+/** The Overview's Free consultations tab: Let's Talk (including Talk with Alex) and Introduction Chat calls. */
 export function ConsultationsBoard({
   range,
   compare,
@@ -468,7 +468,8 @@ export function ConsultationsBoard({
             Free consultations
           </CardTitle>
           <CardDescription>
-            Let's Talk and Introduction Chat calls: how many were booked, who didn't show, new vs existing customers,
+            Let's Talk (including Talk with Alex) and Introduction Chat calls: how many were booked, who didn't show,
+            new vs existing customers,
             and how many went on to book a paid session.
           </CardDescription>
         </div>

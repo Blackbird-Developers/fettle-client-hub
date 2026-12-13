@@ -35,8 +35,9 @@ const BOOKED_IN_LABEL = /^booked in$/i;
 export const BOOKED_IN_LABEL_ID = 23047490;
 
 // Any free consultation called "Let's Talk" (straight or curly apostrophe),
-// on any calendar — Alex's, Courtney's or one added later.
-const LETS_TALK_TYPE = /let.?s talk/i;
+// on any calendar — Alex's, Courtney's or one added later. "Talk with Alex"
+// (from 9 Dec 2026) is the same free call under a newer name.
+const LETS_TALK_TYPE = /let.?s talk|^\s*talk with\b/i;
 
 export function isLetsTalk(appt: AcuityAppointment): boolean {
   return LETS_TALK_TYPE.test(appt.type ?? "");
