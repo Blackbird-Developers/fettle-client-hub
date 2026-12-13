@@ -4,9 +4,11 @@ import {
   type PortalAcuityAppointment,
   buildClientHistory,
   buildSchedule,
+  hideContactDetails,
   intakeForms,
-  isValidCustomerKey,
+  isContactQuestion,
   joinUrl,
+  parseAppointmentId,
   parseRange,
   shiftDate,
 } from "./logic.ts";
@@ -42,8 +44,6 @@ function row(overrides: Partial<MirrorSessionRow> = {}): MirrorSessionRow {
     type: "Individual Therapy",
     first_name: "Sam",
     last_name: "Example",
-    email: "sam@example.com",
-    phone: null,
     ...overrides,
   };
 }
@@ -96,6 +96,53 @@ describe("intakeForms", () => {
       { name: "Intake", fields: [{ label: "What brings you here?", value: "Work stress" }] },
       { name: "Booking form", fields: [{ label: "Question", value: "Yes" }] },
     ]);
+  });
+
+  it("leaves out contact questions and hides contact details in answers", () => {
+    const forms = intakeForms(
+      appt({
+        forms: [
+          {
+            name: "Intake",
+            values: [
+              { name: "Email address", value: "sam@example.com" },
+              { name: "Mobile number", value: "087 000 0000" },
+              { name: "Phone", value: "0870000000" },
+              { name: "Emergency contact", value: "Alex" },
+              { name: "Eircode", value: "D02 X285" },
+              { name: "What would you like to address in therapy?", value: "Sleep. Call me on +353 87 000 0000 or Sam@Example.com" },
+              { name: "Video link", value: "https://zoom.us/j/12345678901" },
+              { name: "When did this start?", value: "2019-2021" },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(forms[0].fields).toEqual([
+      { label: "What would you like to address in therapy?", value: "Sleep. Call me on [phone number hidden] or [email hidden]" },
+      { label: "Video link", value: "https://zoom.us/j/12345678901" },
+      { label: "When did this start?", value: "2019-2021" },
+    ]);
+  });
+});
+
+describe("isContactQuestion", () => {
+  it("spots questions that ask for contact details", () => {
+    for (const label of ["Email", "E-mail address", "Phone number", "Mobile no.", "Mobile:", "Your address", "Address line 1", "Next of kin", "Postcode", "WhatsApp number"]) {
+      expect(isContactQuestion(label), label).toBe(true);
+    }
+    for (const label of ["What would you like to address?", "Would you prefer phone or video sessions?", "How did you hear about us?"]) {
+      expect(isContactQuestion(label), label).toBe(false);
+    }
+  });
+});
+
+describe("hideContactDetails", () => {
+  it("hides emails and phone numbers but keeps links, dates and short numbers", () => {
+    expect(hideContactDetails("Ring 087-123-4567 or (01) 234 5678")).toBe("Ring [phone number hidden] or [phone number hidden]");
+    expect(hideContactDetails("Mail jo.client+x@mail.example.ie please")).toBe("Mail [email hidden] please");
+    expect(hideContactDetails("Join https://zoom.us/j/98765432101?pwd=abc at 10.30")).toBe("Join https://zoom.us/j/98765432101?pwd=abc at 10.30");
+    expect(hideContactDetails("Since 12/03/2024, about 3 times a week")).toBe("Since 12/03/2024, about 3 times a week");
   });
 });
 
@@ -158,7 +205,19 @@ describe("buildSchedule", () => {
     expect(session.canceled).toBe(true);
     expect(session.labels).toEqual(["No Show"]);
     expect(session.durationMinutes).toBe(60);
-    expect(session.client).toEqual({ key: "email:sam@example.com", name: "Client", email: "Sam@Example.com", phone: null });
+    expect(session.client).toEqual({ name: "Client" });
+  });
+
+  it("never sends the client's email or phone, even inside an ID", () => {
+    const result = buildSchedule({
+      ...base,
+      live: [appt({ forms: [{ name: "Intake", values: [{ name: "Anything else?", value: "Text me on 087 000 0000" }] }] })],
+      mirrorRows: [row()],
+    });
+    const sent = JSON.stringify(result).toLowerCase();
+    expect(sent).not.toContain("sam@example.com");
+    expect(sent).not.toContain("087 000 0000");
+    expect(sent).not.toContain("email:");
   });
 
   it("sorts by start time and removes duplicates", () => {
@@ -183,7 +242,7 @@ describe("buildClientHistory", () => {
       [
         row({ id: 1, datetime: "2026-11-01T10:00:00+00:00" }),
         row({ id: 2, datetime: "2026-12-01T10:00:00+00:00", canceled: true }),
-        row({ id: 3, datetime: "2026-12-20T10:00:00+00:00", phone: "0870000000" }),
+        row({ id: 3, datetime: "2026-12-20T10:00:00+00:00" }),
         row({ id: 4, datetime: "2026-12-21T10:00:00+00:00", customer_key: "email:other@example.com" }),
         row({ id: 5, datetime: "2026-11-05T10:00:00+00:00", kind: "excluded" }),
       ],
@@ -193,7 +252,7 @@ describe("buildClientHistory", () => {
     expect(history?.completed).toBe(1);
     expect(history?.upcoming).toBe(1);
     expect(history?.sessions.map((s) => s.id)).toEqual([3, 2, 1]);
-    expect(history?.client.phone).toBe("0870000000");
+    expect(history?.client).toEqual({ name: "Sam Example" });
   });
 
   it("is null when the client has no sessions on this calendar", () => {
@@ -201,12 +260,12 @@ describe("buildClientHistory", () => {
   });
 });
 
-describe("isValidCustomerKey", () => {
-  it("accepts mirror keys only", () => {
-    expect(isValidCustomerKey("email:sam@example.com")).toBe(true);
-    expect(isValidCustomerKey("phone:353870000000")).toBe(true);
-    expect(isValidCustomerKey("sam@example.com")).toBe(false);
-    expect(isValidCustomerKey("email:")).toBe(false);
-    expect(isValidCustomerKey(null)).toBe(false);
+describe("parseAppointmentId", () => {
+  it("accepts booking IDs only", () => {
+    expect(parseAppointmentId("1530948234")).toBe(1530948234);
+    expect(parseAppointmentId("0")).toBeNull();
+    expect(parseAppointmentId("12a")).toBeNull();
+    expect(parseAppointmentId("email:sam@example.com")).toBeNull();
+    expect(parseAppointmentId(null)).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import { Loader2, Mail, Phone } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -23,8 +23,8 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function ClientHistory({ clientKey }: { clientKey: string }) {
-  const history = useTherapistClient(clientKey);
+function ClientHistory({ appointmentId }: { appointmentId: number }) {
+  const history = useTherapistClient(appointmentId);
   if (history.isLoading) {
     return (
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -81,24 +81,9 @@ export function SessionDetailsSheet({ session, now, onClose }: SessionDetailsShe
             <JoinButton session={session} now={now} size="default" />
 
             <Section title="Contact">
-              <div className="space-y-1.5 text-sm">
-                {session.client.email ? (
-                  <a className="flex items-center gap-2 text-primary hover:underline" href={`mailto:${session.client.email}`}>
-                    <Mail className="h-4 w-4" />
-                    {session.client.email}
-                  </a>
-                ) : (
-                  <p className="text-muted-foreground">No email on the booking</p>
-                )}
-                {session.client.phone ? (
-                  <a className="flex items-center gap-2 text-primary hover:underline" href={`tel:${session.client.phone.replace(/\s+/g, "")}`}>
-                    <Phone className="h-4 w-4" />
-                    {session.client.phone}
-                  </a>
-                ) : (
-                  <p className="text-muted-foreground">No phone number on the booking</p>
-                )}
-              </div>
+              <p className="text-sm text-muted-foreground">
+                Contact details stay with the care team. To reach this client, please ask the care team.
+              </p>
             </Section>
 
             {!session.canceled && (
@@ -134,7 +119,7 @@ export function SessionDetailsSheet({ session, now, onClose }: SessionDetailsShe
             <Separator />
 
             <Section title="Sessions together">
-              <ClientHistory clientKey={session.client.key} />
+              <ClientHistory appointmentId={session.id} />
             </Section>
 
             <p className="text-xs text-muted-foreground">

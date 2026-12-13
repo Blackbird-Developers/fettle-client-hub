@@ -8,10 +8,11 @@
 // Actions (GET):
 //   ?action=me                          the linked calendar
 //   ?action=schedule&from=&to=          bookings between two dates (YYYY-MM-DD)
-//   ?action=client&key=<customer key>   one client's sessions with this therapist
+//   ?action=client&appointment=<id>     sessions with that booking's client
 //
-// PRIVACY: answers hold client names, contact details and intake form
-// answers. Logs stay counts-only: never log names, emails, phones, form
+// PRIVACY: answers hold client names and booking form answers, never client
+// email addresses or phone numbers (see logic.ts). Requests name bookings,
+// not clients. Logs stay counts-only: never log names, emails, phones, form
 // answers or booking ids.
 //
 // DEPLOY: imports ../admin-customer-insights/logic.ts and ../_shared, so
@@ -26,7 +27,7 @@ import {
   type PortalAcuityAppointment,
   buildClientHistory,
   buildSchedule,
-  isValidCustomerKey,
+  parseAppointmentId,
   parseRange,
 } from "./logic.ts";
 
@@ -40,7 +41,8 @@ const ACUITY_API_BASE = "https://acuityscheduling.com/api/v1";
 /** Bookings per Acuity request; a therapist has far fewer in 62 days. */
 const ACUITY_MAX = 500;
 const MIRROR_PAGE = 1000;
-const MIRROR_COLUMNS = "id, customer_key, datetime, canceled, kind, type, first_name, last_name, email, phone";
+// No email or phone: therapists never get them (see logic.ts).
+const MIRROR_COLUMNS = "id, customer_key, datetime, canceled, kind, type, first_name, last_name";
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -103,6 +105,19 @@ serve(async (req) => {
       }
     }
 
+    // The client key of one of this calendar's bookings, from the mirror.
+    // Null when the booking isn't on this calendar or isn't mirrored yet.
+    async function mirrorClientKey(appointmentId: number): Promise<string | null> {
+      const { data, error } = await admin
+        .from("acuity_appointments")
+        .select("customer_key")
+        .eq("id", appointmentId)
+        .eq("calendar_id", calendarId)
+        .maybeSingle();
+      if (error) throw new Error(`mirror read failed ${error.code ?? ""}`);
+      return data?.customer_key ?? null;
+    }
+
     switch (action) {
       case "me":
         return json({ calendarId, calendarName });
@@ -161,8 +176,11 @@ serve(async (req) => {
       }
 
       case "client": {
-        const key = params.get("key");
-        if (!isValidCustomerKey(key)) return json({ error: "Unknown client." }, 400);
+        // Asked for by booking: the client key holds their email or phone.
+        const appointmentId = parseAppointmentId(params.get("appointment"));
+        if (appointmentId === null) return json({ error: "Unknown session." }, 400);
+        const key = await mirrorClientKey(appointmentId);
+        if (!key) return json({ error: "No sessions with this client yet." }, 404);
         const rows = await mirrorRows({ key });
         const history = buildClientHistory(rows, key, Date.now());
         if (!history) return json({ error: "No sessions with this client." }, 404);

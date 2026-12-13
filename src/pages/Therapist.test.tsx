@@ -24,7 +24,7 @@ function session(overrides: Partial<TherapistSession> = {}): TherapistSession {
     durationMinutes: 50,
     type: "Individual Therapy",
     canceled: false,
-    client: { key: "email:jo@example.com", name: "Jo Client", email: "jo@example.com", phone: "087 123 4567" },
+    client: { name: "Jo Client" },
     joinUrl: "https://zoom.us/j/123",
     intake: [{ name: "Intake", fields: [{ label: "How did you hear about us?", value: "A friend" }] }],
     labels: [],
@@ -75,16 +75,16 @@ describe("Therapist area", () => {
     expect(joins[1].closest("button")?.hasAttribute("disabled")).toBe(true);
   });
 
-  it("opens the details panel with contact details and form answers", () => {
+  it("opens the details panel with form answers and no contact details", () => {
     schedule.mockReturnValue(scheduleResult([session()]));
     render(<Therapist />);
     fireEvent.click(screen.getByRole("button", { name: /Jo Client/ }));
     const panel = screen.getByRole("dialog");
-    expect(within(panel).getByText("jo@example.com").closest("a")?.getAttribute("href")).toBe("mailto:jo@example.com");
-    expect(within(panel).getByText("087 123 4567").closest("a")?.getAttribute("href")).toBe("tel:0871234567");
+    expect(panel.querySelector('a[href^="mailto:"], a[href^="tel:"]')).toBeNull();
+    expect(within(panel).getByText(/Contact details stay with the care team/)).toBeTruthy();
     expect(within(panel).getByText("A friend")).toBeTruthy();
     expect(within(panel).getByText("2 completed, 1 booked")).toBeTruthy();
-    expect(client).toHaveBeenCalledWith("email:jo@example.com");
+    expect(client).toHaveBeenCalledWith(1);
   });
 
   it("marks cancelled and no-show sessions", () => {

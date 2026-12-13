@@ -76,12 +76,17 @@ export function useTherapistSchedule(range: { from: string; to: string }, enable
   });
 }
 
-export function useTherapistClient(key: string | null) {
+/** Sessions with the client of one booking. Asked for by booking ID, so the
+ *  browser never holds a client key (built from email or phone). */
+export function useTherapistClient(appointmentId: number | null) {
   return useQuery({
-    queryKey: ["therapist-client", key],
-    enabled: Boolean(key),
+    queryKey: ["therapist-client", appointmentId],
+    enabled: appointmentId !== null,
     staleTime: 5 * 60_000,
-    queryFn: () => callFunction<ClientHistoryResponse>("therapist-portal", { query: { action: "client", key: key! } }),
+    queryFn: () =>
+      callFunction<ClientHistoryResponse>("therapist-portal", {
+        query: { action: "client", appointment: String(appointmentId) },
+      }),
   });
 }
 

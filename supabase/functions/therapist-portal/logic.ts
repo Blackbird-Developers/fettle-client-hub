@@ -2,9 +2,11 @@
 // views the therapist area shows. Pure functions only (tested in
 // logic.test.ts); index.ts does the fetching and the access checks.
 //
-// PRIVACY: these views hold client names, contact details and intake form
-// answers. They go only to the therapist whose calendar the booking is on.
-// Never log them.
+// PRIVACY: these views hold client names and booking form answers. They go
+// only to the therapist whose calendar the booking is on. Never log them.
+// Client email addresses and phone numbers never leave the server: not as
+// fields, not inside form answers and not inside an ID. Therapists reach a
+// client through the care team (decided 13 Dec 2026).
 
 import {
   type AcuityAppointment,
@@ -38,8 +40,6 @@ export interface MirrorSessionRow {
   type: string | null;
   first_name?: string | null;
   last_name?: string | null;
-  email?: string | null;
-  phone?: string | null;
 }
 
 export interface IntakeField {
@@ -52,12 +52,10 @@ export interface IntakeForm {
   fields: IntakeField[];
 }
 
+/** What a therapist sees about a client: their name. No contact details, and
+ *  no key built from them. */
 export interface TherapistClient {
-  /** Stable client key (email, else phone), used to open their history. */
-  key: string;
   name: string;
-  email: string | null;
-  phone: string | null;
 }
 
 export interface TherapistSession {
@@ -155,15 +153,54 @@ export function joinUrl(appt: PortalAcuityAppointment): string | null {
   return firstUrl(appt.location) ?? firstUrl(appt.formsText);
 }
 
-/** Non-empty form answers, grouped by form. */
+/** Questions that ask for contact details. Their answers are left out. */
+const CONTACT_QUESTIONS = [
+  /e-?mail/i,
+  /\b(phone|mobile|telephone|landline|cell|whats ?app)\b.*\b(number|no\b)/i,
+  /^\s*(tel|telephone|phone|mobile|mobile phone|cell)\b\W*$/i,
+  /\bcontact (number|details|info)/i,
+  /\b(emergency contact|next of kin)\b/i,
+  /\b(home|postal|street|your|current|full) address\b/i,
+  /^\s*address\b/i,
+  /\b(eircode|post ?code|zip ?code)\b/i,
+];
+
+export function isContactQuestion(label: string): boolean {
+  return CONTACT_QUESTIONS.some((pattern) => pattern.test(label));
+}
+
+const URL_PART = /(https?:\/\/[^\s<>"']+)/;
+const EMAIL = /[^\s@<>()[\]",;:]+@[^\s@<>()[\]",;:]+\.[a-z]{2,}/gi;
+// Runs of digits with the usual separators. Only runs of 9 or more digits are
+// hidden, so dates ("2019-2021") and times stay.
+const PHONE = /\+?\(?\d[\d ().-]{6,}\d/g;
+
+/** Hides email addresses and phone numbers inside a form answer. Links are
+ *  left alone, because video links carry long meeting numbers. */
+export function hideContactDetails(text: string): string {
+  return text
+    .split(URL_PART)
+    .map((part, index) =>
+      index % 2 === 1
+        ? part
+        : part
+          .replace(EMAIL, "[email hidden]")
+          .replace(PHONE, (match) => (match.replace(/\D/g, "").length >= 9 ? "[phone number hidden]" : match)),
+    )
+    .join("");
+}
+
+/** Non-empty form answers, grouped by form, without contact details. */
 export function intakeForms(appt: PortalAcuityAppointment): IntakeForm[] {
   const forms: IntakeForm[] = [];
   for (const form of appt.forms ?? []) {
     const fields: IntakeField[] = [];
     for (const value of form.values ?? []) {
-      const text = (value.value ?? "").trim();
+      const label = (value.name ?? "").trim() || "Question";
+      if (isContactQuestion(label)) continue;
+      const text = hideContactDetails((value.value ?? "").trim());
       if (!text) continue;
-      fields.push({ label: (value.name ?? "").trim() || "Question", value: text });
+      fields.push({ label, value: text });
     }
     if (fields.length > 0) {
       forms.push({ name: (form.name ?? "").trim() || "Booking form", fields });
@@ -252,12 +289,7 @@ export function buildSchedule(input: {
       durationMinutes: durationMinutes(appt.duration),
       type: (appt.type ?? "").trim() || "Session",
       canceled: Boolean(appt.canceled),
-      client: {
-        key,
-        name: clientName(appt.firstName, appt.lastName),
-        email: (appt.email ?? "").trim() || null,
-        phone: (appt.phone ?? "").trim() || null,
-      },
+      client: { name: clientName(appt.firstName, appt.lastName) },
       joinUrl: joinUrl(appt),
       intake: intakeForms(appt),
       labels: (appt.labels ?? []).map((label) => (label.name ?? "").trim()).filter(Boolean),
@@ -284,12 +316,7 @@ export function buildClientHistory(rows: MirrorSessionRow[], key: string, now: n
     else upcoming++;
   }
   return {
-    client: {
-      key,
-      name: clientName(latest.first_name, latest.last_name),
-      email: (latest.email ?? "").trim() || null,
-      phone: (latest.phone ?? "").trim() || null,
-    },
+    client: { name: clientName(latest.first_name, latest.last_name) },
     completed,
     upcoming,
     sessions: sorted.map((row) => ({
@@ -301,7 +328,10 @@ export function buildClientHistory(rows: MirrorSessionRow[], key: string, now: n
   };
 }
 
-/** A customer key the client history request may ask for. */
-export function isValidCustomerKey(value: string | null | undefined): value is string {
-  return typeof value === "string" && /^(email|phone|appointment):\S{1,320}$/.test(value);
+/** A booking ID from a request, or null. Requests name a booking rather than
+ *  a client, so no client key (built from email or phone) reaches the browser. */
+export function parseAppointmentId(value: string | null | undefined): number | null {
+  if (typeof value !== "string" || !/^\d{1,15}$/.test(value)) return null;
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
 }

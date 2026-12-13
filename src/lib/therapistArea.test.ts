@@ -19,7 +19,7 @@ function session(overrides: Partial<TherapistSession> = {}): TherapistSession {
     durationMinutes: 50,
     type: "Individual Therapy",
     canceled: false,
-    client: { key: "email:sam@example.com", name: "Sam Example", email: "sam@example.com", phone: null },
+    client: { name: "Sam Example" },
     joinUrl: "https://zoom.us/j/1",
     intake: [],
     labels: [],
