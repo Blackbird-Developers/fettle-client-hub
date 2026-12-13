@@ -13,6 +13,8 @@ export interface AcuityAppointment {
   type?: string | null;
   appointmentTypeID?: number | null;
   calendar?: string | null;
+  /** Acuity calendar, i.e. the therapist or care team member. */
+  calendarID?: number | null;
   canceled?: boolean | null;
   /** Staff labels such as "Quoted " (Acuity names can carry trailing spaces). */
   labels?: { id: number; name?: string | null }[] | null;
@@ -45,9 +47,26 @@ export const PROGRESSION_PERIODS = [7, 14, 30] as const;
 //                Introduction Chat", "Let's Talk", "Talk with Alex"), which
 //                Fettle will revisit in stage 2 of the portal, and the care
 //                team's care calls ("Fettle Care Call", "Fettle After
-//                session care call"); never counted
+//                session care call"), and anything at all on a care team
+//                calendar (CARE_TEAM_CALENDAR_IDS); never counted
 //   unknown    — anything unrecognised; ignored and surfaced as a data issue
 export type SessionKind = "therapy" | "intro" | "assessment" | "excluded" | "unknown";
+
+/**
+ * Acuity calendars of Fettle's care team: 12862331 (Alex) and 14071650
+ * (Courtney). They run the free consultations and care calls and are not
+ * therapists, so nothing booked on their calendars is ever a therapy session,
+ * intro call or assessment, whatever the type is called. This is the one list:
+ * the client dashboard (src/lib/booking/clientTherapists.ts) reads it too.
+ * Add a calendar here when someone joins the care team.
+ */
+export const CARE_TEAM_CALENDAR_IDS: ReadonlySet<number> = new Set([12862331, 14071650]);
+
+/** True for a care team member's calendar. Acuity IDs may arrive as strings. */
+export function isCareTeamCalendar(calendarID: number | string | null | undefined): boolean {
+  if (calendarID === null || calendarID === undefined || calendarID === "") return false;
+  return CARE_TEAM_CALENDAR_IDS.has(Number(calendarID));
+}
 
 const EXCLUDED_TYPE_PATTERNS = [
   /introduction chat/i,
@@ -90,9 +109,22 @@ export function classifyAppointmentType(type: string | null | undefined): Sessio
   return "unknown";
 }
 
+/**
+ * The kind of one booking: anything on a care team calendar is "excluded",
+ * otherwise it goes by the type name (classifyAppointmentType). Use this
+ * whenever the calendar is known.
+ */
+export function classifyAppointment(appt: {
+  type?: string | null;
+  calendarID?: number | string | null;
+}): SessionKind {
+  if (isCareTeamCalendar(appt.calendarID)) return "excluded";
+  return classifyAppointmentType(appt.type);
+}
+
 /** Counts as a session in both views. */
 export function isSession(appt: AcuityAppointment): boolean {
-  const kind = classifyAppointmentType(appt.type);
+  const kind = classifyAppointment(appt);
   return kind === "therapy" || kind === "intro" || kind === "assessment";
 }
 
@@ -102,7 +134,7 @@ export function summarizeUnknownTypes(
 ): { type: string; count: number }[] {
   const counts = new Map<string, number>();
   for (const appt of appointments) {
-    if (classifyAppointmentType(appt.type) !== "unknown") continue;
+    if (classifyAppointment(appt) !== "unknown") continue;
     const name = (appt.type ?? "").trim() || "(no type)";
     counts.set(name, (counts.get(name) ?? 0) + 1);
   }
