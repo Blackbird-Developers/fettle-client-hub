@@ -3,7 +3,9 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useTherapistClient } from "@/hooks/useTherapist";
-import { type TherapistSession, formatDateTime, hasNoShowLabel, sessionNumberLabel } from "@/lib/therapistArea";
+import { type TherapistSession, formatDateTime, otherLabels, sessionNumberLabel } from "@/lib/therapistArea";
+import { AttendanceControl } from "./AttendanceControl";
+import { CareTeamNotes } from "./CareTeamNotes";
 import { JoinButton } from "./SessionRow";
 
 interface SessionDetailsSheetProps {
@@ -74,15 +76,23 @@ export function SessionDetailsSheet({ session, now, onClose }: SessionDetailsShe
                 ) : (
                   <Badge variant="outline">{sessionNumberLabel(session.sessionNumber)}</Badge>
                 )}
-                {hasNoShowLabel(session.labels) && <Badge variant="destructive">No show</Badge>}
+                {otherLabels(session.labels).map((label) => (
+                  <Badge key={label} variant="outline">
+                    {label}
+                  </Badge>
+                ))}
               </div>
             </SheetHeader>
 
             <JoinButton session={session} now={now} size="default" />
 
+            <Section title="Attendance">
+              <AttendanceControl session={session} now={now} />
+            </Section>
+
             <Section title="Contact">
               <p className="text-sm text-muted-foreground">
-                Contact details stay with the care team. To reach this client, please ask the care team.
+                Contact details stay with the care team. If this client needs a call or a message, send the care team a note below.
               </p>
             </Section>
 
@@ -91,6 +101,12 @@ export function SessionDetailsSheet({ session, now, onClose }: SessionDetailsShe
                 <p className="text-sm">{session.nextSessionAt ? formatDateTime(session.nextSessionAt) : "Nothing booked yet"}</p>
               </Section>
             )}
+
+            <Separator />
+
+            <Section title="Notes for the care team">
+              <CareTeamNotes session={session} />
+            </Section>
 
             <Separator />
 

@@ -232,6 +232,25 @@ describe("buildSchedule", () => {
     });
     expect(result.sessions.map((s) => s.id)).toEqual([6, 7]);
   });
+
+  it("attaches attendance and note counts", () => {
+    const result = buildSchedule({
+      ...base,
+      live: [
+        appt({ id: 1 }),
+        appt({ id: 2, datetime: "2026-12-15T10:00:00+0000", labels: [{ id: 8603562, name: "NO SHOW" }] }),
+        appt({ id: 3, datetime: "2026-12-16T10:00:00+0000" }),
+      ],
+      mirrorRows: [],
+      attendance: [{ appointment_id: 1, status: "attended", marked_at: "2026-12-14T11:00:00Z", acuity_sync: "synced", acuity_kept_label: null }],
+      commentAppointmentIds: [1, 1, 3],
+    });
+    const byId = new Map(result.sessions.map((s) => [s.id, s]));
+    expect(byId.get(1)?.attendance).toMatchObject({ status: "attended", source: "hub", acuitySync: "synced" });
+    expect(byId.get(2)?.attendance).toMatchObject({ status: "no_show", source: "acuity" });
+    expect(byId.get(3)?.attendance).toBeNull();
+    expect([1, 2, 3].map((id) => byId.get(id)?.commentCount)).toEqual([2, 0, 1]);
+  });
 });
 
 describe("buildClientHistory", () => {

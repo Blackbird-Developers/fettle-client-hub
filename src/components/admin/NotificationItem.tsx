@@ -23,7 +23,7 @@ export function NotificationItem({
         <div className="flex-1 min-w-0 space-y-1">
           <p className={cn("text-sm", isUnread ? "font-semibold" : "font-medium")}>{n.title}</p>
           {n.client_email && <p className="text-xs text-muted-foreground break-all">{n.client_email}</p>}
-          {n.body && <p className="text-xs text-muted-foreground">{n.body}</p>}
+          {n.body && <p className="text-xs text-muted-foreground whitespace-pre-line break-words">{n.body}</p>}
           {lines.length > 0 && (
             <ul className="text-xs text-muted-foreground space-y-0.5">
               {lines.map((line) => (

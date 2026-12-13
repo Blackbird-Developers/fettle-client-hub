@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, LogOut, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,6 +14,7 @@ import {
   PAST_DAYS,
   UPCOMING_DAYS,
   groupByDay,
+  needsAttendance,
   rangeFor,
   sessionsForTab,
 } from "@/lib/therapistArea";
@@ -39,7 +40,8 @@ export default function Therapist() {
   const { data: account } = useTherapistAccount();
   const now = useNow();
   const [tab, setTab] = useState<TherapistTab>("today");
-  const [selected, setSelected] = useState<TherapistSession | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const lastSelected = useRef<TherapistSession | null>(null);
 
   // The range only changes when the day does, so the query isn't refetched every minute.
   const today = rangeFor("today", now).from;
@@ -50,6 +52,17 @@ export default function Therapist() {
     [schedule.data, tab, now],
   );
   const groups = useMemo(() => groupByDay(sessions, now), [sessions, now]);
+  const unmarked = sessions.filter((session) => needsAttendance(session, now)).length;
+  // The open session follows the latest data, so marking attendance shows straight away.
+  const selected = useMemo(() => {
+    if (selectedId === null) return null;
+    const fresh = schedule.data?.sessions.find((session) => session.id === selectedId);
+    if (fresh) return fresh;
+    return lastSelected.current?.id === selectedId ? lastSelected.current : null;
+  }, [selectedId, schedule.data]);
+  useEffect(() => {
+    if (selected) lastSelected.current = selected;
+  }, [selected]);
   const calendarName = schedule.data?.calendarName ?? account?.calendar_name ?? null;
 
   return (
@@ -118,6 +131,12 @@ export default function Therapist() {
           </Card>
         ) : (
           <div className="space-y-6">
+            {unmarked > 0 && (
+              <p className="text-sm text-muted-foreground">
+                {unmarked === 1 ? "1 session still needs attendance." : `${unmarked} sessions still need attendance.`} Open a
+                session to mark it.
+              </p>
+            )}
             {groups.map((group) => (
               <section key={group.date} className="space-y-2">
                 {(tab !== "today" || groups.length > 1) && (
@@ -125,7 +144,7 @@ export default function Therapist() {
                 )}
                 <div className="space-y-2">
                   {group.sessions.map((session) => (
-                    <SessionRow key={session.id} session={session} now={now} onOpen={setSelected} />
+                    <SessionRow key={session.id} session={session} now={now} onOpen={(s) => setSelectedId(s.id)} />
                   ))}
                 </div>
               </section>
@@ -134,7 +153,7 @@ export default function Therapist() {
         )}
       </main>
 
-      <SessionDetailsSheet session={selected} now={now} onClose={() => setSelected(null)} />
+      <SessionDetailsSheet session={selected} now={now} onClose={() => setSelectedId(null)} />
     </div>
   );
 }

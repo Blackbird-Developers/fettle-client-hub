@@ -42,6 +42,12 @@ export function notificationDetailLines(n: Pick<AdminNotification, 'kind' | 'det
       add('Acuity said', d.acuityErrors.join(' · '));
     }
   }
+  // From the therapist area: a no-show or late cancellation, or a note.
+  if (n.kind === 'therapist_attendance' || n.kind === 'therapist_comment') {
+    add('Therapist', d.therapist);
+    add('Session', d.session);
+    if (n.kind === 'therapist_attendance') add('Acuity label', d.acuityLabel);
+  }
   return lines;
 }
 

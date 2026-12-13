@@ -12,6 +12,7 @@ import {
   type AcuityAppointment,
   customerKey,
 } from "../admin-customer-insights/logic.ts";
+import { type AttendanceRow, type SessionAttendance, sessionAttendance } from "./attendance.ts";
 
 /** A booking as Acuity returns it with forms included. */
 export interface PortalAcuityAppointment extends AcuityAppointment {
@@ -21,6 +22,8 @@ export interface PortalAcuityAppointment extends AcuityAppointment {
   location?: string | null;
   /** All form answers as plain text. */
   formsText?: string | null;
+  /** On a cancelled booking: true when an admin cancelled it as a no-show. */
+  noShow?: boolean | null;
   forms?:
     | {
       id?: number | null;
@@ -75,6 +78,10 @@ export interface TherapistSession {
   sessionNumber: number;
   /** The client's next booked session with this therapist after this one. */
   nextSessionAt: string | null;
+  /** Marked here by the therapist, else read from the Acuity label. */
+  attendance: SessionAttendance | null;
+  /** Notes for the care team written from this booking. */
+  commentCount: number;
 }
 
 export interface ScheduleResponse {
@@ -270,8 +277,15 @@ export function buildSchedule(input: {
   to: string;
   live: PortalAcuityAppointment[];
   mirrorRows: MirrorSessionRow[];
+  /** session_attendance rows for these bookings. */
+  attendance?: AttendanceRow[];
+  /** One entry per note, by the booking it was written from. */
+  commentAppointmentIds?: number[];
 }): ScheduleResponse {
   const own = input.live.filter((appt) => Number(appt.calendarID) === input.calendarId);
+  const attendanceById = new Map((input.attendance ?? []).map((row) => [Number(row.appointment_id), row]));
+  const commentCounts = new Map<number, number>();
+  for (const id of input.commentAppointmentIds ?? []) commentCounts.set(Number(id), (commentCounts.get(Number(id)) ?? 0) + 1);
   const timelines = buildTimelines(input.mirrorRows, own);
   const seen = new Set<number>();
   const sessions: TherapistSession[] = [];
@@ -295,6 +309,8 @@ export function buildSchedule(input: {
       labels: (appt.labels ?? []).map((label) => (label.name ?? "").trim()).filter(Boolean),
       sessionNumber: before + 1,
       nextSessionAt: next ? new Date(next.ms).toISOString() : null,
+      attendance: sessionAttendance(attendanceById.get(appt.id), appt.labels, appt.noShow),
+      commentCount: commentCounts.get(appt.id) ?? 0,
     });
   }
   sessions.sort((a, b) => Date.parse(a.start) - Date.parse(b.start) || a.id - b.id);
