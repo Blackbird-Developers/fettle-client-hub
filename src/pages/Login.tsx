@@ -10,6 +10,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { BundleFunnelNotice } from "@/components/onboarding/BundleFunnelNotice";
 import { NewToFettleNotice } from "@/components/auth/NewToFettleNotice";
 import { LastUsedFrame } from "@/components/auth/LastUsedFrame";
+import { VerifyEmailNotice } from "@/components/auth/VerifyEmailNotice";
+import { isEmailNotConfirmed } from "@/lib/auth/verificationEmail";
 import { getLastSignInMethod } from "@/lib/lastSignInMethod";
 import { rememberReturnTo, safeReturnTo, takeRememberedReturnTo, withReturnTo } from "@/lib/returnTo";
 
@@ -18,6 +20,8 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  // Set when the password was right but the email isn't verified yet.
+  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { toast } = useToast();
@@ -45,6 +49,11 @@ export default function Login() {
     
     if (error) {
       setIsLoading(false);
+      if (isEmailNotConfirmed(error)) {
+        setUnverifiedEmail(email);
+        return;
+      }
+      setUnverifiedEmail(null);
       toast({
         title: "Sign in failed",
         description: error.message === "Invalid login credentials" 
@@ -105,7 +114,11 @@ export default function Login() {
             type="email"
             placeholder="you@example.com"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              // The notice is about the address that was tried.
+              setUnverifiedEmail(null);
+            }}
             className="pl-10"
             required
           />
@@ -232,6 +245,7 @@ export default function Login() {
             <CardDescription>Sign in to access your dashboard</CardDescription>
           </CardHeader>
           <CardContent>
+            {unverifiedEmail && <VerifyEmailNotice email={unverifiedEmail} />}
             {googleFirst ? (
               <>
                 {googleButton}

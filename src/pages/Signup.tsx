@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ResendVerification } from "@/components/auth/ResendVerification";
 import { Mail, Lock, User, ArrowRight, CheckCircle, Loader2, Gift } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
@@ -182,6 +183,7 @@ export default function Signup() {
               </div>
               
               <div className="text-center space-y-2">
+                <ResendVerification email={email} />
                 <Button 
                   variant="outline" 
                   className="w-full"
