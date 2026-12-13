@@ -16,6 +16,7 @@ import {
   MonitorSmartphone,
   PhoneCall,
   PhoneMissed,
+  ReceiptEuro,
   Repeat,
   Stethoscope,
   CalendarX,
@@ -34,6 +35,7 @@ export type AdminSectionId =
   | "therapists"
   | "not-booked"
   | "insurance"
+  | "receipts"
   | "inbox"
   | "availability"
   | "therapist-pay"
@@ -168,6 +170,14 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     icon: HeartHandshake,
     description:
       "Members' health insurer and plan, as they told us, and whether their therapist's accreditation is one that insurer refunds.",
+  },
+  {
+    id: "receipts",
+    name: "Receipts",
+    href: "/admin/receipts",
+    icon: ReceiptEuro,
+    description:
+      "Yesterday's sessions and what each client paid, with care team calls left out, ready for insurance receipts.",
   },
   {
     id: "inbox",
