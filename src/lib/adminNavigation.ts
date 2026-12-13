@@ -1,6 +1,7 @@
 import {
   Bell,
   Banknote,
+  ChartColumn,
   CalendarSearch,
   ClipboardList,
   Flame,
@@ -14,10 +15,12 @@ import {
   Mail,
   MessageSquare,
   MonitorSmartphone,
+  Phone,
   PhoneCall,
   PhoneMissed,
   ReceiptEuro,
   Repeat,
+  Settings,
   Stethoscope,
   CalendarX,
   UserMinus,
@@ -28,7 +31,8 @@ import {
 import { PROGRESSION_RANGES } from "../../supabase/functions/admin-customer-insights/logic.ts";
 
 // Sections of the admin area. Drives both the admin sidebar and the /admin
-// page; add new admin features here.
+// page; add new admin features here, then place them in the sidebar with
+// ADMIN_NAV_TOP or ADMIN_NAV_GROUPS below.
 export type AdminSectionId =
   | "overview"
   | "churn"
@@ -338,10 +342,58 @@ export function resolveAdminRoute(
   return subsection ? { section, subsection } : { redirect: section.children[0].href };
 }
 
-/** True when `pathname` is one of the section's child pages. */
-export function hasActiveChild(
-  children: { href: string }[] | undefined,
-  pathname: string
-): boolean {
-  return !!children?.some((child) => child.href === pathname);
+// The admin sidebar: a few links always shown at the top, then folding
+// groups. Every section with a sidebar item sits in exactly one place (a test
+// checks this, so a new section can't go missing). Sections with child pages
+// (Churn, Klaviyo, Progression) show as one link; their pages have tabs.
+
+/** Always shown at the top of the admin sidebar. */
+export const ADMIN_NAV_TOP: AdminSectionId[] = ["overview", "inbox", "availability"];
+
+export type AdminNavGroupId = "calls" | "reports" | "admin";
+
+export interface AdminNavGroup {
+  id: AdminNavGroupId;
+  name: string;
+  icon: LucideIcon;
+  sectionIds: AdminSectionId[];
+}
+
+export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
+  {
+    id: "calls",
+    name: "Call lists",
+    icon: Phone,
+    sectionIds: ["sales-tasks", "leads", "no-answer", "followups", "not-booked", "psychiatry", "assessments"],
+  },
+  {
+    id: "reports",
+    name: "Reports",
+    icon: ChartColumn,
+    sectionIds: ["churn", "progression", "therapists", "bundles", "insurance", "adoption", "klaviyo"],
+  },
+  {
+    id: "admin",
+    name: "Admin",
+    icon: Settings,
+    sectionIds: ["receipts", "feedback", "therapist-pay", "team", "therapist-access", "activity"],
+  },
+];
+
+/** The sections for these ids, in that order. */
+export function adminSectionsByIds(ids: AdminSectionId[]): AdminSection[] {
+  return ids.flatMap((id) => ADMIN_SECTIONS.find((section) => section.id === id) ?? []);
+}
+
+/** True when `pathname` is the section's page, or one of its child pages. */
+export function isAdminSectionActive(section: AdminSection, pathname: string): boolean {
+  if (section.id === "overview") return pathname === "/admin" || pathname === "/admin/";
+  return pathname === section.href || pathname.startsWith(`${section.href}/`);
+}
+
+/** The sidebar group holding the page at `pathname`, if any. */
+export function adminNavGroupForPath(pathname: string): AdminNavGroupId | undefined {
+  return ADMIN_NAV_GROUPS.find((group) =>
+    adminSectionsByIds(group.sectionIds).some((section) => isAdminSectionActive(section, pathname))
+  )?.id;
 }
