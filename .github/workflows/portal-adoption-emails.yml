@@ -1,12 +1,13 @@
 # Weekday trigger for the portal-adoption emails (Email 1 to existing clients
 # without a hub account, Email 2 to new enquiries). The edge function does all
 # the deciding — including dry-run mode until PORTAL_EMAILS_LIVE=true is set in
-# Supabase — this workflow just rings the bell on weekday mornings.
+# Supabase. It runs on weekday mornings at 08:30 UTC.
+# The schedule lives in pg_cron (migration 20261213190000), because GitHub
+# started scheduled runs hours late or skipped them. This workflow is for
+# running it by hand ("Run workflow").
 name: Portal adoption emails
 
 on:
-  schedule:
-    - cron: "30 8 * * 1-5" # weekdays 08:30 UTC (09:30 Irish summer / 08:30 winter)
   workflow_dispatch: {}
 
 jobs:

@@ -47,13 +47,13 @@ verify_jwt = false
 [functions.submit-therapist-review]
 verify_jwt = false
 
-# Machine-invoked by the scheduled GitHub Actions workflow; authenticated by
-# the x-cron-secret header (REMINDER_CRON_SECRET), not a user JWT.
+# Machine-invoked daily by pg_cron (or the workflow, by hand); authenticated
+# by the x-cron-secret header (REMINDER_CRON_SECRET), not a user JWT.
 [functions.unpaid-session-reminders]
 verify_jwt = false
 
-# Same as unpaid-session-reminders: invoked by the scheduled GitHub Actions
-# workflow and authenticated by the x-cron-secret header.
+# Same as unpaid-session-reminders: invoked by pg_cron on weekdays (or the
+# workflow, by hand) and authenticated by the x-cron-secret header.
 [functions.portal-adoption-emails]
 verify_jwt = false
 
@@ -72,8 +72,8 @@ verify_jwt = false
 [functions.acuity-appointments-mirror]
 verify_jwt = false
 
-# Called only by the marketing-sync workflow, authenticated by the
-# x-cron-secret header.
+# Called by pg_cron, one job per channel (or the marketing-sync workflow, by
+# hand), authenticated by the x-cron-secret header.
 [functions.marketing-sync]
 verify_jwt = false
 
@@ -93,9 +93,9 @@ verify_jwt = false
 [functions.delete-user-account]
 verify_jwt = false
 
-# Two callers: the sales-tasks workflow every morning (x-cron-secret, no JWT)
-# and admins pressing "Prepare today's list", whose JWT and admin role the
-# function checks itself.
+# Two callers: pg_cron every morning (x-cron-secret, no JWT; the workflow runs
+# it by hand) and admins pressing "Prepare today's list", whose JWT and admin
+# role the function checks itself.
 [functions.sales-tasks]
 verify_jwt = false
 
@@ -173,8 +173,9 @@ verify_jwt = false
 [functions.chat-visitor]
 verify_jwt = false
 
-# Run every 5 minutes by the chat-reply-emails GitHub Actions workflow and
-# authenticated by the x-cron-secret header (or our service-role key).
+# Run every 5 minutes by the chat-reply-emails pg_cron job (or the workflow,
+# by hand) and authenticated by the x-cron-secret header (or our service-role
+# key).
 [functions.chat-reply-emails]
 verify_jwt = false
 

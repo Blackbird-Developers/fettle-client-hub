@@ -3,11 +3,13 @@
 # marketing-sync edge function once per channel. Channels whose secrets
 # aren't set in Supabase are skipped. Only counts, dates and short error
 # messages reach these logs — never tokens.
+# The schedule lives in pg_cron (migration 20261213190000: one job per
+# channel every 4 hours, at :40, :42 and :44 UTC), because GitHub started
+# scheduled runs hours late or skipped them. This workflow is for running all
+# three by hand ("Run workflow").
 name: Marketing sync
 
 on:
-  schedule:
-    - cron: "40 */4 * * *" # every 4 hours, at :40 (clear of the :15 admin snapshots)
   workflow_dispatch: {}
 
 concurrency:
