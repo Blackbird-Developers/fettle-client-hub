@@ -5,7 +5,9 @@ import {
   dublinDate,
   formatTime,
   groupByDay,
-  hasNoShowLabel,
+  attendanceOptions,
+  needsAttendance,
+  otherLabels,
   joinState,
   rangeFor,
   sessionNumberLabel,
@@ -25,6 +27,8 @@ function session(overrides: Partial<TherapistSession> = {}): TherapistSession {
     labels: [],
     sessionNumber: 1,
     nextSessionAt: null,
+    attendance: null,
+    commentCount: 0,
     ...overrides,
   };
 }
@@ -101,9 +105,30 @@ describe("labels", () => {
     expect(sessionNumberLabel(1)).toBe("First session");
     expect(sessionNumberLabel(4)).toBe("Session 4 together");
   });
-  it("spots a No Show label in its usual spellings", () => {
-    expect(hasNoShowLabel(["No Show"])).toBe(true);
-    expect(hasNoShowLabel(["no-show"])).toBe(true);
-    expect(hasNoShowLabel(["Quoted"])).toBe(false);
+  it("keeps the care team's other labels and drops attendance ones", () => {
+    expect(otherLabels(["NO SHOW", "Completed", "Card Declined", "late cancel", "Therapist noshow"])).toEqual(["Card Declined", "Therapist noshow"]);
+  });
+});
+
+describe("attendance", () => {
+  const start = Date.parse("2026-12-14T10:00:00Z");
+
+  it("flags finished sessions that nobody has marked", () => {
+    expect(needsAttendance(session(), start + 30 * 60_000)).toBe(false);
+    expect(needsAttendance(session(), start + 60 * 60_000)).toBe(true);
+    expect(needsAttendance(session({ canceled: true }), start + 60 * 60_000)).toBe(false);
+    expect(
+      needsAttendance(session({ attendance: { status: "attended", source: "hub", markedAt: null, acuitySync: "synced", keptLabel: null } }), start + 60 * 60_000),
+    ).toBe(false);
+  });
+
+  it("offers late cancellation before the session and the rest once it starts", () => {
+    const before = attendanceOptions(session(), start - 2 * 3_600_000);
+    expect(before.map((o) => [o.status, o.blocked === null])).toEqual([
+      ["attended", false],
+      ["no_show", false],
+      ["late_cancel", true],
+    ]);
+    expect(attendanceOptions(session(), start + 60_000).every((o) => o.blocked === null)).toBe(true);
   });
 });

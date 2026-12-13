@@ -496,6 +496,69 @@ export type Database = {
         }
         Relationships: []
       }
+      session_attendance: {
+        Row: {
+          acuity_kept_label: string | null
+          acuity_sync: string | null
+          appointment_id: number
+          calendar_id: number
+          marked_at: string
+          marked_by: string | null
+          status: string
+        }
+        Insert: {
+          acuity_kept_label?: string | null
+          acuity_sync?: string | null
+          appointment_id: number
+          calendar_id: number
+          marked_at?: string
+          marked_by?: string | null
+          status: string
+        }
+        Update: {
+          acuity_kept_label?: string | null
+          acuity_sync?: string | null
+          appointment_id?: number
+          calendar_id?: number
+          marked_at?: string
+          marked_by?: string | null
+          status?: string
+        }
+        Relationships: []
+      }
+      session_comments: {
+        Row: {
+          appointment_id: number
+          author_id: string | null
+          body: string
+          calendar_id: number
+          created_at: string
+          customer_key: string
+          id: string
+          session_start: string | null
+        }
+        Insert: {
+          appointment_id: number
+          author_id?: string | null
+          body: string
+          calendar_id: number
+          created_at?: string
+          customer_key: string
+          id?: string
+          session_start?: string | null
+        }
+        Update: {
+          appointment_id?: number
+          author_id?: string | null
+          body?: string
+          calendar_id?: number
+          created_at?: string
+          customer_key?: string
+          id?: string
+          session_start?: string | null
+        }
+        Relationships: []
+      }
       therapist_accounts: {
         Row: {
           calendar_id: number

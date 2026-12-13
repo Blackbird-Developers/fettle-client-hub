@@ -1,4 +1,4 @@
-import { Video } from "lucide-react";
+import { MessageSquare, Video } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -6,11 +6,31 @@ import {
   type TherapistSession,
   JOIN_OPENS_MINUTES,
   formatTime,
-  hasNoShowLabel,
   joinState,
+  needsAttendance,
+  otherLabels,
   sessionNumberLabel,
   sessionStart,
+  type AttendanceStatus,
+  ATTENDANCE_TEXT,
 } from "@/lib/therapistArea";
+
+// Dark text on a light tint keeps the words readable; the dot carries the colour.
+const ATTENDANCE_BADGE: Record<AttendanceStatus, { badge: string; dot: string }> = {
+  attended: { badge: "border-success/40 bg-success/10", dot: "bg-success" },
+  no_show: { badge: "border-destructive/40 bg-destructive/10", dot: "bg-destructive" },
+  late_cancel: { badge: "border-warning/50 bg-warning/15", dot: "bg-warning" },
+};
+
+export function AttendanceBadge({ status }: { status: AttendanceStatus }) {
+  const style = ATTENDANCE_BADGE[status];
+  return (
+    <Badge variant="outline" className={cn("gap-1.5 text-foreground", style.badge)}>
+      <span className={cn("h-1.5 w-1.5 rounded-full", style.dot)} aria-hidden="true" />
+      {ATTENDANCE_TEXT[status]}
+    </Badge>
+  );
+}
 
 /** How far ahead a not-yet-open Join call button is shown, greyed out. */
 const SHOW_DISABLED_JOIN_HOURS = 12;
@@ -52,8 +72,9 @@ export function JoinButton({ session, now, size = "sm" }: { session: TherapistSe
 }
 
 export function SessionRow({ session, now, onOpen }: SessionRowProps) {
-  const noShow = hasNoShowLabel(session.labels);
-  const otherLabels = session.labels.filter((label) => !hasNoShowLabel([label]));
+  const labels = otherLabels(session.labels);
+  const unmarked = needsAttendance(session, now);
+  const showBadges = session.canceled || session.attendance || unmarked || labels.length > 0 || session.commentCount > 0;
   return (
     <div
       role="button"
@@ -82,15 +103,30 @@ export function SessionRow({ session, now, onOpen }: SessionRowProps) {
         <p className="truncate font-medium text-card-foreground">{session.client.name}</p>
         <p className="truncate text-sm text-muted-foreground">{session.type}</p>
         {!session.canceled && <p className="text-xs text-muted-foreground">{sessionNumberLabel(session.sessionNumber)}</p>}
-        {(session.canceled || noShow || otherLabels.length > 0) && (
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
+        {showBadges && (
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             {session.canceled && <Badge variant="secondary">Cancelled</Badge>}
-            {noShow && <Badge variant="destructive">No show</Badge>}
-            {otherLabels.map((label) => (
+            {session.attendance && <AttendanceBadge status={session.attendance.status} />}
+            {unmarked && (
+              <Badge variant="outline" className="border-dashed font-normal text-muted-foreground">
+                Attendance not marked
+              </Badge>
+            )}
+            {labels.map((label) => (
               <Badge key={label} variant="outline">
                 {label}
               </Badge>
             ))}
+            {session.commentCount > 0 && (
+              <span
+                className="inline-flex items-center gap-1 text-xs text-muted-foreground"
+                title={`${session.commentCount} ${session.commentCount === 1 ? "note" : "notes"} for the care team`}
+              >
+                <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                {session.commentCount}
+                <span className="sr-only">{session.commentCount === 1 ? "note" : "notes"} for the care team</span>
+              </span>
+            )}
           </div>
         )}
       </div>

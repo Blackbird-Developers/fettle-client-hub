@@ -1,8 +1,23 @@
 // Therapist area helpers: date ranges, grouping and the Join call window.
 // All dates are in Dublin time, which is what therapists and clients book in.
 import type { TherapistSession } from "../../supabase/functions/therapist-portal/logic.ts";
+import {
+  ATTENDANCE_STATUSES,
+  ATTENDANCE_TEXT,
+  MARK_WITHIN_DAYS,
+  type AttendanceStatus,
+  attendanceBlocked,
+  isAttendanceLabel,
+} from "../../supabase/functions/therapist-portal/attendance.ts";
 
 export type { ClientHistoryResponse, ScheduleResponse, TherapistSession } from "../../supabase/functions/therapist-portal/logic.ts";
+export type {
+  AttendanceStatus,
+  CommentsResponse,
+  SessionAttendance,
+  TherapistComment,
+} from "../../supabase/functions/therapist-portal/attendance.ts";
+export { ATTENDANCE_TEXT, COMMENT_MAX } from "../../supabase/functions/therapist-portal/attendance.ts";
 
 export const DUBLIN_TZ = "Europe/Dublin";
 export type TherapistTab = "today" | "upcoming" | "past";
@@ -114,6 +129,33 @@ export function sessionNumberLabel(n: number): string {
   return n <= 1 ? "First session" : `Session ${n} together`;
 }
 
-export function hasNoShowLabel(labels: string[]): boolean {
-  return labels.some((label) => /no[\s-]?show/i.test(label));
+/** The care team's labels other than attendance ones, which show as the attendance badge. */
+export function otherLabels(labels: string[]): string[] {
+  return labels.filter((label) => !isAttendanceLabel(label));
+}
+
+/** A finished session nobody has marked yet (and that can still be marked). */
+export function needsAttendance(session: TherapistSession, now: number): boolean {
+  return (
+    !session.canceled &&
+    !session.attendance &&
+    sessionEnd(session) <= now &&
+    now - sessionStart(session) <= MARK_WITHIN_DAYS * 86_400_000
+  );
+}
+
+export interface AttendanceOption {
+  status: AttendanceStatus;
+  label: string;
+  /** Why it can't be chosen now, or null. */
+  blocked: string | null;
+}
+
+/** The three attendance choices for a session, with the server's own timing rule. */
+export function attendanceOptions(session: TherapistSession, now: number): AttendanceOption[] {
+  return ATTENDANCE_STATUSES.map((status) => ({
+    status,
+    label: ATTENDANCE_TEXT[status],
+    blocked: attendanceBlocked(status, { startMs: sessionStart(session), nowMs: now, canceled: session.canceled }),
+  }));
 }

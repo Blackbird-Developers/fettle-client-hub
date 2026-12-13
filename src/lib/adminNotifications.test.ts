@@ -26,6 +26,19 @@ describe('notificationDetailLines', () => {
     expect(notificationDetailLines({ kind: 'bundle_code_refused', details: null })).toEqual([]);
     expect(notificationDetailLines({ kind: 'something_else', details: { code: 'X' } })).toEqual([]);
   });
+
+  it('shows the therapist, session and Acuity label for therapist updates', () => {
+    const details = { therapist: 'Sam Therapist', session: 'Mon 14 Dec, 10:00', acuityLabel: 'Set to "NO SHOW"', appointmentId: 1 };
+    expect(notificationDetailLines({ kind: 'therapist_attendance', details })).toEqual([
+      'Therapist: Sam Therapist',
+      'Session: Mon 14 Dec, 10:00',
+      'Acuity label: Set to "NO SHOW"',
+    ]);
+    expect(notificationDetailLines({ kind: 'therapist_comment', details })).toEqual([
+      'Therapist: Sam Therapist',
+      'Session: Mon 14 Dec, 10:00',
+    ]);
+  });
 });
 
 describe('unreadCount', () => {

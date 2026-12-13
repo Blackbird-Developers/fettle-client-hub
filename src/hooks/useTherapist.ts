@@ -2,7 +2,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import type { ClientHistoryResponse, ScheduleResponse } from "@/lib/therapistArea";
+import type {
+  AttendanceStatus,
+  ClientHistoryResponse,
+  CommentsResponse,
+  ScheduleResponse,
+  SessionAttendance,
+  TherapistComment,
+} from "@/lib/therapistArea";
 
 const FUNCTION_TIMEOUT_MS = 30_000;
 
@@ -87,6 +94,61 @@ export function useTherapistClient(appointmentId: number | null) {
       callFunction<ClientHistoryResponse>("therapist-portal", {
         query: { action: "client", appointment: String(appointmentId) },
       }),
+  });
+}
+
+/** This therapist's notes about the client of one booking, asked for by
+ *  booking ID like the client history. */
+export function useTherapistComments(appointmentId: number | null) {
+  return useQuery({
+    queryKey: ["therapist-comments", appointmentId],
+    enabled: appointmentId !== null,
+    staleTime: 60_000,
+    queryFn: () =>
+      callFunction<CommentsResponse>("therapist-portal", {
+        query: { action: "comments", appointment: String(appointmentId) },
+      }),
+  });
+}
+
+/** Marks a session attended, no-show or late cancellation. */
+export function useMarkAttendance() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { appointmentId: number; status: AttendanceStatus }) =>
+      callFunction<{ attendance: SessionAttendance }>("therapist-portal", {
+        method: "POST",
+        body: { action: "attendance", ...input },
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["therapist-schedule"] }),
+  });
+}
+
+/** Sends the care team a note about a session's client. */
+export function useAddComment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { appointmentId: number; body: string }) =>
+      callFunction<{ comment: TherapistComment }>("therapist-portal", {
+        method: "POST",
+        body: { action: "comment", ...input },
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["therapist-comments"] });
+      queryClient.invalidateQueries({ queryKey: ["therapist-schedule"] });
+    },
+  });
+}
+
+export function useDeleteComment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (commentId: string) =>
+      callFunction<{ ok: true }>("therapist-portal", { method: "POST", body: { action: "delete-comment", commentId } }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["therapist-comments"] });
+      queryClient.invalidateQueries({ queryKey: ["therapist-schedule"] });
+    },
   });
 }
 
