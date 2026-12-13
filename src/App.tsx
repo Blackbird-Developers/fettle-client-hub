@@ -6,6 +6,7 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { CustomerOnly } from "@/components/auth/CustomerOnly";
+import { TherapistOnly } from "@/components/auth/TherapistOnly";
 import { PaymentRedirectHandler } from "@/components/booking/PaymentRedirectHandler";
 import { BundleFunnelResume } from "@/components/onboarding/BundleFunnelResume";
 import { ReturnToResume } from "@/components/auth/ReturnToResume";
@@ -29,6 +30,7 @@ import HelpArticle from "./pages/HelpArticle";
 import Unsubscribe from "./pages/Unsubscribe";
 import Feedback from "./pages/Feedback";
 import Book from "./pages/Book";
+import Therapist from "./pages/Therapist";
 
 const queryClient = new QueryClient();
 
@@ -57,6 +59,7 @@ const App = () => (
             <Route path="/get-started" element={<ProtectedRoute><CustomerOnly><GetStarted /></CustomerOnly></ProtectedRoute>} />
             {/* Old Stripe Checkout return page (flow removed); keep old links working. */}
             <Route path="/booking-success" element={<Navigate to="/sessions" replace />} />
+            <Route path="/therapist" element={<ProtectedRoute><TherapistOnly><Therapist /></TherapistOnly></ProtectedRoute>} />
             <Route path="/admin" element={<ProtectedRoute><Admin /></ProtectedRoute>} />
             <Route path="/admin/:section" element={<ProtectedRoute><Admin /></ProtectedRoute>} />
             <Route path="/admin/:section/:subsection" element={<ProtectedRoute><Admin /></ProtectedRoute>} />

@@ -496,6 +496,30 @@ export type Database = {
         }
         Relationships: []
       }
+      therapist_accounts: {
+        Row: {
+          calendar_id: number
+          calendar_name: string | null
+          created_at: string
+          created_by: string | null
+          user_id: string
+        }
+        Insert: {
+          calendar_id: number
+          calendar_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          user_id: string
+        }
+        Update: {
+          calendar_id?: number
+          calendar_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       therapist_pay: {
         Row: {
           calendar_id: number

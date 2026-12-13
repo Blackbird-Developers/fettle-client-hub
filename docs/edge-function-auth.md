@@ -9,6 +9,7 @@ The shared checks are in `supabase/functions/_shared/auth.ts`:
 | **User JWT** | `Authorization: Bearer <access token>` of a signed-in user (`getCaller`). The anon key and the service-role key don't count. |
 | **Owner** | User JWT, and the record belongs to that user: the Acuity appointment's email is the JWT email, or the PaymentIntent's `userId` is the JWT user. |
 | **Admin** | User JWT with the `admin` role (`has_role`). |
+| **Therapist** | User JWT whose account an admin has linked to an Acuity calendar (`therapist_accounts`). Sees only that calendar. |
 | **Service role** | `Authorization: Bearer <SUPABASE_SERVICE_ROLE_KEY>`. Only our own functions have it (`isServiceRoleRequest`). |
 | **Cron secret** | `x-cron-secret: <REMINDER_CRON_SECRET>`, sent by the GitHub Actions schedules (`hasCronSecret`). |
 | **Signature** | The caller's own webhook signature (Stripe, Resend/Svix) or a signed link token. |
@@ -41,6 +42,8 @@ Functions the app calls also check `x-app-version` (`_shared/appVersion.ts`). Th
 | `sync-acuity-packages` | User JWT (own account only) or Service role / Cron secret (anyone) | Used to be public, with a client-chosen email. |
 | `unpaid-sessions` | User JWT | The caller's own sessions only. |
 | `user-roles` | Admin | |
+| `admin-therapist-access` | Admin | Links a hub account to an Acuity calendar for the therapist area. Can create the account and send its password set-up email. |
+| `therapist-portal` | Therapist | User JWT whose account is linked to an Acuity calendar in `therapist_accounts`. Only that calendar's bookings, client names and form answers. Never client email addresses or phone numbers, which stay with the care team. |
 | `admin-analytics`, `admin-clinical`, `admin-customer-insights`, `admin-leads`, `admin-metrics` | Admin | |
 | `admin-klaviyo` | Admin | Reads flow and campaign totals from Klaviyo. Read-only, no profile data. |
 | `chat-suggest-reply` | Admin | Sends chat text to Anthropic. Off unless `CHAT_AI_LIVE` is `true`. |
