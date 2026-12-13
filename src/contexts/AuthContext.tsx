@@ -35,15 +35,25 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// Session-based sync: clears when browser closes, persists across page navigations
+// Session-based sync: clears when browser closes, persists across page
+// navigations. Keyed by user, so signing in as someone else in the same tab
+// still pulls in their bundles.
 const SYNC_SESSION_KEY = 'acuity-sync-done';
 
-function hasAlreadySyncedThisSession(): boolean {
-  return sessionStorage.getItem(SYNC_SESSION_KEY) === 'true';
+function hasAlreadySyncedThisSession(userId: string): boolean {
+  try {
+    return sessionStorage.getItem(SYNC_SESSION_KEY) === userId;
+  } catch {
+    return false;
+  }
 }
 
-function markSyncedThisSession(): void {
-  sessionStorage.setItem(SYNC_SESSION_KEY, 'true');
+function markSyncedThisSession(userId: string): void {
+  try {
+    sessionStorage.setItem(SYNC_SESSION_KEY, userId);
+  } catch {
+    /* private mode etc.: the ref still stops a second sync in this tab */
+  }
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -52,7 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const queryClient = useQueryClient();
-  const syncTriggeredRef = useRef(false);
+  const syncTriggeredRef = useRef<string | null>(null);
 
   useEffect(() => {
     // Set up auth state listener FIRST
@@ -65,8 +75,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         // Defer profile fetch with setTimeout to avoid deadlock
         if (session?.user) {
-          setTimeout(() => {
-            fetchProfile(session.user);
+          setTimeout(async () => {
+            await fetchProfile(session.user);
+            // A password sign-in doesn't reload the app, so getSession() below
+            // never sees it: pull in bundles bought on fettle.ie here as well.
+            // Once per user per browser session (syncAcuityPackages).
+            if (event === 'SIGNED_IN') syncAcuityPackages(session.access_token, session.user.id);
           }, 0);
         } else {
           setProfile(null);
@@ -193,11 +207,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Sync Acuity packages once per browser session
   const syncAcuityPackages = async (accessToken: string, userId: string) => {
-    // Prevent multiple sync attempts in the same render cycle
-    if (syncTriggeredRef.current || hasAlreadySyncedThisSession()) return;
+    // Once per user: page load and the SIGNED_IN event can both ask.
+    if (syncTriggeredRef.current === userId || hasAlreadySyncedThisSession(userId)) return;
 
-    syncTriggeredRef.current = true;
-    markSyncedThisSession();
+    syncTriggeredRef.current = userId;
+    markSyncedThisSession(userId);
 
     try {
       console.log('[Acuity Sync] Starting session sync...');

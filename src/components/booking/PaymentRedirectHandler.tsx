@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { usePaymentRedirectReturn } from '@/hooks/usePaymentRedirectReturn';
+import { afterRedirectPaymentPath } from '@/lib/booking/afterRedirectPayment';
 import { Loader2, CheckCircle, XCircle } from 'lucide-react';
 
 /**
@@ -11,16 +13,15 @@ import { Loader2, CheckCircle, XCircle } from 'lucide-react';
 export function PaymentRedirectHandler() {
   const { isHandling, status, message, type } = usePaymentRedirectReturn();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   // Auto-navigate after success/error
   useEffect(() => {
     if (status === 'success') {
+      // The new bundle's credits, not the list fetched before it was confirmed.
+      if (type === 'package') queryClient.invalidateQueries({ queryKey: ['user-packages'] });
       const timer = setTimeout(() => {
-        if (type === 'package') {
-          navigate('/packages', { replace: true });
-        } else {
-          navigate('/sessions', { replace: true });
-        }
+        navigate(afterRedirectPaymentPath(type), { replace: true });
       }, 2500);
       return () => clearTimeout(timer);
     }
@@ -30,7 +31,7 @@ export function PaymentRedirectHandler() {
       }, 4000);
       return () => clearTimeout(timer);
     }
-  }, [status, type, navigate]);
+  }, [status, type, navigate, queryClient]);
 
   if (!isHandling && status === 'idle') return null;
 
