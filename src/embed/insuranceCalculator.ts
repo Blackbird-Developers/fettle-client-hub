@@ -535,13 +535,15 @@ export class FettleInsuranceCalculator extends HTMLElement {
 
   private buildCompact() {
     const insurer = this.insurer()!;
+    // "an Irish Life plan", "a Laya plan", "a Vhi plan" (said "vee").
+    const article = /^[aeiou]/i.test(insurer.short) ? "an" : "a";
     const services = SERVICES.map(
       (s) => `<label class="chip"><input class="sr" type="radio" name="service" value="${s.id}"><span>${esc(s.label)}</span></label>`
     ).join("");
     this.root.innerHTML = `<style>${CALCULATOR_CSS}</style>
 <section class="card compact" aria-labelledby="title">
   <div>
-    <h2 id="title">On a ${esc(insurer.short)} plan?</h2>
+    <h2 id="title">On ${article} ${esc(insurer.short)} plan?</h2>
     <p class="lede">Pick yours to see what a session costs after claiming.</p>
   </div>
   <fieldset>
