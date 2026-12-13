@@ -73,13 +73,14 @@ const BOTH = new Set<Campaign>(["existing_clients", "new_enquiries"]);
 const envOf = (vars: Record<string, string>) => (name: string) => vars[name];
 
 describe("free calls", () => {
-  it.each([LETS_TALK, "Let’s Talk", INTRO_CHAT])("treats %j as a free call", (type) => {
+  it.each([LETS_TALK, "Let’s Talk", INTRO_CHAT, "Talk with Alex"])("treats %j as a free call", (type) => {
     expect(isFreeCall(appt(0, { type }))).toBe(true);
   });
 
   it("doesn't treat paid sessions or paid intro calls as free calls", () => {
     expect(isFreeCall(appt(0, { type: THERAPY }))).toBe(false);
     expect(isFreeCall(appt(0, { type: "Introductory Call with Jane" }))).toBe(false);
+    expect(isFreeCall(appt(0, { type: "Fettle After session care call" }))).toBe(false);
   });
 });
 

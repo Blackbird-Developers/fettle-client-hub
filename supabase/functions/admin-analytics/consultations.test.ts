@@ -62,6 +62,14 @@ describe("rows", () => {
     expect(freeCallType(null)).toBeNull();
   });
 
+  it("counts Talk with Alex as a Let's Talk call, but not care calls", () => {
+    expect(freeCallType("Talk with Alex")).toBe("lets_talk");
+    expect(freeCallType(" talk with alex ")).toBe("lets_talk");
+    expect(freeCallType("Fettle After session care call")).toBeNull();
+    expect(freeCallType("Fettle Care Call")).toBeNull();
+    expect(freeCallType("Individual Session: talk with your therapist")).toBeNull();
+  });
+
   it("reads compact rows and the No Show label, skipping anything malformed", () => {
     const rows = parseConsultationRows([
       [1, "email:a@example.com", 1000, 900, false, "Let's Talk", 7, " Courtney ", ["No Show "]],

@@ -76,7 +76,7 @@ export const BEHAVIOUR_LABELS: Record<Behaviour, { did: string; didNot: string; 
   },
   free_call: {
     title: "Had a free call first",
-    did: "Had a Let's Talk or Introduction Chat call before session 1",
+    did: "Had a free call (Let's Talk, Talk with Alex or Introduction Chat) before session 1",
     didNot: "Didn't",
     note: "Free calls are matched by email, so a call booked with another email doesn't count.",
   },

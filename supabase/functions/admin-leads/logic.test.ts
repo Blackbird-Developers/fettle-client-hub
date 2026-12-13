@@ -71,6 +71,8 @@ describe("labels and types", () => {
     expect(isLetsTalk(appt(0, { type: "Let's Talk - Finding your Path (Courtney)" }))).toBe(true);
     expect(isLetsTalk(appt(0, { type: "Let’s Talk" }))).toBe(true);
     expect(isLetsTalk(appt(0, { type: "LETS TALK" }))).toBe(true);
+    expect(isLetsTalk(appt(0, { type: "Talk with Alex" }))).toBe(true);
+    expect(isLetsTalk(appt(0, { type: "Fettle After session care call" }))).toBe(false);
     expect(isLetsTalk(appt(0, { type: THERAPY }))).toBe(false);
   });
 });

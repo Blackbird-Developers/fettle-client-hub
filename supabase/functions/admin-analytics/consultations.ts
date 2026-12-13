@@ -45,7 +45,9 @@ import {
 export const FREE_CALL_TYPES = ["lets_talk", "intro_chat"] as const;
 export type FreeCallType = (typeof FREE_CALL_TYPES)[number];
 
-const LETS_TALK = /let.?s talk/i;
+// "Talk with Alex" (from 9 Dec 2026) is the care team's free consultation
+// under a newer name, so it counts as a Let's Talk call.
+const LETS_TALK = /let.?s talk|^\s*talk with\b/i;
 const INTRO_CHAT = /introduction chat/i;
 
 /** Which free call an Acuity type name is, or null when it isn't one. */

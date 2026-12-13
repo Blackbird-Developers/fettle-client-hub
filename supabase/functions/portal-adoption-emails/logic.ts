@@ -67,8 +67,9 @@ export function readConfig(env: (name: string) => string | undefined): RunConfig
   };
 }
 
-/** Free 20-minute consultations, on any calendar. */
-const FREE_CALL_TYPE = /let.?s talk|introduction chat/i;
+/** Free 20-minute consultations, on any calendar ("Talk with Alex" is the
+ *  care team's newer name for Let's Talk). */
+const FREE_CALL_TYPE = /let.?s talk|introduction chat|^\s*talk with\b/i;
 
 /** Days after the free call before Email 2 goes out, and the last day it can. */
 export const ENQUIRY_MIN_DAYS = 2;
