@@ -26,8 +26,9 @@ export default function Packages() {
       return;
     }
 
-    // Back from a redirect-based wallet (PaymentRedirectHandler sends package
-    // purchases here) in the middle of the funnel: continue to the first session.
+    // Mid-funnel with nothing new chosen: continue to the first session.
+    // (PaymentRedirectHandler now sends funnel bundle buyers to /get-started
+    // directly, and no longer comes here.)
     if (user && readBundleFunnelIntent()) {
       navigate('/get-started', { replace: true });
       return;
