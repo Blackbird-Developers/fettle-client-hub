@@ -76,7 +76,7 @@ function num(value: unknown): number | null {
 const lower = (s: unknown) => String(s ?? "").trim().toLowerCase();
 
 /** The fields read from Acuity's certificates, products and orders. */
-interface AcuityCertificateRow { certificate?: string | null; productID?: number | null; orderID?: number | null; name?: string | null }
+interface AcuityCertificateRow { id?: number | null; certificate?: string | null; productID?: number | null; orderID?: number | null; name?: string | null }
 interface AcuityProductRow { id?: number | null; name?: string | null; price?: string | number | null }
 interface AcuityOrderRow { id?: number | null; total?: string | number | null }
 /** The fields read from a Stripe PaymentIntent. */
@@ -158,6 +158,7 @@ serve(async (req) => {
             const code = String(c?.certificate ?? "").trim().toUpperCase();
             if (!codes.has(code)) continue;
             certificates.set(code, {
+              id: num(c?.id),
               code,
               productID: num(c?.productID),
               orderID: num(c?.orderID),
@@ -194,10 +195,21 @@ serve(async (req) => {
       }
     }
 
-    // 3. Stripe: card payments tagged with the appointment, and payments
-    //    named in the notes.
+    // Codes with no Acuity order: usually bundles bought in the portal, which
+    // creates the code itself and stamps its id on the Stripe payment.
+    const unorderedCertIds = [
+      ...new Set(
+        [...certificates.values()]
+          .filter((c) => c.id != null && (c.orderID === null || !orderTotals.has(c.orderID)))
+          .map((c) => c.id as number),
+      ),
+    ];
+
+    // 3. Stripe: card payments tagged with the appointment, payments named in
+    //    the notes, and portal bundle purchases tagged with the code.
     const stripeByAppointment = new Map<number, StripePayment>();
     const stripeById = new Map<string, StripePayment>();
+    const certificatePayments = new Map<number, StripePayment>();
     const stripeKey = Deno.env.get("RESTRICTED_API_KEY");
     if (!stripeKey) {
       notices.push("Stripe isn't connected, so card payments weren't checked.");
@@ -260,6 +272,21 @@ serve(async (req) => {
           );
           const payment = toPayment(pi);
           if (payment) stripeById.set(id, payment);
+        } catch {
+          failed++;
+        }
+      });
+      await pool(unorderedCertIds, async (certId) => {
+        try {
+          const found = await withRefunds<{ data: unknown[] }>((expand) =>
+            stripe.paymentIntents.search({
+              query: `metadata['acuity_certificate_id']:'${certId}' AND status:'succeeded'`,
+              limit: 1,
+              ...(expand ? { expand: expand.map((e) => `data.${e}`) } : {}),
+            })
+          );
+          const payment = found.data[0] ? toPayment(found.data[0]) : null;
+          if (payment) certificatePayments.set(certId, payment);
         } catch {
           failed++;
         }
@@ -327,6 +354,29 @@ serve(async (req) => {
       }
     }
 
+    // Hub bundles linked to the day's codes: their session count covers bundle
+    // names that don't say how many sessions they hold.
+    const certificatePackages = new Map<number, HubPackage>();
+    const certIds = [...new Set([...certificates.values()].map((c) => c.id).filter((id): id is number => id != null))];
+    if (certIds.length > 0) {
+      const { data, error } = await admin
+        .from("user_packages")
+        .select("package_name, total_sessions, amount_paid, purchased_at, stripe_session_id")
+        .in("stripe_session_id", certIds.map((id) => `acuity-cert-${id}`));
+      if (error) notices.push("Couldn't read the portal bundles linked to Acuity codes.");
+      for (const p of data ?? []) {
+        const id = num(String(p.stripe_session_id ?? "").replace("acuity-cert-", ""));
+        if (id === null) continue;
+        certificatePackages.set(id, {
+          packageName: String(p.package_name ?? ""),
+          totalSessions: Number(p.total_sessions) || 0,
+          amountPaid: Number(p.amount_paid) || 0,
+          purchasedAt: p.purchased_at ?? null,
+          fromAcuity: true,
+        });
+      }
+    }
+
     const referralBookings = new Set<string>();
     if (live.length > 0) {
       const { data, error } = await admin
@@ -357,6 +407,8 @@ serve(async (req) => {
       stripeById,
       websiteBundlePayments,
       hubPackages,
+      certificatePayments,
+      certificatePackages,
       referralBookings,
       accreditations,
     });
