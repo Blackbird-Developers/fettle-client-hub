@@ -9,6 +9,7 @@ import { Mail, Lock, User, ArrowRight, CheckCircle, Loader2, Gift } from "lucide
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { signupConsentMeta } from "@/lib/signupConsent";
+import { clearPendingOAuthSignup, savePendingOAuthSignup } from "@/lib/oauthSignup";
 import { BundleFunnelNotice } from "@/components/onboarding/BundleFunnelNotice";
 import { rememberReturnTo, safeReturnTo, takeRememberedReturnTo, withReturnTo } from "@/lib/returnTo";
 
@@ -110,6 +111,17 @@ export default function Signup() {
   const handleGoogleSignIn = async () => {
     setIsGoogleLoading(true);
     rememberReturnTo(returnTo);
+    // Google can't carry these with the sign-up, so keep whatever was ticked
+    // and the referral code until the person is back and signed in;
+    // AuthContext records them (src/lib/oauthSignup.ts). No tick is required.
+    if (privacyConsent || marketingConsent || referralCode.trim()) {
+      savePendingOAuthSignup(
+        signupConsentMeta({ privacyAndTerms: privacyConsent, marketing: marketingConsent }),
+        referralCode,
+      );
+    } else {
+      clearPendingOAuthSignup();
+    }
     
     // Set a timeout to reset loading state if OAuth takes too long
     const timeoutId = setTimeout(() => {
@@ -124,6 +136,7 @@ export default function Signup() {
     const { error } = await signInWithGoogle();
     
     if (error) {
+      clearPendingOAuthSignup();
       clearTimeout(timeoutId);
       setIsGoogleLoading(false);
       toast({
