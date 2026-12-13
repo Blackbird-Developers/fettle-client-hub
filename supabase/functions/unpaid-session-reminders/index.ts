@@ -42,8 +42,10 @@ const json = (body: unknown, status = 200) =>
 const ACUITY_API_BASE = "https://acuityscheduling.com/api/v1";
 const REMINDER_DAYS = [4, 3, 2, 1];
 // Refuse a live run bigger than this — needs a human look. Env-tunable for the
-// first run, which clears a multi-day backlog.
-const MAX_RECIPIENTS = parseInt(Deno.env.get("UNPAID_REMINDERS_MAX_RECIPIENTS") || "25", 10);
+// first run, which clears a multi-day backlog. 60, not 25: ordinary days in
+// December 2026 had 11 to 48 recipients, and at 25 the fuse sent nothing on
+// half of them.
+const MAX_RECIPIENTS = parseInt(Deno.env.get("UNPAID_REMINDERS_MAX_RECIPIENTS") || "60", 10);
 // Never nudge these: insurer-billed sessions (the client doesn't pay us
 // directly) and assessments/screenings (partner flows pay outside our Stripe
 // stamping, so "unpaid" can't be trusted for them).
