@@ -1,6 +1,7 @@
 // Google sign-up can't carry sign-up metadata the way an email sign-up does
-// (src/lib/signupConsent.ts), so the sign-up page keeps the consent ticks and
-// referral code here while the person is at Google. Once they are back and
+// (src/lib/signupConsent.ts), so the sign-up page keeps whichever consent
+// boxes were ticked (none is required for Google) and the referral code here
+// while the person is at Google. Once they are back and
 // signed in, AuthContext sends them to the record_oauth_signup RPC
 // (supabase/migrations/20261213150000_oauth_signup_consent.sql) and clears them.
 

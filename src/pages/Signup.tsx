@@ -109,23 +109,19 @@ export default function Signup() {
   };
 
   const handleGoogleSignIn = async () => {
-    if (!privacyConsent) {
-      toast({
-        title: "Consent required",
-        description: "You must agree to the Privacy Policy and Terms of Service to create an account.",
-        variant: "destructive",
-      });
-      return;
-    }
-
     setIsGoogleLoading(true);
     rememberReturnTo(returnTo);
-    // Google can't carry these with the sign-up, so keep them until the person
-    // is back and signed in; AuthContext records them (src/lib/oauthSignup.ts).
-    savePendingOAuthSignup(
-      signupConsentMeta({ privacyAndTerms: privacyConsent, marketing: marketingConsent }),
-      referralCode,
-    );
+    // Google can't carry these with the sign-up, so keep whatever was ticked
+    // and the referral code until the person is back and signed in;
+    // AuthContext records them (src/lib/oauthSignup.ts). No tick is required.
+    if (privacyConsent || marketingConsent || referralCode.trim()) {
+      savePendingOAuthSignup(
+        signupConsentMeta({ privacyAndTerms: privacyConsent, marketing: marketingConsent }),
+        referralCode,
+      );
+    } else {
+      clearPendingOAuthSignup();
+    }
     
     // Set a timeout to reset loading state if OAuth takes too long
     const timeoutId = setTimeout(() => {
@@ -404,7 +400,7 @@ export default function Signup() {
               variant="outline"
               className="w-full gap-2"
               onClick={handleGoogleSignIn}
-              disabled={isGoogleLoading || !privacyConsent}
+              disabled={isGoogleLoading}
             >
               <svg className="h-4 w-4" viewBox="0 0 24 24">
                 <path
@@ -426,11 +422,6 @@ export default function Signup() {
               </svg>
               {isGoogleLoading ? "Signing in..." : "Continue with Google"}
             </Button>
-            {!privacyConsent && (
-              <p className="mt-2 text-xs text-center text-muted-foreground">
-                Tick the Privacy Policy and Terms box above to continue with Google.
-              </p>
-            )}
 
             <p className="mt-4 text-xs text-center text-muted-foreground">
               Your data is protected under GDPR and Irish Data Protection Act 2018.

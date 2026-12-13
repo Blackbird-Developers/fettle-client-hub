@@ -74,36 +74,46 @@ describe("Signup consent", () => {
 describe("Signup with Google", () => {
   const googleButton = () => screen.getByRole("button", { name: /Continue with Google/ });
 
-  it("asks for the privacy and terms tick before Google", async () => {
-    renderSignup();
-
-    expect(googleButton()).toBeDisabled();
-    expect(screen.getByText("Tick the Privacy Policy and Terms box above to continue with Google.")).toBeInTheDocument();
-    expect(signInWithGoogle).not.toHaveBeenCalled();
-  });
-
-  it("keeps the ticks and referral code for after Google, then goes to Google", async () => {
+  it("goes to Google without needing a tick, keeping the referral code", async () => {
     const user = userEvent.setup();
     renderSignup();
-    await user.click(screen.getByRole("checkbox", { name: /I agree to the/ }));
-    await user.click(screen.getByRole("checkbox", { name: /Send me updates/ }));
 
     expect(googleButton()).toBeEnabled();
-    expect(screen.queryByText(/to continue with Google/)).not.toBeInTheDocument();
     await user.click(googleButton());
 
     expect(signInWithGoogle).toHaveBeenCalledTimes(1);
     const saved = JSON.parse(localStorage.getItem(OAUTH_SIGNUP_KEY) ?? "null");
     expect(saved.referralCode).toBe("FET-ABC123");
+    expect(saved.consent).toMatchObject({ privacy_policy: false, terms_of_service: false, marketing: false });
+  });
+
+  it("keeps whichever boxes were ticked for after Google", async () => {
+    const user = userEvent.setup();
+    renderSignup("/signup");
+    await user.click(screen.getByRole("checkbox", { name: /I agree to the/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Send me updates/ }));
+    await user.click(googleButton());
+
+    const saved = JSON.parse(localStorage.getItem(OAUTH_SIGNUP_KEY) ?? "null");
+    expect(saved.referralCode).toBeNull();
     expect(saved.consent).toMatchObject({ privacy_policy: true, terms_of_service: true, marketing: true });
     expect(typeof saved.savedAt).toBe("number");
   });
 
-  it("drops the kept ticks when Google sign-in fails to start", async () => {
+  it("keeps nothing when there is nothing to record", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(OAUTH_SIGNUP_KEY, "stale");
+    renderSignup("/signup");
+    await user.click(googleButton());
+
+    expect(signInWithGoogle).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(OAUTH_SIGNUP_KEY)).toBeNull();
+  });
+
+  it("drops the kept details when Google sign-in fails to start", async () => {
     signInWithGoogle.mockResolvedValue({ error: new Error("popup blocked") });
     const user = userEvent.setup();
-    renderSignup("/signup");
-    await user.click(screen.getByRole("checkbox", { name: /I agree to the/ }));
+    renderSignup();
     await user.click(googleButton());
 
     expect(signInWithGoogle).toHaveBeenCalledTimes(1);

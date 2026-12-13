@@ -1,10 +1,11 @@
--- Google sign-up: record the sign-up form's consent ticks and referral code.
+-- Google sign-up: record the sign-up form's referral code and any consent
+-- boxes the person ticked (Google sign-up doesn't require a tick).
 --
 -- An email sign-up sends both in its metadata and handle_new_user() records
 -- them (20261213120000_signup_consent.sql). Google sign-in can't carry that
--- metadata, so the sign-up page keeps the ticks and code in the browser while
--- the person is at Google (src/lib/oauthSignup.ts) and, once they are back
--- and signed in, calls this function with them.
+-- metadata, so the sign-up page keeps them in the browser while the person
+-- is at Google (src/lib/oauthSignup.ts) and, once they are back and signed
+-- in, calls this function with them. Unticked boxes record nothing.
 --
 -- It acts only for the signed-in user (auth.uid()). Consent rows use the
 -- same rules as the trigger: only a JSON true counts and an existing row is
