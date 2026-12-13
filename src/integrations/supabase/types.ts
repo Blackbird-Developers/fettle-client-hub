@@ -1043,6 +1043,10 @@ export type Database = {
         Args: { check_role: string }
         Returns: boolean
       }
+      record_oauth_signup: {
+        Args: { p_consent: Json; p_referral_code?: string | null }
+        Returns: undefined
+      }
       restart_no_answer_sequence: {
         Args: { p_customer_key: string; p_customer_name: string; p_customer_phone: string }
         Returns: Database["public"]["Tables"]["no_answer_sequences"]["Row"]

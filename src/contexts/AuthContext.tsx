@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { clearCachedAdminData } from '@/lib/adminDataCache';
 import type { SignupConsentMeta } from '@/lib/signupConsent';
+import { completePendingOAuthSignup } from '@/lib/oauthSignup';
 
 interface Profile {
   id: string;
@@ -88,6 +89,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => subscription.unsubscribe();
   }, []);
+
+  // Back from a Google sign-up: record the consent ticks and referral code the
+  // sign-up page kept while the person was at Google (src/lib/oauthSignup.ts).
+  useEffect(() => {
+    if (user) void completePendingOAuthSignup(user);
+  }, [user]);
 
   // Extract first/last name from whatever shape auth metadata provides
   // (matches the handle_new_user DB trigger logic):

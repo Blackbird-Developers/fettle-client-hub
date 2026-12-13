@@ -5,11 +5,13 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Signup from "./Signup";
+import { OAUTH_SIGNUP_KEY } from "@/lib/oauthSignup";
 
 const signUp = vi.hoisted(() => vi.fn());
+const signInWithGoogle = vi.hoisted(() => vi.fn());
 const from = vi.hoisted(() => vi.fn());
 vi.mock("@/contexts/AuthContext", () => ({
-  useAuth: () => ({ signUp, signInWithGoogle: vi.fn(), user: null }),
+  useAuth: () => ({ signUp, signInWithGoogle, user: null }),
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from } }));
 
@@ -31,8 +33,18 @@ async function fillAndSubmit({ marketing }: { marketing: boolean }) {
 
 beforeEach(() => {
   signUp.mockReset().mockResolvedValue({ error: null });
+  signInWithGoogle.mockReset().mockResolvedValue({ error: null });
   from.mockReset();
+  localStorage.clear();
 });
+
+function renderSignup(url = "/signup?ref=fet-abc123") {
+  render(
+    <MemoryRouter initialEntries={[url]}>
+      <Signup />
+    </MemoryRouter>
+  );
+}
 
 describe("Signup consent", () => {
   it("sends the ticked consent with the sign-up, for the trigger to record", async () => {
@@ -56,5 +68,45 @@ describe("Signup consent", () => {
     await fillAndSubmit({ marketing: true });
 
     expect(from).not.toHaveBeenCalled();
+  });
+});
+
+describe("Signup with Google", () => {
+  const googleButton = () => screen.getByRole("button", { name: /Continue with Google/ });
+
+  it("asks for the privacy and terms tick before Google", async () => {
+    renderSignup();
+
+    expect(googleButton()).toBeDisabled();
+    expect(screen.getByText("Tick the Privacy Policy and Terms box above to continue with Google.")).toBeInTheDocument();
+    expect(signInWithGoogle).not.toHaveBeenCalled();
+  });
+
+  it("keeps the ticks and referral code for after Google, then goes to Google", async () => {
+    const user = userEvent.setup();
+    renderSignup();
+    await user.click(screen.getByRole("checkbox", { name: /I agree to the/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Send me updates/ }));
+
+    expect(googleButton()).toBeEnabled();
+    expect(screen.queryByText(/to continue with Google/)).not.toBeInTheDocument();
+    await user.click(googleButton());
+
+    expect(signInWithGoogle).toHaveBeenCalledTimes(1);
+    const saved = JSON.parse(localStorage.getItem(OAUTH_SIGNUP_KEY) ?? "null");
+    expect(saved.referralCode).toBe("FET-ABC123");
+    expect(saved.consent).toMatchObject({ privacy_policy: true, terms_of_service: true, marketing: true });
+    expect(typeof saved.savedAt).toBe("number");
+  });
+
+  it("drops the kept ticks when Google sign-in fails to start", async () => {
+    signInWithGoogle.mockResolvedValue({ error: new Error("popup blocked") });
+    const user = userEvent.setup();
+    renderSignup("/signup");
+    await user.click(screen.getByRole("checkbox", { name: /I agree to the/ }));
+    await user.click(googleButton());
+
+    expect(signInWithGoogle).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(OAUTH_SIGNUP_KEY)).toBeNull();
   });
 });

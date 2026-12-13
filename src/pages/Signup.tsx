@@ -9,6 +9,7 @@ import { Mail, Lock, User, ArrowRight, CheckCircle, Loader2, Gift } from "lucide
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { signupConsentMeta } from "@/lib/signupConsent";
+import { clearPendingOAuthSignup, savePendingOAuthSignup } from "@/lib/oauthSignup";
 import { BundleFunnelNotice } from "@/components/onboarding/BundleFunnelNotice";
 import { rememberReturnTo, safeReturnTo, takeRememberedReturnTo, withReturnTo } from "@/lib/returnTo";
 
@@ -108,8 +109,23 @@ export default function Signup() {
   };
 
   const handleGoogleSignIn = async () => {
+    if (!privacyConsent) {
+      toast({
+        title: "Consent required",
+        description: "You must agree to the Privacy Policy and Terms of Service to create an account.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setIsGoogleLoading(true);
     rememberReturnTo(returnTo);
+    // Google can't carry these with the sign-up, so keep them until the person
+    // is back and signed in; AuthContext records them (src/lib/oauthSignup.ts).
+    savePendingOAuthSignup(
+      signupConsentMeta({ privacyAndTerms: privacyConsent, marketing: marketingConsent }),
+      referralCode,
+    );
     
     // Set a timeout to reset loading state if OAuth takes too long
     const timeoutId = setTimeout(() => {
@@ -124,6 +140,7 @@ export default function Signup() {
     const { error } = await signInWithGoogle();
     
     if (error) {
+      clearPendingOAuthSignup();
       clearTimeout(timeoutId);
       setIsGoogleLoading(false);
       toast({
@@ -387,7 +404,7 @@ export default function Signup() {
               variant="outline"
               className="w-full gap-2"
               onClick={handleGoogleSignIn}
-              disabled={isGoogleLoading}
+              disabled={isGoogleLoading || !privacyConsent}
             >
               <svg className="h-4 w-4" viewBox="0 0 24 24">
                 <path
@@ -409,6 +426,11 @@ export default function Signup() {
               </svg>
               {isGoogleLoading ? "Signing in..." : "Continue with Google"}
             </Button>
+            {!privacyConsent && (
+              <p className="mt-2 text-xs text-center text-muted-foreground">
+                Tick the Privacy Policy and Terms box above to continue with Google.
+              </p>
+            )}
 
             <p className="mt-4 text-xs text-center text-muted-foreground">
               Your data is protected under GDPR and Irish Data Protection Act 2018.
