@@ -8,6 +8,7 @@ import { Mail, Lock, ArrowRight, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { BundleFunnelNotice } from "@/components/onboarding/BundleFunnelNotice";
+import { NewToFettleNotice } from "@/components/auth/NewToFettleNotice";
 import { LastUsedFrame } from "@/components/auth/LastUsedFrame";
 import { getLastSignInMethod } from "@/lib/lastSignInMethod";
 import { rememberReturnTo, safeReturnTo, takeRememberedReturnTo, withReturnTo } from "@/lib/returnTo";
@@ -220,7 +221,10 @@ export default function Login() {
           <p className="mt-2 text-muted-foreground">Your therapy journey starts here</p>
         </div>
 
-        <BundleFunnelNotice mode="login" />
+        <BundleFunnelNotice
+          mode="login"
+          fallback={requestedReturnTo && <NewToFettleNotice returnTo={requestedReturnTo} />}
+        />
 
         <Card className="border-border/50 shadow-elevated">
           <CardHeader className="text-center">

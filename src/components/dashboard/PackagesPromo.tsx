@@ -10,7 +10,7 @@ import {
 } from "@/lib/sessionBundles";
 import { useState, useEffect } from "react";
 import { PackageBookingModal } from "@/components/booking/PackageBookingModal";
-import { getAndClearPackagesIntent } from "@/pages/Packages";
+import { getAndClearPackagesIntent } from "@/lib/packagesIntent";
 
 // The card shows the individual bundles, so its figures come from those,
 // worked out from the bundle prices rather than typed in.
