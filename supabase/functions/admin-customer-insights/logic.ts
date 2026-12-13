@@ -41,15 +41,22 @@ export const PROGRESSION_PERIODS = [7, 14, 30] as const;
 //   intro      — paid introductory calls (a half session with a therapist)
 //   assessment — assessments, screenings and psychiatry
 //   excluded   — matching, internal calls, demos, Pilates, coaching, test
-//                types, and the free 20-minute consultations ("Fettle
-//                Introduction Chat", "Let's Talk"), which Fettle will
-//                revisit in stage 2 of the portal; never counted
+//                types, the free 20-minute consultations ("Fettle
+//                Introduction Chat", "Let's Talk", "Talk with Alex"), which
+//                Fettle will revisit in stage 2 of the portal, and the care
+//                team's care calls ("Fettle Care Call", "Fettle After
+//                session care call"); never counted
 //   unknown    — anything unrecognised; ignored and surfaced as a data issue
 export type SessionKind = "therapy" | "intro" | "assessment" | "excluded" | "unknown";
 
 const EXCLUDED_TYPE_PATTERNS = [
   /introduction chat/i,
   /let.?s talk/i,
+  // Care team calls. Checked before therapy: "Fettle After session care
+  // call" would otherwise match /\bsession\b/ and count as a session.
+  /care call/i,
+  // The care team's free call with new enquiries ("Talk with Alex").
+  /^talk with\b/i,
   /matching service/i,
   /internal call/i,
   /\bdemo\b/i,
