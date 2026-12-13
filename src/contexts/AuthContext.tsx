@@ -3,6 +3,7 @@ import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { clearCachedAdminData } from '@/lib/adminDataCache';
+import type { SignupConsentMeta } from '@/lib/signupConsent';
 
 interface Profile {
   id: string;
@@ -24,7 +25,7 @@ interface AuthContextType {
   session: Session | null;
   profile: Profile | null;
   loading: boolean;
-  signUp: (email: string, password: string, firstName: string, lastName: string, referralCode?: string) => Promise<{ error: Error | null }>;
+  signUp: (email: string, password: string, firstName: string, lastName: string, referralCode?: string, consent?: SignupConsentMeta) => Promise<{ error: Error | null }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signInWithGoogle: () => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
@@ -213,7 +214,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const signUp = async (email: string, password: string, firstName: string, lastName: string, referralCode?: string) => {
+  const signUp = async (email: string, password: string, firstName: string, lastName: string, referralCode?: string, consent?: SignupConsentMeta) => {
     const redirectUrl = `${window.location.origin}/`;
 
     const normalizedCode = referralCode?.trim().toUpperCase();
@@ -228,6 +229,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           last_name: lastName,
           // Picked up by the handle_new_user() trigger to attribute the referral.
           ...(normalizedCode ? { referral_code: normalizedCode } : {}),
+          // Recorded in user_consent by the same trigger (src/lib/signupConsent.ts).
+          ...(consent ? { consent } : {}),
         },
       },
     });
