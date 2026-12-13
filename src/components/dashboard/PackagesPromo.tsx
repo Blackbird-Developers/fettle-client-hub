@@ -2,9 +2,19 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Gift, TrendingUp, Sparkles, ArrowRight } from "lucide-react";
+import {
+  bundlesInCategory,
+  formatEuro,
+  lowestPerSessionPrice,
+  maxBundleSaving,
+} from "@/lib/sessionBundles";
 import { useState, useEffect } from "react";
 import { PackageBookingModal } from "@/components/booking/PackageBookingModal";
 import { getAndClearPackagesIntent } from "@/pages/Packages";
+
+// The card shows the individual bundles, so its figures come from those,
+// worked out from the bundle prices rather than typed in.
+const INDIVIDUAL_BUNDLES = bundlesInCategory("individual");
 
 export function PackagesPromo() {
   const [bookingOpen, setBookingOpen] = useState(false);
@@ -35,7 +45,7 @@ export function PackagesPromo() {
           </div>
           <Badge className="bg-success text-success-foreground border-0 shadow-sm shrink-0 self-start sm:self-auto">
             <Sparkles className="h-3 w-3 mr-1" />
-            Save up to 25%
+            Save up to {formatEuro(maxBundleSaving(INDIVIDUAL_BUNDLES))}
           </Badge>
         </div>
       </CardHeader>
@@ -55,21 +65,22 @@ export function PackagesPromo() {
           </div>
           
           <div className="grid grid-cols-3 gap-1.5 sm:gap-2 pt-1">
-            <div className="text-center p-1.5 sm:p-2 rounded-lg bg-accent/50">
-              <p className="text-sm sm:text-lg font-bold text-foreground">3</p>
-              <p className="text-[10px] sm:text-xs text-muted-foreground">Sessions</p>
-              <p className="text-[10px] sm:text-xs text-success font-medium">Save 6%</p>
-            </div>
-            <div className="text-center p-1.5 sm:p-2 rounded-lg bg-primary/10 border border-primary/20">
-              <p className="text-sm sm:text-lg font-bold text-primary">6</p>
-              <p className="text-[10px] sm:text-xs text-muted-foreground">Sessions</p>
-              <p className="text-[10px] sm:text-xs text-success font-medium">Save 13%</p>
-            </div>
-            <div className="text-center p-1.5 sm:p-2 rounded-lg bg-accent/50">
-              <p className="text-sm sm:text-lg font-bold text-foreground">9</p>
-              <p className="text-[10px] sm:text-xs text-muted-foreground">Sessions</p>
-              <p className="text-[10px] sm:text-xs text-success font-medium">Save 19%</p>
-            </div>
+            {INDIVIDUAL_BUNDLES.map((bundle) => (
+              <div
+                key={bundle.id}
+                className={
+                  bundle.popular
+                    ? "text-center p-1.5 sm:p-2 rounded-lg bg-primary/10 border border-primary/20"
+                    : "text-center p-1.5 sm:p-2 rounded-lg bg-accent/50"
+                }
+              >
+                <p className={`text-sm sm:text-lg font-bold ${bundle.popular ? "text-primary" : "text-foreground"}`}>
+                  {bundle.sessions}
+                </p>
+                <p className="text-[10px] sm:text-xs text-muted-foreground">Sessions</p>
+                <p className="text-[10px] sm:text-xs text-success font-medium">Save {formatEuro(bundle.savings)}</p>
+              </div>
+            ))}
           </div>
         </div>
 
@@ -84,7 +95,8 @@ export function PackagesPromo() {
         </Button>
         
         <p className="text-xs text-center text-muted-foreground">
-          Individual sessions: €95 each • Packages: from €85/session
+          Individual sessions: {formatEuro(INDIVIDUAL_BUNDLES[0].individualPrice)} each • Packages: from{" "}
+          {formatEuro(lowestPerSessionPrice(INDIVIDUAL_BUNDLES))}/session
         </p>
       </CardContent>
       
