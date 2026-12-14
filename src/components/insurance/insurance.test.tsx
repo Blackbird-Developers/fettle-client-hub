@@ -9,13 +9,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { InsuranceCard } from "./InsuranceCard";
 import { InsurancePrompt } from "@/components/dashboard/InsurancePrompt";
 import { InsuranceQuestion } from "@/components/book/steps/DoneStep";
+import { AfterBookingInsurance } from "@/components/booking/AfterBookingInsurance";
 
-// A tiny stand-in for the client_insurance table: one row per user.
+// A tiny stand-in for the client_insurance table (one row per user) and the
+// member's profile row (just the insurance snooze).
 const db = vi.hoisted(() => ({
   row: null as Record<string, unknown> | null,
   upserts: [] as Record<string, unknown>[],
   deletes: 0,
   fail: false,
+  snoozedUntil: null as string | null,
+  profileUpdates: [] as Record<string, unknown>[],
+  profileFail: false,
 }));
 
 vi.mock("@/integrations/supabase/client", () => {
@@ -23,6 +28,20 @@ vi.mock("@/integrations/supabase/client", () => {
   return {
     supabase: {
       from: (table: string) => {
+        if (table === "profiles") {
+          const profileResult = (data: unknown) =>
+            Promise.resolve(db.profileFail ? { data: null, error: { message: "column does not exist" } } : { data, error: null });
+          return {
+            select: () => ({ eq: () => ({ maybeSingle: () => profileResult({ insurance_prompt_snoozed_until: db.snoozedUntil }) }) }),
+            update: (values: Record<string, unknown>) => ({
+              eq: () => {
+                db.profileUpdates.push(values);
+                if (!db.profileFail) db.snoozedUntil = values.insurance_prompt_snoozed_until as string;
+                return profileResult(null);
+              },
+            }),
+          };
+        }
         if (table !== "client_insurance") throw new Error(`unexpected table ${table}`);
         return {
           select: () => ({ eq: () => ({ maybeSingle: () => result(db.row) }) }),
@@ -61,6 +80,9 @@ beforeEach(() => {
   db.upserts = [];
   db.deletes = 0;
   db.fail = false;
+  db.snoozedUntil = null;
+  db.profileUpdates = [];
+  db.profileFail = false;
   window.localStorage.clear();
 });
 
@@ -210,6 +232,43 @@ describe("Dashboard › insurance prompt", () => {
     expect(again.container).toBeEmptyDOMElement();
   });
 
+  it("keeps Not now on the profile for 30 days, so other devices wait too", async () => {
+    const user = userEvent.setup();
+    const before = Date.now();
+    wrap(<InsurancePrompt />);
+    await user.click(await screen.findByRole("button", { name: "Not now" }));
+    await waitFor(() => expect(db.profileUpdates).toHaveLength(1));
+    const until = Date.parse(db.profileUpdates[0].insurance_prompt_snoozed_until as string);
+    expect(until - before).toBeGreaterThanOrEqual(30 * 86_400_000 - 1000);
+    expect(until - before).toBeLessThan(30 * 86_400_000 + 60_000);
+  });
+
+  it("stays quiet on a device where Not now wasn't pressed", async () => {
+    db.snoozedUntil = new Date(Date.now() + 10 * 86_400_000).toISOString();
+    const { container } = wrap(<InsurancePrompt />);
+    await waitFor(() => expect(db.upserts).toHaveLength(0));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("asks again once the 30 days are up", async () => {
+    db.snoozedUntil = new Date(Date.now() - 86_400_000).toISOString();
+    wrap(<InsurancePrompt />);
+    expect(await screen.findByText("Do you have health insurance?")).toBeInTheDocument();
+  });
+
+  it("still uses this browser's Not now if the profile can't be read", async () => {
+    db.profileFail = true;
+    const user = userEvent.setup();
+    const { container, unmount } = wrap(<InsurancePrompt />);
+    await user.click(await screen.findByRole("button", { name: "Not now" }));
+    expect(container).toBeEmptyDOMElement();
+    unmount();
+    const again = wrap(<InsurancePrompt />);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(again.container).toBeEmptyDOMElement();
+  });
+
   it("asks for the plan when only the insurer is known", async () => {
     db.row = { user_id: "user-1", insurer: "laya", insurer_other: null, plan_name: null, plan_listed: false, main_policy_holder: null, renewal_month: null, source: "booking" };
     wrap(<InsurancePrompt />);
@@ -238,6 +297,46 @@ describe("Booking › insurance question", () => {
   it("isn't asked again once answered", async () => {
     db.row = { user_id: "user-1", insurer: "none", insurer_other: null, plan_name: null, plan_listed: false, main_policy_holder: null, renewal_month: null, source: "dashboard" };
     const { container } = wrap(<InsuranceQuestion />);
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+  });
+});
+
+describe("Booking pop-up › insurance question", () => {
+  it("asks after booking and saves the insurer as a booking answer", async () => {
+    const user = userEvent.setup();
+    const onNavigate = vi.fn();
+    wrap(<AfterBookingInsurance onNavigate={onNavigate} />);
+    expect(await screen.findByText("Do you have health insurance? (optional)")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Irish Life" }));
+    await waitFor(() => expect(db.upserts[0]).toMatchObject({ insurer: "irish_life", plan_name: null, source: "booking" }));
+    expect(await screen.findByText("Thanks!")).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "Add your plan in your profile" });
+    expect(link).toHaveAttribute("href", "/profile#insurance");
+    await user.click(link);
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+  });
+
+  it("just says thanks for No insurance", async () => {
+    const user = userEvent.setup();
+    wrap(<AfterBookingInsurance />);
+    await user.click(await screen.findByRole("button", { name: "No insurance" }));
+    expect(await screen.findByText("Thanks!")).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("says where to add it if saving fails", async () => {
+    const user = userEvent.setup();
+    wrap(<AfterBookingInsurance />);
+    await screen.findByText("Do you have health insurance? (optional)");
+    db.fail = true; // the save fails; the question had already loaded
+    await user.click(screen.getByRole("button", { name: "Vhi" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't save that. You can add it in your profile.");
+    expect(screen.getByRole("button", { name: "Vhi" })).toBeEnabled();
+  });
+
+  it("isn't asked once answered", async () => {
+    db.row = { user_id: "user-1", insurer: "vhi", insurer_other: null, plan_name: null, plan_listed: false, main_policy_holder: null, renewal_month: null, source: "profile" };
+    const { container } = wrap(<AfterBookingInsurance />);
     await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 });

@@ -4,9 +4,14 @@ import { HeartHandshake } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
-import { useClientInsurance, useSaveClientInsurance } from "@/hooks/useClientInsurance";
+import {
+  useClientInsurance,
+  useInsurancePromptSnooze,
+  useSaveClientInsurance,
+  useSnoozeInsurancePrompt,
+} from "@/hooks/useClientInsurance";
 import { InsuranceForm } from "@/components/insurance/InsuranceForm";
-import { type InsurerId, coverSentence, insurerById, isPromptSnoozed, snoozePrompt } from "@/lib/insurance";
+import { type InsurerId, coverSentence, insurerById, isPromptSnoozed, isSnoozedUntil, snoozePrompt } from "@/lib/insurance";
 
 const QUICK: { id: InsurerId; label: string }[] = [
   { id: "laya", label: "Laya" },
@@ -17,14 +22,16 @@ const QUICK: { id: InsurerId; label: string }[] = [
 
 /**
  * Dashboard: asks members who haven't told us about their health insurance
- * (once; "Not now" waits 30 days, "No insurance" is an answer), and once they
- * have, shows what their plan pays back.
+ * (once; "Not now" waits 30 days on every device, "No insurance" is an
+ * answer), and once they have, shows what their plan pays back.
  */
 export function InsurancePrompt() {
   const { user } = useAuth();
   const { data: answer, isPending, error } = useClientInsurance();
   const save = useSaveClientInsurance();
-  const [snoozed, setSnoozed] = useState(() => (user?.id ? isPromptSnoozed(user.id) : false));
+  const { data: snoozedUntil, isPending: snoozeLoading } = useInsurancePromptSnooze();
+  const snoozeOnProfile = useSnoozeInsurancePrompt();
+  const [snoozedHere, setSnoozedHere] = useState(() => (user?.id ? isPromptSnoozed(user.id) : false));
   const [picked, setPicked] = useState<InsurerId | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -67,11 +74,14 @@ export function InsurancePrompt() {
     );
   }
 
-  if (snoozed) return null;
+  // Wait for the profile's snooze so the question doesn't flash on another device.
+  if (snoozeLoading || snoozedHere || isSnoozedUntil(snoozedUntil)) return null;
 
   const notNow = () => {
     snoozePrompt(user.id);
-    setSnoozed(true);
+    setSnoozedHere(true);
+    // Saved to the profile too, for their other devices. If that fails, this browser still remembers.
+    snoozeOnProfile.mutate();
   };
 
   return (

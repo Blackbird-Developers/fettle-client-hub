@@ -8,7 +8,9 @@ import {
   coverSentence,
   insurerName,
   isPromptSnoozed,
+  isSnoozedUntil,
   parseAdminInsuranceRows,
+  promptSnoozedUntil,
   recognitionFor,
   rowFromAnswer,
   snoozePrompt,
@@ -216,5 +218,17 @@ describe("answerFromCalculatorLink", () => {
     expect(answerFromCalculatorLink("")).toBeNull();
     expect(answerFromCalculatorLink("?insurer=bupa")).toBeNull();
     expect(answerFromCalculatorLink("?insurer=none")).toBeNull();
+  });
+});
+
+describe("dashboard snooze on the profile", () => {
+  it("puts the question off for 30 days and lets it back after", () => {
+    const now = Date.UTC(2026, 11, 14, 9);
+    const until = promptSnoozedUntil(now);
+    expect(until).toBe("2027-01-13T09:00:00.000Z");
+    expect(isSnoozedUntil(until, now + 29 * 86_400_000)).toBe(true);
+    expect(isSnoozedUntil(until, now + 31 * 86_400_000)).toBe(false);
+    expect(isSnoozedUntil(null, now)).toBe(false);
+    expect(isSnoozedUntil("not a date", now)).toBe(false);
   });
 });
