@@ -293,6 +293,25 @@ describe("BookingWizard", () => {
     expect(await screen.findByRole("heading", { name: "Who are the sessions for?" })).toBeInTheDocument();
   });
 
+  it("starts with the link's topic ticked, e.g. from /get-started", async () => {
+    const user = userEvent.setup();
+    renderWizard("?service=individual&topic=anxiety");
+    await user.click(await screen.findByRole("button", { name: "Get started →" }));
+    // Who it's for came from the link, so the first question is the topic.
+    expect(await screen.findByRole("heading", { name: "What’s bringing you to therapy?" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Anxiety and worry" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Low mood" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Continue →" })).toBeEnabled();
+  });
+
+  it("ignores a topic the session type doesn't have", async () => {
+    const user = userEvent.setup();
+    renderWizard("?service=couples&topic=anxiety");
+    await user.click(await screen.findByRole("button", { name: "Get started →" }));
+    expect(await screen.findByRole("button", { name: "Communication" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Continue →" })).toBeDisabled();
+  });
+
   it("matches a therapist when none is chosen, then asks for a time", async () => {
     const user = userEvent.setup();
     data.therapists = [
