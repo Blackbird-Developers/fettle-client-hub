@@ -133,4 +133,4 @@ On the website, signed in as a test client:
   - Add `myfettle://auth/callback` to Auth → URL Configuration → Redirect URLs. The app's password reset and Google sign-in need it; see `TODO(MA-3)` in the app's `forgot-password.tsx`.
   - Apple Sign-In isn't set up: no Apple provider or keys yet.
 - **Push deep links:** `_shared/push.ts` sends `myfettle://sessions/{id}`, but the app's screen is `session/[id]` (singular). One side needs changing before tapping a notification opens the right screen.
-- **Open security issue:** users can still insert their own `user_achievements` rows, and those rows unlock the FETTLELOYALTY discount in `create-payment-intent`. Awarding achievements should move to the server.
+- **Closed 14 Dec 2026 (migration `20261214190000_loyalty_badges_server_check.sql`):** clients could insert their own `user_achievements` rows, which unlock the FETTLELOYALTY discount in `create-payment-intent`. The insert policy now only accepts a badge the client's bundle use (`user_packages`) backs. Badges added before then were left as they were.
