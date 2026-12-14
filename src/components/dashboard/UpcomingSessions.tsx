@@ -136,7 +136,7 @@ export function UpcomingSessions() {
             <CardContent className="p-6 text-center text-muted-foreground">
               <p>No upcoming sessions</p>
               <Button size="sm" className="mt-3" asChild>
-                <Link to="/sessions">Book a Session</Link>
+                <Link to="/book">Book a session</Link>
               </Button>
             </CardContent>
           </Card>

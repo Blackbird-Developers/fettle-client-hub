@@ -247,9 +247,11 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
   const navigation = user ? authenticatedNavigation : publicNavigation;
 
+  // Therapy is booked in the /book wizard; assessments are still in the
+  // "Book New Session" menu on My Sessions.
   const bookSessionHref = user
-    ? "/sessions"
-    : `/login?returnTo=${encodeURIComponent("/sessions")}`;
+    ? "/book"
+    : `/login?returnTo=${encodeURIComponent("/book")}`;
 
   const currentReturnTo = encodeURIComponent(
     location.pathname + location.search

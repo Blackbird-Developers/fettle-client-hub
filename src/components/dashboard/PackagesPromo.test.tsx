@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import "@/test/setupDom";
 import { render, screen } from "@testing-library/react";
+import { setPackagesIntent } from "@/lib/packagesIntent";
 import { describe, expect, it, vi } from "vitest";
 import { PackagesPromo } from "./PackagesPromo";
 import { bundlesInCategory, maxBundleSaving } from "@/lib/sessionBundles";
 
-vi.mock("@/components/booking/PackageBookingModal", () => ({ PackageBookingModal: () => null }));
+vi.mock("@/components/booking/PackageBookingModal", () => ({
+  PackageBookingModal: ({ open }: { open: boolean }) => (open ? <p>bundle list</p> : null),
+}));
 vi.mock("@/pages/Packages", () => ({ getAndClearPackagesIntent: () => false }));
 
 const euros = (text: string) => Number(text.replace(/[^\d.]/g, ""));
@@ -34,5 +37,12 @@ describe("PackagesPromo", () => {
   it("gives the single price and the lowest bundle price per session", () => {
     render(<PackagesPromo />);
     expect(screen.getByText(/Individual sessions: €95 each • Packages: from €85\/session/)).toBeInTheDocument();
+  });
+
+  it("can hide the card but still opens the bundle list from a /packages link", () => {
+    setPackagesIntent();
+    render(<PackagesPromo showCard={false} />);
+    expect(screen.queryByText("Session Packages")).not.toBeInTheDocument();
+    expect(screen.getByText("bundle list")).toBeInTheDocument();
   });
 });

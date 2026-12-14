@@ -16,7 +16,16 @@ import { getAndClearPackagesIntent } from "@/lib/packagesIntent";
 // worked out from the bundle prices rather than typed in.
 const INDIVIDUAL_BUNDLES = bundlesInCategory("individual");
 
-export function PackagesPromo() {
+interface PackagesPromoProps {
+  /**
+   * Show the promo card. Without it only the bundle list is mounted, so a
+   * /packages link still opens it (the dashboard hides the card until a new
+   * client's first booking).
+   */
+  showCard?: boolean;
+}
+
+export function PackagesPromo({ showCard = true }: PackagesPromoProps) {
   const [bookingOpen, setBookingOpen] = useState(false);
 
   // Check for packages intent (from /packages redirect)
@@ -25,6 +34,8 @@ export function PackagesPromo() {
       setBookingOpen(true);
     }
   }, []);
+
+  if (!showCard) return <PackageBookingModal open={bookingOpen} onOpenChange={setBookingOpen} />;
 
   return (
     <Card className="border-primary/30 bg-gradient-to-br from-primary/10 via-primary/5 to-background animate-fade-in overflow-hidden relative" style={{ animationDelay: "0.3s" }}>

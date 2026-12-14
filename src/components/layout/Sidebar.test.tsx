@@ -125,4 +125,10 @@ describe("client sidebar", () => {
     expect(screen.queryByRole("button", { name: /Call lists/ })).toBeNull();
     expect(link("Book Session")).not.toBeNull();
   });
+
+  it("books in the /book wizard", () => {
+    state.isAdmin = false;
+    renderSidebar("/dashboard");
+    expect(link("Book Session")).toHaveAttribute("href", "/book");
+  });
 });
