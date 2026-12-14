@@ -8,7 +8,7 @@ const COUPON_REJECTIONS: Record<string, string> = {
   not_signed_in: "We couldn't verify your account to apply this coupon.",
   server_unavailable: "We couldn't verify your coupon right now. Please try again.",
   validation_error: "We couldn't verify your coupon right now. Please try again.",
-  not_earned: "This reward hasn't been unlocked on your account yet.",
+  not_earned: 'This coupon is no longer valid.',
   coupon_invalid: 'This coupon is no longer valid.',
   coupon_not_found: 'This coupon is no longer valid.',
   coupon_no_discount: 'This coupon is no longer valid.',
@@ -24,7 +24,7 @@ const COUPON_REJECTIONS: Record<string, string> = {
   acuity_package_code:
     "This is a session-bundle code, but we couldn't link it to your account just now. Please try again or email hello@fettle.ie.",
   acuity_unsupported: "This code can't be applied here. Email hello@fettle.ie and we'll apply it for you.",
-  not_for_bundles: 'Loyalty rewards can be used on single sessions, not on bundles.',
+  not_for_bundles: 'This coupon is no longer valid.',
   website_only: "This code can't be used in the client portal.",
 };
 

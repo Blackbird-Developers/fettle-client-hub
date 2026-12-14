@@ -164,16 +164,6 @@ function progressBar(percent: number, color: string): string {
 </table>`;
 }
 
-const REWARD_NAMES = ["First Step", "Getting Started", "Committed", "Consistent", "Wellness Champion"];
-
-/** The reward ladder; the first `filled` steps are shown as unlocked. */
-function rewardLadder(filled: number): string {
-  const cells = REWARD_NAMES.map((name, i) => {
-    const on = i < filled;
-    return `<td width="20%" align="center" valign="top" style="padding:0 2px;"><div style="font-family:Arial, Helvetica, sans-serif; background:${on ? "#6152ca" : "#ffffff"}; color:${on ? "#ffffff" : "#6152ca"}; border:2px solid #6152ca; width:38px; height:38px; line-height:38px; border-radius:999px; margin:0 auto; font-size:15px; font-weight:800; text-align:center;">${i + 1}</div><div style="font-family:Arial, Helvetica, sans-serif; font-size:11px; line-height:14px; color:#5d544b; font-weight:700; padding-top:6px;">${name}</div></td>`;
-  }).join("");
-  return `<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0"><tr>${cells}</tr></table>`;
-}
 
 function packageTile(count: number, biggest: boolean): string {
   if (!biggest) {
@@ -374,12 +364,7 @@ ${heroPreview}
             v.ctaUrl,
             mockWindow("Progress", progressBar(60, "#17a86b"))
           )}${featureCard(
-            "#f3f0ff", 3, "#6152ca", "Earn loyalty rewards",
-            "Unlock rewards as you keep showing up, from First Step to Wellness Champion.",
-            v.ctaUrl,
-            mockWindow("Rewards", rewardLadder(2))
-          )}${featureCard(
-            "#fff2e3", 4, "#f47d31", "Save with session packages",
+            "#fff2e3", 3, "#f47d31", "Save with session packages",
             "Book sessions in a package of 3, 6 or 9. The bigger the package, the bigger the saving.",
             v.ctaUrl,
             mockWindow("Packages", PACKAGE_TILES)
@@ -424,7 +409,7 @@ ${heroPreview}
           <tr>
             <td class="mobile-pad body-copy" style="padding:0 54px 28px 54px; font-family:Arial, Helvetica, sans-serif; font-size:18px; line-height:31px; color:#5d544b;">
               <p style="margin:0 0 16px;">
-                Your sessions, your progress and your rewards, all a click away. You can still reach us by phone or email any time you like.
+                Your sessions, your progress and your invoices, all a click away. You can still reach us by phone or email any time you like.
               </p>
               <p style="margin:0;">
                 <strong style="color:#c2410c;">Set it up once and it&rsquo;s ready whenever you are.</strong>
@@ -445,7 +430,7 @@ ${heroPreview}
                       Your therapy, all in one place.
                     </div>
                     <div style="font-size:17px; line-height:28px; color:#ffedd5; padding:0 8px 24px 8px;">
-                      Set up your My Fettle account and start booking, tracking and earning.
+                      Set up your My Fettle account and start booking and tracking your sessions.
                     </div>
                     <a class="button" href="${v.ctaUrl}" target="_blank" style="display:inline-block; background:#0d3b72; color:#ffffff; font-family:Arial, Helvetica, sans-serif; font-size:17px; line-height:22px; font-weight:700; padding:16px 32px; border-radius:999px;">
                       Set Up Your Account
@@ -468,8 +453,7 @@ But there's a quicker way. My Fettle is your own online dashboard, and setting i
 What you can do in My Fettle:
 1. Book and manage sessions: see what's coming up and book your next session yourself, any time.
 2. Track your progress: watch your sessions add up, keep a streak going and see your next milestone.
-3. Earn loyalty rewards: unlock rewards as you keep showing up, from First Step to Wellness Champion.
-4. Save with session packages: book sessions in a package of 3, 6 or 9. The bigger the package, the bigger the saving.
+3. Save with session packages: book sessions in a package of 3, 6 or 9. The bigger the package, the bigger the saving.
 
 Plus, all in the same place: your invoices, Refer & Earn, the Help Centre and Fettle's online psychiatry service.
 
@@ -500,7 +484,7 @@ function step(number: number, title: string, description: string, last: boolean)
 function newEnquiriesHtml(v: Values): string {
   const peek = mockWindow(
     "Dashboard",
-    `<div style="font-family:Arial, Helvetica, sans-serif; font-size:12px; line-height:16px; font-weight:800; text-transform:uppercase; letter-spacing:1px; color:#2f62b3; padding-bottom:8px;">Book</div>${DAY_PICKER}<div style="padding-top:18px;">${progressBar(40, "#17a86b")}</div><div style="font-family:Arial, Helvetica, sans-serif; font-size:12px; line-height:16px; font-weight:800; text-transform:uppercase; letter-spacing:1px; color:#6152ca; padding:18px 0 10px 0;">Rewards</div>${rewardLadder(1)}`
+    `<div style="font-family:Arial, Helvetica, sans-serif; font-size:12px; line-height:16px; font-weight:800; text-transform:uppercase; letter-spacing:1px; color:#2f62b3; padding-bottom:8px;">Book</div>${DAY_PICKER}<div style="padding-top:18px;">${progressBar(40, "#17a86b")}</div>`
   );
 
   const rows = `${LOGO_ROW}
@@ -543,7 +527,7 @@ function newEnquiriesHtml(v: Values): string {
           </tr>
           <tr>
             <td class="mobile-pad" style="padding:0 40px 20px 40px;">
-<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="background:#faf8f5; border-radius:18px; border-collapse:separate !important; border:1px solid #efe9e2; "><tr><td class="card-pad" style="padding:26px 26px 26px 26px; font-family:Arial, Helvetica, sans-serif;"><div style="font-family:Arial, Helvetica, sans-serif; font-size:14px; line-height:18px; font-weight:800; text-transform:uppercase; letter-spacing:1.2px; color:#0d3b72; padding:0 0 16px 0;">Three simple steps</div><table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">${step(1, "Create your account", "Set up My Fettle in a few clicks. No need to book anything yet.", false)}${step(2, "Book when you&rsquo;re ready", "Choose a session that suits you and manage it yourself, any time.", false)}${step(3, "Track, earn and save", "Watch your progress, unlock rewards and save with session packages.", true)}</table></td></tr></table>
+<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="background:#faf8f5; border-radius:18px; border-collapse:separate !important; border:1px solid #efe9e2; "><tr><td class="card-pad" style="padding:26px 26px 26px 26px; font-family:Arial, Helvetica, sans-serif;"><div style="font-family:Arial, Helvetica, sans-serif; font-size:14px; line-height:18px; font-weight:800; text-transform:uppercase; letter-spacing:1.2px; color:#0d3b72; padding:0 0 16px 0;">Three simple steps</div><table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">${step(1, "Create your account", "Set up My Fettle in a few clicks. No need to book anything yet.", false)}${step(2, "Book when you&rsquo;re ready", "Choose a session that suits you and manage it yourself, any time.", false)}${step(3, "Track and save", "Watch your progress and save with session packages.", true)}</table></td></tr></table>
             </td>
           </tr>
           <tr>
@@ -638,7 +622,7 @@ function newEnquiriesText(input: TemplateInput): string {
 My Fettle is where it all happens. Here's how it works:
 1. Create your account: set up My Fettle in a few clicks. No need to book anything yet.
 2. Book when you're ready: choose a session that suits you and manage it yourself, any time.
-3. Track, earn and save: watch your progress, unlock rewards and save with session packages of 3, 6 or 9.
+3. Track and save: watch your progress and save with session packages of 3, 6 or 9.
 
 Set up your account: ${input.ctaUrl}
 

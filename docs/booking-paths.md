@@ -15,7 +15,7 @@ The app books through the same edge functions as the website, so bookings, credi
 | Psychiatry and assessments are card-only | ✅ No bundle credits, codes or referral credit. **New:** this used to be client-only (`isClinicalCategory`). | `_shared/clinical.ts`, used by `book-with-package`, `book-with-credit` and `create-payment-intent` |
 | Referral credit covers the full price | ✅ Balance re-checked against the server price. The credit is redeemed only after the booking succeeds. | `create-payment-intent` (returns `fullyCovered`), then `book-with-credit` |
 | Bundle code typed into the coupon field | ✅ `create-payment-intent` spots it (`packageCertificate`). `redeem-package-code` checks the purchaser email, use count and session type before linking. | `create-payment-intent`, then `redeem-package-code`, then `book-with-package` |
-| Loyalty codes (FETTLELOYALTY…) | ⚠️ Checked against `user_achievements`, **but users can insert their own achievements** (`useAchievements.ts` awards them from the browser). Open issue. | `create-payment-intent` |
+| Loyalty codes (FETTLELOYALTY…) | Retired 14 Dec 2026: no badges are awarded and the codes are refused ("no longer valid"). They never worked: the Stripe coupons are named `FETTLE_LOYALTY_4` etc. Badge inserts are also limited to bundle-backed badges (migration `20261214190000`). | `create-payment-intent` (still has the old `LOYALTY_COUPONS` check) |
 | TENOFF refused in the portal | ✅ | `create-payment-intent`, `create-package-payment-intent` |
 | Discount below €0.50 | ✅ Reverts to full price. | both create functions |
 | Cancel and reschedule before the start time | ✅ **New** (the Sessions page only hid the buttons). | `cancel-session-with-refund`, `acuity` `cancel-appointment` / `reschedule` |

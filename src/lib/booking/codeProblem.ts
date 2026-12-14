@@ -33,7 +33,7 @@ const COUPON_MESSAGES: Record<string, string> = {
     not_signed_in: "We couldn't verify your account to apply this code.",
     server_unavailable: "We couldn't check your code right now. Please try again.",
     validation_error: "We couldn't check your code right now. Please try again.",
-    not_earned: "This reward hasn't been unlocked on your account yet.",
+    not_earned: 'This coupon is no longer valid.',
     coupon_invalid: 'This code is no longer valid.',
     coupon_not_found: 'This code is no longer valid.',
     coupon_no_discount: 'This code is no longer valid.',
@@ -48,7 +48,7 @@ const COUPON_MESSAGES: Record<string, string> = {
     acuity_not_applicable: "This code doesn't apply to this session type.",
     acuity_package_code: `This is a session-bundle code, but we couldn't link it to your account just now. Please try again or email ${SUPPORT_EMAIL}.`,
     acuity_unsupported: `This code can't be applied here. Email ${SUPPORT_EMAIL} and we'll apply it for you.`,
-    not_for_bundles: 'Loyalty rewards can be used on single sessions, not on bundles.',
+    not_for_bundles: 'This coupon is no longer valid.',
     website_only: "This code can't be used in the client portal.",
     not_for_clinical: "Psychiatry and assessment sessions are full price, so codes can't be used on them.",
 };
