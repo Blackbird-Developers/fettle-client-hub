@@ -8,7 +8,7 @@ import Login from "./Login";
 import { LAST_SIGN_IN_KEY } from "@/lib/lastSignInMethod";
 import { setPackagesIntent } from "@/lib/packagesIntent";
 
-const auth = vi.hoisted(() => ({ signIn: vi.fn(), signInWithGoogle: vi.fn() }));
+const auth = vi.hoisted(() => ({ signIn: vi.fn(), signInWithGoogle: vi.fn(), signInWithApple: vi.fn() }));
 const toast = vi.hoisted(() => vi.fn());
 const resend = vi.hoisted(() => vi.fn());
 vi.mock("@/contexts/AuthContext", () => ({
@@ -26,11 +26,14 @@ function renderLogin(path = "/login") {
 }
 
 const googleButton = () => screen.getByRole("button", { name: /Continue with Google/ });
+const appleButton = () => screen.getByRole("button", { name: /Continue with Apple/ });
 const signInButton = () => screen.getByRole("button", { name: /^Sign in/ });
 
 beforeEach(() => {
   localStorage.clear();
   auth.signIn.mockReset().mockResolvedValue({ error: null });
+  auth.signInWithGoogle.mockReset().mockResolvedValue({ error: null });
+  auth.signInWithApple.mockReset().mockResolvedValue({ error: null });
   toast.mockReset();
   resend.mockReset().mockResolvedValue({ data: {}, error: null });
 });
@@ -61,17 +64,17 @@ describe("Login 'Last used' badge", () => {
     expect(screen.queryByTestId("last-used-frame")).not.toBeInTheDocument();
   });
 
-  it("puts Google first, above the email form, when Google was used last", () => {
-    localStorage.setItem(LAST_SIGN_IN_KEY, "google");
+  it("marks Apple when this browser last signed in with Apple", () => {
+    localStorage.setItem(LAST_SIGN_IN_KEY, "apple");
     renderLogin();
 
-    expect(googleButton().compareDocumentPosition(signInButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByText("Or sign in with email")).toBeInTheDocument();
-    expect(screen.queryByText("Or continue with")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Last used")).toHaveLength(1);
+    expect(appleButton()).toHaveAccessibleDescription("Last used");
+    expect(googleButton()).not.toHaveAccessibleDescription("Last used");
   });
 
-  it("keeps the usual order, email first, otherwise", () => {
-    for (const stored of ["email", null]) {
+  it("always puts Google and Apple above the email form", () => {
+    for (const stored of ["google", "apple", "email", null]) {
       localStorage.clear();
       if (stored) localStorage.setItem(LAST_SIGN_IN_KEY, stored);
       const { unmount } = render(
@@ -80,8 +83,11 @@ describe("Login 'Last used' badge", () => {
         </MemoryRouter>
       );
 
-      expect(signInButton().compareDocumentPosition(googleButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(screen.getByText("Or continue with")).toBeInTheDocument();
+      const following = (a: HTMLElement, b: HTMLElement) =>
+        Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(following(googleButton(), appleButton())).toBe(true);
+      expect(following(appleButton(), screen.getByLabelText("Email"))).toBe(true);
+      expect(screen.getByText("Or sign in with email")).toBeInTheDocument();
       unmount();
     }
   });
@@ -167,5 +173,29 @@ describe("Login before the email is verified", () => {
     expect(toast).toHaveBeenCalledWith(
       expect.objectContaining({ title: "Sign in failed", description: "Invalid email or password. Please try again." })
     );
+  });
+});
+
+describe("Login with Google or Apple", () => {
+  it("goes to Apple from Continue with Apple", async () => {
+    const user = userEvent.setup();
+    renderLogin();
+    await user.click(appleButton());
+
+    expect(auth.signInWithApple).toHaveBeenCalledTimes(1);
+    expect(auth.signInWithGoogle).not.toHaveBeenCalled();
+    expect(screen.getByText("Connecting to Apple...")).toBeInTheDocument();
+  });
+
+  it("says which one failed to start", async () => {
+    auth.signInWithApple.mockResolvedValue({ error: new Error("Unsupported provider") });
+    const user = userEvent.setup();
+    renderLogin();
+    await user.click(appleButton());
+
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Apple sign in failed", description: "Unsupported provider" })
+    );
+    expect(appleButton()).toBeEnabled();
   });
 });

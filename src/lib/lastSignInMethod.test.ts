@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   LAST_SIGN_IN_KEY,
   getLastSignInMethod,
+  rememberOAuthProvider,
   rememberSignInMethod,
   signInMethodFromToken,
 } from "./lastSignInMethod";
@@ -68,5 +69,38 @@ describe("remembering the method", () => {
   it("ignores a stored value it doesn't know", () => {
     localStorage.setItem(LAST_SIGN_IN_KEY, "facebook");
     expect(getLastSignInMethod()).toBeNull();
+  });
+});
+
+describe("telling Apple from Google", () => {
+  const oauth = (providers?: string[]) =>
+    token({ amr: [{ method: "oauth", timestamp: 1 }], ...(providers ? { app_metadata: { providers } } : {}) });
+
+  it("uses the button clicked on this device", () => {
+    rememberOAuthProvider("apple");
+    expect(signInMethodFromToken(oauth(["apple"]))).toBe("apple");
+    expect(signInMethodFromToken(oauth())).toBe("apple");
+    rememberOAuthProvider("google");
+    expect(signInMethodFromToken(oauth(["google", "apple"]))).toBe("google");
+  });
+
+  it("goes by the account when the click doesn't match it", () => {
+    rememberOAuthProvider("google");
+    expect(signInMethodFromToken(oauth(["email", "apple"]))).toBe("apple");
+  });
+
+  it("goes by the account's only social provider when nothing was clicked here", () => {
+    expect(signInMethodFromToken(oauth(["apple"]))).toBe("apple");
+    expect(signInMethodFromToken(oauth(["google"]))).toBe("google");
+  });
+
+  it("assumes Google when it can't tell", () => {
+    expect(signInMethodFromToken(oauth(["google", "apple"]))).toBe("google");
+    expect(signInMethodFromToken(oauth())).toBe("google");
+  });
+
+  it("reads back Apple as the last method", () => {
+    rememberSignInMethod("apple");
+    expect(getLastSignInMethod()).toBe("apple");
   });
 });

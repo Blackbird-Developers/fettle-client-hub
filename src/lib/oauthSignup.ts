@@ -1,7 +1,7 @@
-// Google sign-up can't carry sign-up metadata the way an email sign-up does
-// (src/lib/signupConsent.ts), so the sign-up page keeps whichever consent
-// boxes were ticked (none is required for Google) and the referral code here
-// while the person is at Google. Once they are back and
+// Google and Apple sign-up can't carry sign-up metadata the way an email
+// sign-up does (src/lib/signupConsent.ts), so the sign-up page keeps whichever
+// consent boxes were ticked (none is required for them) and the referral code
+// here while the person is at Google or Apple. Once they are back and
 // signed in, AuthContext sends them to the record_oauth_signup RPC
 // (supabase/migrations/20261213150000_oauth_signup_consent.sql) and clears them.
 
@@ -11,7 +11,7 @@ import type { Json } from "@/integrations/supabase/types";
 import type { SignupConsentMeta } from "@/lib/signupConsent";
 
 export const OAUTH_SIGNUP_KEY = "fettle:oauth-signup";
-/** How long the saved ticks wait for the person to come back from Google. */
+/** How long the saved ticks wait for the person to come back from Google or Apple. */
 export const OAUTH_SIGNUP_TTL_MS = 60 * 60 * 1000;
 
 export interface PendingOAuthSignup {
@@ -78,18 +78,20 @@ export function readPendingOAuthSignup(now: number = Date.now()): PendingOAuthSi
   }
 }
 
-/** True when the user has a Google identity (first or linked). */
-export function signedInWithGoogle(user: Pick<User, "app_metadata" | "identities">): boolean {
-  if (user.app_metadata?.provider === "google") return true;
+const SOCIAL_PROVIDERS = ["google", "apple"];
+
+/** True when the user has a Google or Apple identity (first or linked). */
+export function signedInWithSocial(user: Pick<User, "app_metadata" | "identities">): boolean {
+  if (SOCIAL_PROVIDERS.includes(user.app_metadata?.provider)) return true;
   const providers = user.app_metadata?.providers;
-  if (Array.isArray(providers) && providers.includes("google")) return true;
-  return (user.identities ?? []).some((identity) => identity.provider === "google");
+  if (Array.isArray(providers) && providers.some((p) => SOCIAL_PROVIDERS.includes(p))) return true;
+  return (user.identities ?? []).some((identity) => SOCIAL_PROVIDERS.includes(identity.provider));
 }
 
 let inFlight: Promise<void> | null = null;
 
 /**
- * Sends saved Google sign-up ticks for a signed-in Google user, once. Kept
+ * Sends saved sign-up ticks for a signed-in Google or Apple user, once. Kept
  * for a retry if the call fails; cleared when it succeeds. Returns quietly
  * when there is nothing to send.
  */
@@ -99,7 +101,7 @@ export function completePendingOAuthSignup(
 ): Promise<void> {
   if (inFlight) return inFlight;
   const pending = readPendingOAuthSignup(now);
-  if (!pending || !signedInWithGoogle(user)) return Promise.resolve();
+  if (!pending || !signedInWithSocial(user)) return Promise.resolve();
 
   inFlight = (async () => {
     try {

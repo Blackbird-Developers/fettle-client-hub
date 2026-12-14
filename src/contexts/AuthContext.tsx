@@ -3,7 +3,12 @@ import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { clearCachedAdminData } from '@/lib/adminDataCache';
-import { rememberSignInMethod, signInMethodFromToken } from '@/lib/lastSignInMethod';
+import {
+  type OAuthProvider,
+  rememberOAuthProvider,
+  rememberSignInMethod,
+  signInMethodFromToken,
+} from '@/lib/lastSignInMethod';
 import type { SignupConsentMeta } from '@/lib/signupConsent';
 import { completePendingOAuthSignup } from '@/lib/oauthSignup';
 
@@ -30,6 +35,7 @@ interface AuthContextType {
   signUp: (email: string, password: string, firstName: string, lastName: string, referralCode?: string, consent?: SignupConsentMeta) => Promise<{ error: Error | null }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signInWithGoogle: () => Promise<{ error: Error | null }>;
+  signInWithApple: () => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
 }
 
@@ -271,15 +277,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: error as Error | null };
   };
 
-  const signInWithGoogle = async () => {
+  const signInWithProvider = async (provider: OAuthProvider) => {
+    // So the login page can tell Apple from Google next time (lastSignInMethod.ts).
+    rememberOAuthProvider(provider);
     const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
+      provider,
       options: {
         redirectTo: `${window.location.origin}/dashboard`,
       },
     });
     return { error: error as Error | null };
   };
+  const signInWithGoogle = () => signInWithProvider('google');
+  const signInWithApple = () => signInWithProvider('apple');
 
   const signOut = async () => {
     clearCachedAdminData();
@@ -288,7 +298,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, session, profile, loading, signUp, signIn, signInWithGoogle, signOut }}>
+    <AuthContext.Provider value={{ user, session, profile, loading, signUp, signIn, signInWithGoogle, signInWithApple, signOut }}>
       {children}
     </AuthContext.Provider>
   );

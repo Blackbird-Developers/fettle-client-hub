@@ -9,10 +9,11 @@ import { OAUTH_SIGNUP_KEY } from "@/lib/oauthSignup";
 
 const signUp = vi.hoisted(() => vi.fn());
 const signInWithGoogle = vi.hoisted(() => vi.fn());
+const signInWithApple = vi.hoisted(() => vi.fn());
 const from = vi.hoisted(() => vi.fn());
 const resend = vi.hoisted(() => vi.fn());
 vi.mock("@/contexts/AuthContext", () => ({
-  useAuth: () => ({ signUp, signInWithGoogle, user: null }),
+  useAuth: () => ({ signUp, signInWithGoogle, signInWithApple, user: null }),
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from, auth: { resend } } }));
 
@@ -35,6 +36,7 @@ async function fillAndSubmit({ marketing }: { marketing: boolean }) {
 beforeEach(() => {
   signUp.mockReset().mockResolvedValue({ error: null });
   signInWithGoogle.mockReset().mockResolvedValue({ error: null });
+  signInWithApple.mockReset().mockResolvedValue({ error: null });
   from.mockReset();
   resend.mockReset().mockResolvedValue({ data: {}, error: null });
   localStorage.clear();
@@ -120,6 +122,30 @@ describe("Signup with Google", () => {
 
     expect(signInWithGoogle).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem(OAUTH_SIGNUP_KEY)).toBeNull();
+  });
+});
+
+describe("Signup with Apple", () => {
+  const appleButton = () => screen.getByRole("button", { name: /Continue with Apple/ });
+
+  it("sits with Google above the email form", () => {
+    renderSignup("/signup");
+    const googleButton = screen.getByRole("button", { name: /Continue with Google/ });
+    expect(googleButton.compareDocumentPosition(appleButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(appleButton().compareDocumentPosition(screen.getByLabelText("Email")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText("Or sign up with email")).toBeInTheDocument();
+  });
+
+  it("goes to Apple keeping the referral code, as Google does", async () => {
+    const user = userEvent.setup();
+    renderSignup();
+    expect(screen.getByText(/Your referral code is kept with Google or Apple too/)).toBeInTheDocument();
+    await user.click(appleButton());
+
+    expect(signInWithApple).toHaveBeenCalledTimes(1);
+    expect(signInWithGoogle).not.toHaveBeenCalled();
+    const saved = JSON.parse(localStorage.getItem(OAUTH_SIGNUP_KEY) ?? "null");
+    expect(saved.referralCode).toBe("FET-ABC123");
   });
 });
 
