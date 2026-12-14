@@ -22,6 +22,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { useAuth } from "@/contexts/AuthContext";
+import { ChangePasswordForm } from "@/components/profile/ChangePasswordForm";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Link } from "react-router-dom";
@@ -388,23 +389,9 @@ export default function Profile() {
               <div className="space-y-4">
                 <div className="flex items-center gap-2">
                   <Key className="h-5 w-5 text-muted-foreground" />
-                  <h4 className="font-medium">Change Password</h4>
+                  <h4 className="font-medium">Password</h4>
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="currentPassword">Current Password</Label>
-                  <Input id="currentPassword" type="password" placeholder="Enter current password" />
-                </div>
-                <div className="grid sm:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="newPassword">New Password</Label>
-                    <Input id="newPassword" type="password" placeholder="Enter new password" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="confirmPassword">Confirm Password</Label>
-                    <Input id="confirmPassword" type="password" placeholder="Confirm new password" />
-                  </div>
-                </div>
-                <Button variant="outline">Update Password</Button>
+                <ChangePasswordForm />
               </div>
             </CardContent>
           </Card>
