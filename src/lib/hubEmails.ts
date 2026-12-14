@@ -1,0 +1,508 @@
+// The emails the hub sends, for the admin Email page: what each one is, who
+// gets it, what sends it, and its wording rendered with made-up sample data.
+// Each preview calls the same template code the edge function sends with, so
+// the page shows exactly what goes out. Klaviyo and Acuity send their own
+// emails, which aren't listed here.
+
+import {
+  type BookingConfirmationInput,
+  bookingConfirmationHtml,
+  bookingConfirmationText,
+  bookingConfirmedSubject,
+  creditUsedSubject,
+  formatSessionWhen,
+  sessionMovedSubject,
+} from "../../supabase/functions/_shared/bookingConfirmationEmail.ts";
+import type { EmailAudience, HubEmailType } from "../../supabase/functions/_shared/emailTypes.ts";
+import { buildSetupEmail } from "../../supabase/functions/admin-therapist-access/logic.ts";
+import { lowCreditEmail } from "../../supabase/functions/book-with-package/templates.ts";
+import { replyEmail } from "../../supabase/functions/chat-reply-emails/logic.ts";
+import { alertEmail } from "../../supabase/functions/chat-visitor/logic.ts";
+import { renderEmail as portalInviteEmail } from "../../supabase/functions/portal-adoption-emails/templates.ts";
+import { refusalEmailHtml, refusalEmailRows, refusalTitle } from "../../supabase/functions/redeem-package-code/templates.ts";
+import { creditsDepletedEmail } from "../../supabase/functions/send-credits-depleted/templates.ts";
+import { passwordResetEmail } from "../../supabase/functions/send-password-reset/templates.ts";
+import { paymentReminderSubject, reminderEmailHtml } from "../../supabase/functions/unpaid-session-reminders/templates.ts";
+
+export type { EmailAudience };
+
+/**
+ * live: goes out today. off: built, but switched off. unused: deployed, but
+ * nothing sends it. supabase: sent by Supabase Auth, not the hub's code.
+ */
+export type HubEmailStatus = "live" | "off" | "unused" | "supabase";
+
+export type HubEmailGroup = "bookings" | "bundles" | "payments" | "account" | "chat" | "staff";
+
+export interface RenderedEmail {
+  subject: string;
+  html: string;
+  /** The plain-text version, when the email has one. */
+  text?: string;
+}
+
+export interface HubEmail {
+  /** A HubEmailType for emails the hub sends; other ids for the rest. */
+  id: HubEmailType | "signup_confirmation" | "booking_confirmed_old" | "bundle_bought" | "monthly_credit_summary" | "we_miss_you";
+  name: string;
+  group: HubEmailGroup;
+  audience: EmailAudience;
+  status: HubEmailStatus;
+  /** The subject, with {placeholders} for the parts that change. */
+  subjectPattern: string;
+  /** When it goes out, or why it doesn't. */
+  trigger: string;
+  /** Who it's addressed to, when that isn't simply the audience. */
+  to?: string;
+  from: string;
+  replyTo?: string;
+  /** The edge function that sends it, or "Supabase Auth". */
+  sentBy: string;
+  /** Where its wording lives. */
+  templatePath: string;
+  /** What records that it went out. */
+  record: string;
+  /** Limits and other things worth knowing. */
+  notes?: string[];
+  /** The email with sample data. Absent when there's no template in the hub to show. */
+  render?: () => RenderedEmail;
+}
+
+export const AUDIENCE_LABELS: Record<EmailAudience, string> = {
+  client: "Clients",
+  visitor: "Website visitors",
+  staff: "Staff",
+  therapist: "Therapists",
+};
+
+export const GROUP_LABELS: Record<HubEmailGroup, string> = {
+  bookings: "Bookings",
+  bundles: "Bundles",
+  payments: "Payments",
+  account: "Accounts and the portal",
+  chat: "Live chat",
+  staff: "Staff and therapists",
+};
+
+export const STATUS_LABELS: Record<HubEmailStatus, string> = {
+  live: "Sending",
+  off: "Switched off",
+  unused: "Not sent",
+  supabase: "Sent by Supabase",
+};
+
+const FROM = "Fettle <noreply@notifications.fettle.ie>";
+const FROM_HUB = "Fettle Hub <noreply@notifications.fettle.ie>";
+const NOTHING_YET = "Nothing records it yet.";
+
+// Made-up sample data. Never a real client, therapist or code.
+const SAMPLE = {
+  firstName: "Jamie",
+  fullName: "Jamie Sample",
+  email: "jamie@example.com",
+  therapist: "Sam Taylor",
+  staffName: "Robin",
+  sessionType: "Individual Therapy",
+  datetime: "2026-12-18T18:00:00Z",
+  bundle: "5 Session Bundle",
+  code: "SAMPLE-1234",
+  link: "https://my.fettle.ie/reset-password#sample-link",
+} as const;
+
+function booking(payment: BookingConfirmationInput["payment"], rescheduled = false): BookingConfirmationInput {
+  const { dateLabel, timeLabel } = formatSessionWhen(SAMPLE.datetime, "Europe/Dublin");
+  return {
+    firstName: SAMPLE.firstName,
+    sessionType: SAMPLE.sessionType,
+    therapistName: SAMPLE.therapist,
+    dateLabel,
+    timeLabel,
+    payment,
+    rescheduled,
+  };
+}
+
+function bookingEmail(subject: string, input: BookingConfirmationInput): RenderedEmail {
+  return { subject, html: bookingConfirmationHtml(input), text: bookingConfirmationText(input) };
+}
+
+const BOOKING_TEMPLATE = "supabase/functions/_shared/bookingConfirmationEmail.ts";
+
+export const HUB_EMAILS: HubEmail[] = [
+  {
+    id: "booking_confirmed_card",
+    name: "Booking confirmed: card payment",
+    group: "bookings",
+    audience: "client",
+    status: "live",
+    subjectPattern: "Booking Confirmed: {session type} on {date}",
+    trigger:
+      "A client pays for a session in the hub. Not sent when the hub finds the booking was already made, so nobody gets two.",
+    from: FROM,
+    sentBy: "confirm-payment-and-book",
+    templatePath: BOOKING_TEMPLATE,
+    record: NOTHING_YET,
+    render: () => {
+      const input = booking({ kind: "card", amountCents: 9500, receiptUrl: "https://pay.stripe.com/receipts/sample" });
+      return bookingEmail(bookingConfirmedSubject(input.sessionType, input.dateLabel), input);
+    },
+  },
+  {
+    id: "booking_confirmed_referral",
+    name: "Booking confirmed: referral credit",
+    group: "bookings",
+    audience: "client",
+    status: "live",
+    subjectPattern: "Booking Confirmed: {session type} on {date}",
+    trigger: "A client books a session with a referral credit.",
+    from: FROM,
+    sentBy: "book-with-credit",
+    templatePath: BOOKING_TEMPLATE,
+    record: NOTHING_YET,
+    render: () => {
+      const input = booking({ kind: "referral" });
+      return bookingEmail(bookingConfirmedSubject(input.sessionType, input.dateLabel), input);
+    },
+  },
+  {
+    id: "booking_confirmed_bundle",
+    name: "Booking confirmed: bundle credit",
+    group: "bookings",
+    audience: "client",
+    status: "live",
+    subjectPattern: "Session Booked - {n} credits remaining",
+    trigger: "A client books a session with a bundle credit.",
+    from: FROM,
+    sentBy: "send-credit-used-confirmation (called by book-with-package)",
+    templatePath: BOOKING_TEMPLATE,
+    record: NOTHING_YET,
+    render: () =>
+      bookingEmail(
+        creditUsedSubject(3),
+        booking({ kind: "bundle", packageName: SAMPLE.bundle, remainingSessions: 3, totalSessions: 5 })
+      ),
+  },
+  {
+    id: "session_moved",
+    name: "Session moved",
+    group: "bookings",
+    audience: "client",
+    status: "live",
+    subjectPattern: "Session moved: {session type} on {date}",
+    trigger: "A client moves a session to a new time in the hub.",
+    from: FROM,
+    sentBy: "acuity (reschedule)",
+    templatePath: BOOKING_TEMPLATE,
+    record: NOTHING_YET,
+    render: () => {
+      const input = booking({ kind: "referral" }, true);
+      return bookingEmail(sessionMovedSubject(input.sessionType, input.dateLabel), input);
+    },
+  },
+  {
+    id: "bundle_low",
+    name: "Bundle running low",
+    group: "bundles",
+    audience: "client",
+    status: "live",
+    subjectPattern: "Only {n} Session(s) Remaining in Your Package",
+    trigger: "A bundle booking leaves 1 or 2 sessions. Sent as well as the booking confirmation.",
+    from: FROM,
+    sentBy: "book-with-package",
+    templatePath: "supabase/functions/book-with-package/templates.ts",
+    record: NOTHING_YET,
+    render: () => lowCreditEmail({ firstName: SAMPLE.firstName, packageName: SAMPLE.bundle, remainingSessions: 2 }),
+  },
+  {
+    id: "bundle_used_up",
+    name: "Bundle used up",
+    group: "bundles",
+    audience: "client",
+    status: "live",
+    subjectPattern: "You've completed your session package! 🎉",
+    trigger: "A bundle booking uses the last session. Sent as well as the booking confirmation.",
+    from: FROM,
+    sentBy: "send-credits-depleted (called by book-with-package)",
+    templatePath: "supabase/functions/send-credits-depleted/templates.ts",
+    record: NOTHING_YET,
+    render: () =>
+      creditsDepletedEmail({ firstName: SAMPLE.firstName, packageName: SAMPLE.bundle, totalSessionsCompleted: 5 }),
+  },
+  {
+    id: "payment_reminder",
+    name: "Payment reminder",
+    group: "payments",
+    audience: "client",
+    status: "live",
+    subjectPattern: "Payment reminder for your upcoming session(s)",
+    trigger:
+      "Every morning at 08:30 UTC, for sessions 4, 3, 2 and 1 days away that aren't paid yet. Insurer-billed sessions and assessments are left out.",
+    from: FROM,
+    sentBy: "unpaid-session-reminders",
+    templatePath: "supabase/functions/unpaid-session-reminders/templates.ts",
+    record: "A sent list in private storage, so nobody gets the same reminder twice. No delivery or open figures.",
+    notes: ["Sends nothing at all if more than 60 clients are due in one run."],
+    render: () => ({
+      subject: paymentReminderSubject(1),
+      html: reminderEmailHtml(SAMPLE.firstName, [
+        {
+          id: 1,
+          type: SAMPLE.sessionType,
+          therapist: SAMPLE.therapist,
+          datetime: SAMPLE.datetime,
+          price: "95.00",
+          daysBefore: 2,
+          firstName: SAMPLE.firstName,
+        },
+      ]),
+    }),
+  },
+  {
+    id: "password_reset",
+    name: "Password reset",
+    group: "account",
+    audience: "client",
+    status: "live",
+    subjectPattern: "Reset Your Password - Fettle",
+    trigger: "Someone asks for a password reset on the sign-in page. The link works for 1 hour.",
+    from: FROM,
+    sentBy: "send-password-reset",
+    templatePath: "supabase/functions/send-password-reset/templates.ts",
+    record: NOTHING_YET,
+    render: () => passwordResetEmail({ resetLink: SAMPLE.link }),
+  },
+  {
+    id: "signup_confirmation",
+    name: "Confirm your email (sign-up)",
+    group: "account",
+    audience: "client",
+    status: "supabase",
+    subjectPattern: "Set in the Supabase dashboard",
+    trigger: "Someone signs up with an email and password, or asks for the email again.",
+    from: "Set in the Supabase dashboard",
+    sentBy: "Supabase Auth",
+    templatePath: "Supabase dashboard: Authentication > Email Templates > Confirm signup",
+    record: "Supabase's own auth logs.",
+    notes: ["The wording lives in the Supabase dashboard, not in the hub's code, so it can't be shown here."],
+  },
+  {
+    id: "portal_invite_clients",
+    name: "Portal invite: existing clients",
+    group: "account",
+    audience: "client",
+    status: "live",
+    subjectPattern: "Your Fettle account is waiting",
+    trigger: "Weekday mornings at 08:30 UTC: recent Acuity clients with no My Fettle account, once each.",
+    from: FROM,
+    replyTo: "hello@fettle.ie",
+    sentBy: "portal-adoption-emails",
+    templatePath: "supabase/functions/portal-adoption-emails/templates.ts",
+    record: "Each send, with delivered, opened and clicked (see Reports > Portal adoption).",
+    notes: ["At most 25 a run.", "Has an unsubscribe link. Unsubscribed, bounced and complained addresses get no more."],
+    render: () =>
+      portalInviteEmail("existing_clients", {
+        firstName: SAMPLE.firstName,
+        ctaUrl: "https://my.fettle.ie/signup?utm_campaign=portal_adoption",
+        unsubscribeUrl: "https://my.fettle.ie/unsubscribe?sample",
+      }),
+  },
+  {
+    id: "portal_invite_enquiries",
+    name: "Portal invite: new enquiries",
+    group: "account",
+    audience: "client",
+    status: "off",
+    subjectPattern: "Start your Fettle journey your way",
+    trigger: "Built but switched off. It would go to people 2 to 14 days after a free call who haven't booked a session.",
+    from: FROM,
+    replyTo: "hello@fettle.ie",
+    sentBy: "portal-adoption-emails",
+    templatePath: "supabase/functions/portal-adoption-emails/templates.ts",
+    record: "Each send, with delivered, opened and clicked (see Reports > Portal adoption).",
+    render: () =>
+      portalInviteEmail("new_enquiries", {
+        firstName: SAMPLE.firstName,
+        ctaUrl: "https://my.fettle.ie/signup?utm_campaign=portal_adoption",
+        unsubscribeUrl: "https://my.fettle.ie/unsubscribe?sample",
+      }),
+  },
+  {
+    id: "chat_reply",
+    name: "Chat reply",
+    group: "chat",
+    audience: "visitor",
+    status: "live",
+    subjectPattern: "{staff name} from Fettle replied to your message",
+    trigger:
+      "Staff reply in the Inbox and the visitor, who left an email, hasn't seen it after 5 minutes. Only staff messages are quoted.",
+    from: FROM,
+    replyTo: "hello@fettle.ie",
+    sentBy: "chat-reply-emails (every 5 minutes)",
+    templatePath: "supabase/functions/chat-reply-emails/logic.ts",
+    record: "The time the chat was last emailed.",
+    notes: ["At most 60 an hour."],
+    render: () =>
+      replyEmail({
+        visitorName: SAMPLE.fullName,
+        replies: [
+          {
+            sender_name: SAMPLE.staffName,
+            body: "Hi Jamie, yes, we have evening times on weekdays. You can see them all when you book in My Fettle.",
+            created_at: "2026-12-14T10:05:00Z",
+          },
+        ],
+        chatUrl: "https://fettle.ie/?fettle-chat=open",
+        replyTo: "hello@fettle.ie",
+      }),
+  },
+  {
+    id: "chat_alert",
+    name: "New live chat",
+    group: "chat",
+    audience: "staff",
+    status: "live",
+    subjectPattern: "New live chat from {visitor} / {visitor} replied in live chat",
+    trigger: "A visitor writes in the chat on fettle.ie. Quick follow-ups in the same chat don't send another.",
+    to: "alex@fettle.ie, or the CHAT_ALERT_EMAILS setting",
+    from: FROM_HUB,
+    sentBy: "chat-visitor",
+    templatePath: "supabase/functions/chat-visitor/logic.ts",
+    record: "A notification under the admin bell.",
+    notes: ["At most 30 an hour. After that, alerts show under the bell only."],
+    render: () =>
+      alertEmail({
+        isNew: true,
+        visitorName: SAMPLE.fullName,
+        visitorEmail: SAMPLE.email,
+        visitorType: "new_client",
+        pageUrl: "https://fettle.ie/pricing/",
+        body: "Hi, do you have any evening appointments next week?",
+        inboxUrl: "https://my.fettle.ie/admin/inbox?c=sample",
+      }),
+  },
+  {
+    id: "bundle_code_refused",
+    name: "Bundle code refused",
+    group: "staff",
+    audience: "staff",
+    status: "live",
+    subjectPattern: "{client} couldn't use bundle code {code} ({reason})",
+    trigger: "The hub refuses a client's bundle code, the first time for that client and code.",
+    to: "operations@fettle.ie and alex@fettle.ie",
+    from: FROM_HUB,
+    replyTo: "The client",
+    sentBy: "redeem-package-code",
+    templatePath: "supabase/functions/redeem-package-code/templates.ts",
+    record: "A notification under the admin bell.",
+    render: () => {
+      const input = {
+        who: SAMPLE.fullName,
+        userEmail: SAMPLE.email,
+        code: SAMPLE.code,
+        reason: "expired",
+        message: "This bundle expired on 1 December 2026.",
+        details: { certificateEmail: SAMPLE.email, expiration: "2026-12-01" },
+      };
+      return {
+        subject: refusalTitle(input.who, input.code, input.reason),
+        html: refusalEmailHtml(refusalEmailRows(input)),
+      };
+    },
+  },
+  {
+    id: "therapist_setup",
+    name: "Therapist area set-up",
+    group: "staff",
+    audience: "therapist",
+    status: "live",
+    subjectPattern: "Your Fettle therapist area is ready",
+    trigger: "Staff link a therapist in Admin > Therapist access: always for a new account, otherwise when they ask.",
+    from: FROM,
+    sentBy: "admin-therapist-access",
+    templatePath: "supabase/functions/admin-therapist-access/logic.ts",
+    record: "The activity log.",
+    render: () => buildSetupEmail({ firstName: "Sam", link: SAMPLE.link }),
+  },
+  {
+    id: "booking_confirmed_old",
+    name: "Booking confirmed (old version)",
+    group: "bookings",
+    audience: "client",
+    status: "unused",
+    subjectPattern: "Booking Confirmed: {session type} on {date}",
+    trigger: "Nothing calls it. Bookings send the confirmations above.",
+    from: FROM,
+    sentBy: "send-booking-confirmation",
+    templatePath: "supabase/functions/send-booking-confirmation/index.ts",
+    record: "Not sent.",
+  },
+  {
+    id: "bundle_bought",
+    name: "Bundle bought",
+    group: "bundles",
+    audience: "client",
+    status: "unused",
+    subjectPattern: "🎉 Your {bundle} is confirmed - {n} sessions ready to book!",
+    trigger: "Nothing calls it, so a bundle bought in the hub gets no email from the hub.",
+    from: FROM,
+    sentBy: "send-package-confirmation",
+    templatePath: "supabase/functions/send-package-confirmation/index.ts",
+    record: "Not sent.",
+  },
+  {
+    id: "monthly_credit_summary",
+    name: "Monthly credit summary",
+    group: "bundles",
+    audience: "client",
+    status: "unused",
+    subjectPattern: "Your Monthly Credit Summary - {n} sessions available",
+    trigger: "No schedule runs it any more.",
+    from: FROM,
+    sentBy: "send-monthly-credit-summary",
+    templatePath: "supabase/functions/send-monthly-credit-summary/index.ts",
+    record: "Not sent.",
+  },
+  {
+    id: "we_miss_you",
+    name: "We miss you",
+    group: "bookings",
+    audience: "client",
+    status: "unused",
+    subjectPattern: "We miss you! Time to book your next session?",
+    trigger:
+      "No schedule sends it. The session-reminders job only sends app reminders before sessions, and its schedule is paused.",
+    from: FROM,
+    sentBy: "session-reminders",
+    templatePath: "supabase/functions/session-reminders/index.ts",
+    record: "Not sent.",
+  },
+];
+
+export const GROUP_ORDER: HubEmailGroup[] = ["bookings", "bundles", "payments", "account", "chat", "staff"];
+
+/** Emails sent today first, then switched off, then the rest; by group within each. */
+export function sortedHubEmails(emails: HubEmail[] = HUB_EMAILS): HubEmail[] {
+  const statusRank: Record<HubEmailStatus, number> = { live: 0, supabase: 1, off: 2, unused: 3 };
+  return emails
+    .map((email, index) => ({ email, index }))
+    .sort(
+      (a, b) =>
+        statusRank[a.email.status] - statusRank[b.email.status] ||
+        GROUP_ORDER.indexOf(a.email.group) - GROUP_ORDER.indexOf(b.email.group) ||
+        a.index - b.index
+    )
+    .map(({ email }) => email);
+}
+
+export type AudienceFilter = EmailAudience | "all" | "not-sent";
+
+/** The emails a filter chip shows. "not-sent" is everything that doesn't go out today. */
+export function filterHubEmails(filter: AudienceFilter, emails: HubEmail[] = HUB_EMAILS): HubEmail[] {
+  if (filter === "all") return emails;
+  if (filter === "not-sent") return emails.filter((email) => email.status === "off" || email.status === "unused");
+  return emails.filter((email) => email.audience === filter && email.status !== "off" && email.status !== "unused");
+}
+
+export function findHubEmail(id: string | null | undefined): HubEmail | undefined {
+  return HUB_EMAILS.find((email) => email.id === id);
+}

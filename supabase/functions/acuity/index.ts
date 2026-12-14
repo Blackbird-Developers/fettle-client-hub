@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import { forbidden, getCaller, sameEmail, unauthorized } from "../_shared/auth.ts";
-import { bookingConfirmationHtml, bookingConfirmationText, formatSessionWhen } from "../_shared/bookingConfirmationEmail.ts";
+import { bookingConfirmationHtml, bookingConfirmationText, formatSessionWhen, sessionMovedSubject } from "../_shared/bookingConfirmationEmail.ts";
 import { sendPushToUser, sessionLink } from "../_shared/push.ts";
 import { requireSupportedAppVersion } from "../_shared/appVersion.ts";
 import { hasSessionStarted, TOO_LATE_MESSAGE } from "../_shared/sessionTiming.ts";
@@ -123,7 +123,7 @@ async function afterReschedule(
         body: JSON.stringify({
           from: 'Fettle <noreply@notifications.fettle.ie>',
           to: [email],
-          subject: `Session moved: ${emailInput.sessionType} on ${dateLabel}`,
+          subject: sessionMovedSubject(emailInput.sessionType, dateLabel),
           html: bookingConfirmationHtml(emailInput),
           text: bookingConfirmationText(emailInput),
         }),

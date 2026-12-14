@@ -32,16 +32,28 @@ describe("progression navigation", () => {
     expect(parseProgressionRange(undefined)).toBeUndefined();
   });
 
-  it("gives only Churn, Klaviyo and Progression a submenu", () => {
-    expect(ADMIN_SECTIONS.filter((s) => s.children).map((s) => s.id)).toEqual(["churn", "klaviyo", "progression"]);
+  it("gives only Churn, Email and Progression a submenu", () => {
+    expect(ADMIN_SECTIONS.filter((s) => s.children).map((s) => s.id)).toEqual(["churn", "email", "progression"]);
   });
 
-  it("opens Klaviyo on Flows, with Campaigns beside it", () => {
-    expect(resolveAdminRoute("klaviyo", undefined)).toEqual({ redirect: "/admin/klaviyo/flows" });
-    expect(resolveAdminRoute("klaviyo", "campaigns")).toMatchObject({
-      section: { id: "klaviyo" },
+  it("opens Email on Hub emails, with Klaviyo flows and campaigns beside it", () => {
+    expect(resolveAdminRoute("email", undefined)).toEqual({ redirect: "/admin/email/hub" });
+    expect(ADMIN_SECTIONS.find((s) => s.id === "email")?.children?.map((c) => [c.id, c.name])).toEqual([
+      ["hub", "Hub emails"],
+      ["flows", "Klaviyo flows"],
+      ["campaigns", "Klaviyo campaigns"],
+    ]);
+    expect(resolveAdminRoute("email", "campaigns")).toMatchObject({
+      section: { id: "email" },
       subsection: { id: "campaigns" },
     });
+  });
+
+  it("sends saved Klaviyo links to the same Klaviyo page under Email", () => {
+    expect(resolveAdminRoute("klaviyo", undefined)).toEqual({ redirect: "/admin/email/flows" });
+    expect(resolveAdminRoute("klaviyo", "flows")).toEqual({ redirect: "/admin/email/flows" });
+    expect(resolveAdminRoute("klaviyo", "campaigns")).toEqual({ redirect: "/admin/email/campaigns" });
+    expect(resolveAdminRoute("klaviyo", "nope")).toEqual({ redirect: "/admin/email/flows" });
   });
 });
 
@@ -105,7 +117,7 @@ describe("admin sidebar layout", () => {
     expect(ADMIN_NAV_TOP).toEqual(["overview", "inbox", "availability"]);
     expect(ADMIN_NAV_GROUPS.map((group) => [group.name, group.sectionIds])).toEqual([
       ["Call lists", ["sales-tasks", "leads", "no-answer", "followups", "not-booked", "psychiatry", "assessments"]],
-      ["Reports", ["churn", "progression", "therapists", "bundles", "insurance", "adoption", "klaviyo"]],
+      ["Reports", ["churn", "progression", "therapists", "bundles", "insurance", "adoption", "email"]],
       ["Admin", ["receipts", "feedback", "therapist-pay", "team", "therapist-access", "activity"]],
     ]);
   });

@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import { requireSupportedAppVersion } from "../_shared/appVersion.ts";
+import { refusalEmailHtml, refusalEmailRows, refusalTitle } from "./templates.ts";
 
 // Link an Acuity session-bundle certificate code (e.g. "704E3907") to the
 // signed-in client's hub account.
@@ -114,40 +115,9 @@ function fail(reason: string, message: string, status = 200): Response {
   return new Response(JSON.stringify({ ok: false, reason, message }), { headers: jsonHeaders, status });
 }
 
-// Short labels for the admin notification title.
-const REASON_LABEL: Record<string, string> = {
-  wrong_email: "registered to a different email",
-  used_up: "all sessions used",
-  not_applicable: "for a different session type",
-  expired: "bundle expired",
-  invalid_code: "code not found",
-  server_unavailable: "Acuity unavailable",
-  server_error: "hub error",
-  unsupported: "not a bundle the hub can link",
-  claimed: "linked to another hub account",
-};
-
 // Staff who are emailed when a client can't use a bundle code (as well as the
 // admin bell). Agreed with Fettle 2026-10-30.
 const STAFF_ALERT_EMAILS = ["operations@fettle.ie", "alex@fettle.ie"];
-const ADMIN_BUNDLES_URL = "https://my.fettle.ie/admin/bundles";
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-// Labels for the facts staff need, in the order they're shown.
-const DETAIL_LABELS: [string, string][] = [
-  ["certificateEmail", "Bundle email in Acuity"],
-  ["appointmentTypeID", "Acuity session type tried"],
-  ["expiration", "Expires"],
-  ["acuityErrors", "Acuity said"],
-];
 
 async function emailStaffAboutRefusal(
   n: RefusalNotice,
@@ -159,30 +129,9 @@ async function emailStaffAboutRefusal(
     logStep("RESEND_API_KEY not set — staff email skipped");
     return;
   }
-  const rows: [string, string][] = [
-    ["Client", who === n.userEmail ? n.userEmail : `${who} (${n.userEmail})`],
-    ["Code", n.code],
-    ["Problem", REASON_LABEL[n.reason] ?? n.reason],
-    ["What the hub told them", n.message],
-  ];
-  for (const [key, label] of DETAIL_LABELS) {
-    const value = n.details[key];
-    if (value === null || value === undefined || value === "") continue;
-    rows.push([label, Array.isArray(value) ? value.join(" · ") : String(value)]);
-  }
-  const html = `
-    <div style="font-family: Arial, sans-serif; line-height: 1.5; color: #333; max-width: 600px;">
-      <p>A client couldn't use their bundle code in the hub. This is the first time for this client and code.</p>
-      <table style="border-collapse: collapse; width: 100%;">
-        ${rows
-          .map(
-            ([label, value]) =>
-              `<tr><td style="padding: 6px 12px 6px 0; color: #6b7280; vertical-align: top; white-space: nowrap;">${escapeHtml(label)}</td><td style="padding: 6px 0;">${escapeHtml(value)}</td></tr>`,
-          )
-          .join("")}
-      </table>
-      <p>It's also under the bell in the <a href="${ADMIN_BUNDLES_URL}">admin dashboard</a>.</p>
-    </div>`;
+  const html = refusalEmailHtml(
+    refusalEmailRows({ who, userEmail: n.userEmail, code: n.code, reason: n.reason, message: n.message, details: n.details }),
+  );
   const resp = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
@@ -223,7 +172,7 @@ async function notifyAdminsOfRefusal(n: RefusalNotice): Promise<void> {
     const p = profile as { first_name?: string | null; last_name?: string | null } | null;
     const name = [p?.first_name, p?.last_name].filter(Boolean).join(" ").trim() || null;
     const who = name || n.userEmail;
-    const title = `${who} couldn't use bundle code ${n.code} (${REASON_LABEL[n.reason] ?? n.reason})`;
+    const title = refusalTitle(who, n.code, n.reason);
     const { data: inserted, error } = await n.supabaseAdmin
       .from("admin_notifications")
       .upsert(

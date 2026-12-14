@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@18.5.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
-import { bookingConfirmationHtml, bookingConfirmationText, formatSessionWhen } from "../_shared/bookingConfirmationEmail.ts";
+import { bookingConfirmationHtml, bookingConfirmationText, bookingConfirmedSubject, formatSessionWhen } from "../_shared/bookingConfirmationEmail.ts";
 import { forbidden, getCaller, isServiceRoleRequest, sameEmail, unauthorized } from "../_shared/auth.ts";
 import { requireSupportedAppVersion } from "../_shared/appVersion.ts";
 import { sendPushToEmail, sessionLink } from "../_shared/push.ts";
@@ -664,7 +664,7 @@ serve(async (req) => {
           body: JSON.stringify({
             from: "Fettle <noreply@notifications.fettle.ie>",
             to: [email],
-            subject: `Booking Confirmed: ${appointmentTypeName || 'Therapy Session'} on ${formattedDate}`,
+            subject: bookingConfirmedSubject(emailInput.sessionType, formattedDate),
             html: bookingConfirmationHtml(emailInput),
             text: bookingConfirmationText(emailInput),
           }),
