@@ -14,6 +14,12 @@ export const RESEND_EMAILS_URL = "https://api.resend.com/emails";
 /** The Resend tag that names the hub email type; webhook events echo it back. */
 export const HUB_TYPE_TAG = "hub_type";
 
+/** A file sent with the email: its name and its bytes as base64. */
+export interface HubEmailAttachment {
+  filename: string;
+  content: string;
+}
+
 export interface HubEmailMessage {
   from: string;
   to: string | string[];
@@ -21,6 +27,7 @@ export interface HubEmailMessage {
   html: string;
   text?: string;
   replyTo?: string | string[];
+  attachments?: HubEmailAttachment[];
 }
 
 export interface HubEmailResult {
@@ -63,6 +70,7 @@ export function resendBody(type: HubEmailType, message: HubEmailMessage): Record
     html: message.html,
     ...(message.text === undefined ? {} : { text: message.text }),
     ...(message.replyTo === undefined ? {} : { reply_to: message.replyTo }),
+    ...(message.attachments?.length ? { attachments: message.attachments } : {}),
     tags: [{ name: HUB_TYPE_TAG, value: type }],
   };
 }

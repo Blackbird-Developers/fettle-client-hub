@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { ReceiptRow } from "../../supabase/functions/admin-receipts/logic.ts";
-import { nextReceiptNumber, parseAmount, receiptNumbers, receiptToolCsv, shiftDate } from "./adminReceipts";
+import {
+  type ReceiptsResponse,
+  nextReceiptNumber,
+  numberAfter,
+  parseAmount,
+  receiptNumbers,
+  receiptToolCsv,
+  shiftDate,
+  withSendResults,
+} from "./adminReceipts";
 
 // Sample data only.
 function row(overrides: Partial<ReceiptRow> = {}): ReceiptRow {
@@ -84,6 +93,7 @@ describe("receipt numbers", () => {
     expect(receiptNumbers("FET-0998", 3)).toEqual(["FET-0998", "FET-0999", "FET-1000"]);
     expect(receiptNumbers("1043", 2)).toEqual(["1043", "1044"]);
     expect(nextReceiptNumber("FET-0998", 3)).toBe("FET-1001");
+    expect(receiptNumbers("FE6015T", 2)).toEqual(["FE6015T", "FE6016T"]);
   });
 
   it("refuses a first number that doesn't end in digits", () => {
@@ -150,5 +160,54 @@ describe("receiptToolCsv", () => {
         paid: true,
       },
     ]);
+  });
+});
+
+describe("numberAfter", () => {
+  it("previews the next number in the series", () => {
+    expect(numberAfter("FE6015T")).toBe("FE6016T");
+    expect(numberAfter("fe0999t")).toBe("FE1000T");
+    expect(numberAfter("FE")).toBeNull();
+  });
+});
+
+describe("withSendResults", () => {
+  const data = {
+    date: "2026-05-27",
+    rows: [row(), row({ appointmentId: 5002 }), row({ appointmentId: 5003 })],
+    sending: {
+      available: true,
+      nextNumber: "FE6016T",
+      issued: { "5003": { receiptNumber: "FE6001T", amount: 95, issuedAt: "x", sentAt: "x", sendCount: 1, lastError: null } },
+    },
+  } as unknown as ReceiptsResponse;
+
+  it("shows sent and issued-but-unsent receipts until the page reloads", () => {
+    const next = withSendResults(
+      data,
+      [
+        { appointmentId: 5001, ok: true, receiptNumber: "FE6016T" },
+        { appointmentId: 5002, ok: false, receiptNumber: "FE6017T", error: "not sent" },
+        { appointmentId: 5003, ok: false, receiptNumber: "FE6001T", error: "Already has a receipt" },
+      ],
+      { 5001: 80.5, 5002: 95, 5003: 10 },
+      "2026-05-28T09:00:00Z",
+    );
+    expect(next.sending!.issued["5001"]).toEqual({
+      receiptNumber: "FE6016T",
+      amount: 80.5,
+      issuedAt: "2026-05-28T09:00:00Z",
+      sentAt: "2026-05-28T09:00:00Z",
+      sendCount: 1,
+      lastError: null,
+    });
+    expect(next.sending!.issued["5002"]).toMatchObject({ receiptNumber: "FE6017T", sentAt: null, lastError: "not_sent" });
+    expect(next.sending!.issued["5003"]).toEqual(data.sending!.issued["5003"]);
+    expect(data.sending!.issued["5001"]).toBeUndefined();
+  });
+
+  it("leaves results without a number out", () => {
+    const next = withSendResults(data, [{ appointmentId: 5001, ok: false, error: "No payment found." }], {}, "now");
+    expect(next.sending!.issued["5001"]).toBeUndefined();
   });
 });

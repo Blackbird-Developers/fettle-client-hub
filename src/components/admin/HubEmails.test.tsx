@@ -95,7 +95,7 @@ const list = () => screen.getByRole("navigation", { name: "Hub emails" });
 describe("HubEmails", () => {
   it("lists the hub's emails and opens the first one", () => {
     renderPage();
-    expect(screen.getByText(/13 emails go out from the hub today/)).toBeInTheDocument();
+    expect(screen.getByText(/14 emails go out from the hub today/)).toBeInTheDocument();
     expect(within(list()).getByRole("button", { name: /Payment reminder/ })).toBeInTheDocument();
     expect(within(list()).getByRole("button", { name: /Booking confirmed: card payment/ })).toHaveAttribute(
       "aria-current",

@@ -18,6 +18,7 @@ export const HUB_EMAIL_TYPES = [
   "chat_alert",
   "bundle_code_refused",
   "therapist_setup",
+  "receipt",
 ] as const;
 
 export type HubEmailType = (typeof HUB_EMAIL_TYPES)[number];

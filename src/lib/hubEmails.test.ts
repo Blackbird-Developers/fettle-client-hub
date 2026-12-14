@@ -84,7 +84,7 @@ describe("filterHubEmails", () => {
     const counts = Object.fromEntries(
       (["all", "client", "visitor", "staff", "therapist", "not-sent"] as const).map((f) => [f, filterHubEmails(f).length])
     );
-    expect(counts).toEqual({ all: 19, client: 10, visitor: 1, staff: 2, therapist: 1, "not-sent": 5 });
+    expect(counts).toEqual({ all: 20, client: 11, visitor: 1, staff: 2, therapist: 1, "not-sent": 5 });
   });
 });
 

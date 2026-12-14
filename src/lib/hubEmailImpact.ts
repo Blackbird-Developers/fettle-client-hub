@@ -88,6 +88,7 @@ const DEFAULT_WINDOW: Record<string, number | null> = {
 export const NOT_MEASURED: Record<string, string> = {
   chat_alert: "Impact isn't measured for staff alerts: the email doesn't record which chat it was about.",
   bundle_code_refused: "Impact isn't measured for staff alerts: the email doesn't record which client it was about.",
+  receipt: "Impact isn't measured for receipts: the client has already paid, so there's nothing the email asks them to do.",
 };
 
 export const isMeasured = (type: string) => type in GOALS;

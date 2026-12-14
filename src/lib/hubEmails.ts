@@ -16,6 +16,14 @@ import {
 import type { EmailAudience, HubEmailType } from "../../supabase/functions/_shared/emailTypes.ts";
 import { buildSetupEmail } from "../../supabase/functions/admin-therapist-access/logic.ts";
 import { lowCreditEmail } from "../../supabase/functions/book-with-package/templates.ts";
+import {
+  RECEIPT_FROM,
+  RECEIPT_REPLY_TO,
+  accreditationBody,
+  receiptEmailHtml,
+  receiptEmailText,
+  receiptSubject,
+} from "../../supabase/functions/admin-receipts/receipt.ts";
 import { replyEmail } from "../../supabase/functions/chat-reply-emails/logic.ts";
 import { alertEmail } from "../../supabase/functions/chat-visitor/logic.ts";
 import { renderEmail as portalInviteEmail } from "../../supabase/functions/portal-adoption-emails/templates.ts";
@@ -256,6 +264,37 @@ export const HUB_EMAILS: HubEmail[] = [
         },
       ]),
     }),
+  },
+  {
+    id: "receipt",
+    name: "Therapy receipt",
+    group: "payments",
+    audience: "client",
+    status: "live",
+    subjectPattern: "Your therapy receipt {receipt number} ({session date})",
+    trigger:
+      "When staff send receipts from Admin > Receipts. One receipt per session, numbered in the FE series, with the PDF attached. Resend sends the same receipt again.",
+    from: RECEIPT_FROM,
+    replyTo: RECEIPT_REPLY_TO,
+    sentBy: "admin-receipts",
+    templatePath: "supabase/functions/admin-receipts/receipt.ts",
+    record: `${COUNTED} Each receipt is also kept in the receipts table, with when it was sent.`,
+    notes: ["At most 60 receipts per Send.", "Replaces the Netlify receipt tool."],
+    render: () => {
+      const receipt = {
+        receiptNumber: "FE6016T",
+        appointmentId: 1,
+        clientName: SAMPLE.fullName,
+        clientEmail: SAMPLE.email,
+        description: `${SAMPLE.sessionType} with ${SAMPLE.therapist}`,
+        quantity: 1,
+        amount: 95,
+        therapistName: SAMPLE.therapist,
+        accreditation: accreditationBody("iacpful"),
+        sessionStart: SAMPLE.datetime,
+      };
+      return { subject: receiptSubject(receipt), html: receiptEmailHtml(receipt), text: receiptEmailText(receipt) };
+    },
   },
   {
     id: "password_reset",

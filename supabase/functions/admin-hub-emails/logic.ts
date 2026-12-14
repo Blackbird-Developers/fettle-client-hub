@@ -42,6 +42,7 @@ const SUBJECTS: [RegExp, HubEmailType][] = [
   [/^New live chat from |left a message outside working hours$| replied in live chat$/, "chat_alert"],
   [/ couldn't use bundle code /, "bundle_code_refused"],
   [/^Your Fettle therapist area is ready$/, "therapist_setup"],
+  [/^Your therapy receipt \S+ \(.+\)$/, "receipt"],
 ];
 
 /** Which hub email a subject belongs to, or null. */
