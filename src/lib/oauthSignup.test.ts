@@ -8,7 +8,7 @@ import {
   completePendingOAuthSignup,
   readPendingOAuthSignup,
   savePendingOAuthSignup,
-  signedInWithGoogle,
+  signedInWithSocial,
 } from "./oauthSignup";
 import { signupConsentMeta } from "./signupConsent";
 
@@ -55,14 +55,18 @@ describe("pending Google sign-up", () => {
   });
 });
 
-describe("signedInWithGoogle", () => {
+describe("signedInWithSocial", () => {
+  it("counts an Apple account too", () => {
+    expect(signedInWithSocial({ app_metadata: { provider: "apple", providers: ["apple"] } })).toBe(true);
+  });
+
   it("spots a Google identity however it is listed", () => {
-    expect(signedInWithGoogle(google)).toBe(true);
-    expect(signedInWithGoogle({ app_metadata: { provider: "email", providers: ["email", "google"] } })).toBe(true);
+    expect(signedInWithSocial(google)).toBe(true);
+    expect(signedInWithSocial({ app_metadata: { provider: "email", providers: ["email", "google"] } })).toBe(true);
     expect(
-      signedInWithGoogle({ app_metadata: {}, identities: [{ provider: "google" }] } as never),
+      signedInWithSocial({ app_metadata: {}, identities: [{ provider: "google" }] } as never),
     ).toBe(true);
-    expect(signedInWithGoogle(email)).toBe(false);
+    expect(signedInWithSocial(email)).toBe(false);
   });
 });
 
