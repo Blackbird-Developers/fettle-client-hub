@@ -530,7 +530,7 @@ export const helpArticles: HelpArticle[] = [
         paragraphs: [
           "Email hello@fettle.ie. We'll help you pick the right option for your situation.",
         ],
-        note: "You can start with pay-per-session and upgrade to a package any time. All your previous sessions still count toward milestones and rewards.",
+        note: "You can start with pay-per-session and upgrade to a package any time. All your previous sessions still count toward your milestones.",
       },
     ],
     primaryCta: {
@@ -758,34 +758,18 @@ export const helpArticles: HelpArticle[] = [
   },
   {
     slug: "using-loyalty-coupons",
-    title: "Using loyalty coupons and discount codes",
+    title: "Using discount and bundle codes",
     category: "billing",
     icon: Award,
     summary:
-      "How to earn and redeem discount codes as you progress through your therapy journey.",
+      "How to use a discount code or a session bundle code when you book.",
     intro:
-      "Fettle rewards consistent clients with discount codes tied to session milestones. Here's how they work.",
+      "There are two kinds of code you might use when booking: discount codes and session bundle codes. Here's how each works.",
     sections: [
       {
-        heading: "Milestones that unlock a reward",
-        paragraphs: ["Every completed session gets you closer to the next milestone:"],
-        items: [
-          "**Getting Started (3 sessions)**: 4% off (code: FETTLELOYALTY4)",
-          "**Committed (5 sessions)**: 5% off (code: FETTLELOYALTY5)",
-          "**Consistent (10 sessions)**: 8% off plus priority booking (code: FETTLELOYALTY8)",
-          "**Wellness Champion (20 sessions)**: 10% off (code: FETTLELOYALTY10)",
-        ],
-      },
-      {
-        heading: "Where to find your codes",
+        heading: "Discount codes",
         paragraphs: [
-          "When you unlock a reward, it appears on your Dashboard under **Loyalty Rewards**. Each card has a copy-to-clipboard button.",
-        ],
-      },
-      {
-        heading: "How to redeem a code",
-        paragraphs: [
-          "On the **Confirm** step of booking (when you're paying per-session), enter your code in the **Discount code** field before continuing to payment. The discount is applied immediately.",
+          "If Fettle has given you a discount code, enter it in the **Discount code** field on the **Confirm** step of booking (when you're paying per session), before continuing to payment. The discount is applied immediately.",
         ],
       },
       {
@@ -1081,22 +1065,22 @@ export const helpArticles: HelpArticle[] = [
   },
   {
     slug: "milestones-and-achievements",
-    title: "Milestones and achievements explained",
+    title: "Milestones explained",
     category: "progress",
     icon: Trophy,
     summary:
-      "The five milestones on your Fettle journey, what they mean, and what they unlock.",
+      "The five milestones on your Fettle journey and how they count.",
     intro:
-      "As you complete sessions, you'll unlock five milestones. Some are purely a moment to pause and acknowledge progress; others also unlock a small loyalty reward. Here's the full list.",
+      "As you complete sessions, the **Your Progress** card on your dashboard marks five milestones. Each one is simply a moment to pause and acknowledge the sessions you've done. Here's the full list.",
     sections: [
       {
         heading: "The five milestones",
         items: [
-          "**First Step (1 session)**: A recognition badge. No discount, just a nod for the hardest session of them all.",
-          "**Getting Started (3 sessions)**: Unlocks a 4% off coupon (FETTLELOYALTY4).",
-          "**Committed (5 sessions)**: Unlocks 5% off (FETTLELOYALTY5).",
-          "**Consistent (10 sessions)**: Unlocks 8% off plus priority booking (FETTLELOYALTY8).",
-          "**Wellness Champion (20 sessions)**: Unlocks 10% off (FETTLELOYALTY10) and the top badge.",
+          "**First Step**: 1 completed session",
+          "**Getting Started**: 3 completed sessions",
+          "**Dedicated**: 5 completed sessions",
+          "**Consistent**: 10 completed sessions",
+          "**Wellness Champion**: 20 completed sessions",
         ],
       },
       {
@@ -1106,15 +1090,15 @@ export const helpArticles: HelpArticle[] = [
         ],
       },
       {
-        heading: "Where to find your badges and codes",
+        heading: "Where to see them",
         paragraphs: [
-          "**Dashboard → Loyalty Rewards**. Each badge shows when you earned it and, if there's a code attached, a copy button.",
+          "**Dashboard → Your Progress** shows how many sessions you've completed and your next milestone.",
         ],
       },
       {
         heading: "A note on pressure",
         paragraphs: [
-          "Hitting a milestone doesn't change your service. We don't bump prices or remove anything. It's our way of thanking clients who stick with therapy, because we know how much it takes.",
+          "Milestones don't change your service, your price or what you can book. They're there to reflect what you've already done, not to set a target.",
         ],
       },
     ],
@@ -1124,8 +1108,8 @@ export const helpArticles: HelpArticle[] = [
     },
     relatedSlugs: [
       "understanding-progress-dashboard",
-      "using-loyalty-coupons",
       "how-to-book-a-session",
+      "how-packages-work",
     ],
   },
 ];

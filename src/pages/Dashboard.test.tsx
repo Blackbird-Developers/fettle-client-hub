@@ -28,7 +28,6 @@ vi.mock("@/components/dashboard/RecentActivity", () => ({ RecentActivity: marker
 vi.mock("@/components/dashboard/ProgressDashboard", () => ({ ProgressDashboard: marker("progress") }));
 vi.mock("@/components/dashboard/PackageSessionsCounter", () => ({ PackageSessionsCounter: marker("bundle sessions") }));
 vi.mock("@/components/dashboard/AddBundleCodeCard", () => ({ AddBundleCodeCard: marker("bundle code card") }));
-vi.mock("@/components/dashboard/AchievementBadges", () => ({ AchievementBadges: marker("loyalty rewards") }));
 vi.mock("@/components/dashboard/MyTherapist", () => ({ MyTherapist: marker("my therapist") }));
 vi.mock("@/components/dashboard/BookAgainPrompt", () => ({ BookAgainPrompt: marker("book again") }));
 vi.mock("@/components/dashboard/UnpaidSessionsBanner", () => ({ UnpaidSessionsBanner: marker("unpaid banner") }));
@@ -63,7 +62,6 @@ describe("Dashboard", () => {
     expect(shown("upcoming sessions")).toBe(false);
     expect(shown("book again")).toBe(false);
     expect(shown("bundle code card")).toBe(false);
-    expect(shown("loyalty rewards")).toBe(false);
     // The bundle list still opens from a /packages link.
     expect(shown("bundle list only")).toBe(true);
     expect(shown("bundle deals card")).toBe(false);
@@ -84,9 +82,11 @@ describe("Dashboard", () => {
     render(<Dashboard />);
 
     expect(shown("first step")).toBe(false);
-    for (const card of ["book again", "upcoming sessions", "bundle code card", "loyalty rewards", "bundle deals card", "insurance question"]) {
+    for (const card of ["book again", "upcoming sessions", "bundle code card", "bundle deals card", "insurance question"]) {
       expect(shown(card), card).toBe(true);
     }
+    // Loyalty rewards were retired on 14 Dec 2026: no card for them any more.
+    expect(document.body.textContent).not.toMatch(/loyalty/i);
   });
 
   it("keeps the paying cards back while sessions load, so they don't flash up", () => {
@@ -96,7 +96,6 @@ describe("Dashboard", () => {
     expect(shown("first step")).toBe(false);
     expect(shown("upcoming sessions")).toBe(true);
     expect(shown("bundle code card")).toBe(false);
-    expect(shown("loyalty rewards")).toBe(false);
     expect(shown("bundle list only")).toBe(true);
   });
 
@@ -105,6 +104,5 @@ describe("Dashboard", () => {
     render(<Dashboard />);
     expect(shown("first step")).toBe(false);
     expect(shown("bundle deals card")).toBe(true);
-    expect(shown("loyalty rewards")).toBe(true);
   });
 });

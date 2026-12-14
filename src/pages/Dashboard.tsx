@@ -7,7 +7,6 @@ import { PackagesPromo } from "@/components/dashboard/PackagesPromo";
 import { ProgressDashboard } from "@/components/dashboard/ProgressDashboard";
 import { PackageSessionsCounter } from "@/components/dashboard/PackageSessionsCounter";
 import { AddBundleCodeCard } from "@/components/dashboard/AddBundleCodeCard";
-import { AchievementBadges } from "@/components/dashboard/AchievementBadges";
 import { MyTherapist } from "@/components/dashboard/MyTherapist";
 import { BookAgainPrompt } from "@/components/dashboard/BookAgainPrompt";
 import { UnpaidSessionsBanner } from "@/components/dashboard/UnpaidSessionsBanner";
@@ -18,7 +17,7 @@ import { useFirstVisit } from "@/hooks/useFirstVisit";
 export default function Dashboard() {
   // A client who hasn't booked with a therapist yet gets one clear first step
   // (FirstStepCard) instead of an empty session list, and the cards about
-  // paying (bundle code, loyalty rewards, bundle deals) wait until after their
+  // paying (bundle code, bundle deals) wait until after their
   // first booking. The insurance question stays. While appointments load, the
   // paying cards stay hidden so they don't flash up and vanish.
   const firstVisit = useFirstVisit();
@@ -47,12 +46,7 @@ export default function Dashboard() {
           <MyTherapist />
           <PackageSessionsCounter />
           <InsurancePrompt />
-          {firstVisit === false && (
-            <>
-              <AddBundleCodeCard />
-              <AchievementBadges />
-            </>
-          )}
+          {firstVisit === false && <AddBundleCodeCard />}
           {/* Always mounted: a /packages link opens the bundle list from here, first visit or not. */}
           <PackagesPromo showCard={firstVisit === false} />
           <RecentActivity />

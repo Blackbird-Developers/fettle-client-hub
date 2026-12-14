@@ -364,7 +364,7 @@ describe("Pay step", () => {
     expect(await screen.findByRole("button", { name: /Pay €475\.20/ })).toBeInTheDocument();
   });
 
-  it("explains a loyalty code can't be used on a bundle and charges the full price", async () => {
+  it("refuses a retired loyalty code on a bundle and charges the full price", async () => {
     const user = userEvent.setup();
     checkout.createBundleIntent.mockResolvedValue({
       ok: true,
@@ -374,7 +374,7 @@ describe("Pay step", () => {
     await walkToPayWithCode(user, /6-session bundle/, "FETTLELOYALTY5");
 
     expect(
-      await screen.findByText("Loyalty rewards can be used on single sessions, not on bundles. Proceeding at full price.")
+      await screen.findByText("This coupon is no longer valid. Proceeding at full price.")
     ).toBeInTheDocument();
     expect(checkout.redeemBundleCode).not.toHaveBeenCalled();
     expect(await screen.findByRole("button", { name: /Pay €528\.00/ })).toBeInTheDocument();
