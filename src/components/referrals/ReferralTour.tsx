@@ -16,7 +16,7 @@ const STEPS: TourStep[] = [
     target: '[data-tour="referral-code"]',
     title: "Your unique referral code",
     description:
-      "This is your personal code. Tap Copy and drop it into any message — WhatsApp, iMessage, wherever you chat.",
+      "This is your personal code. Tap Copy and drop it into any message: WhatsApp, iMessage, wherever you chat.",
     placement: "bottom",
   },
   {
@@ -37,7 +37,7 @@ const STEPS: TourStep[] = [
     target: '[data-tour="stats"]',
     title: "Track your earnings",
     description:
-      "See how many friends have joined, your available credit, and any pending invites — all updated in real time.",
+      "See how many friends have joined, your available credit, and any pending invites, all updated in real time.",
     placement: "bottom",
   },
 ];

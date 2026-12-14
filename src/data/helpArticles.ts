@@ -94,7 +94,7 @@ export const helpArticles: HelpArticle[] = [
       {
         heading: "What is Fettle?",
         paragraphs: [
-          "Fettle is a mental healthcare platform offering therapy to individuals across Ireland. We work with a curated team of qualified, accredited therapists who support a wide range of concerns — anxiety, low mood, relationships, burnout, and more. You can book privately, or through your employer if your company partners with us.",
+          "Fettle is a mental healthcare platform offering therapy to individuals across Ireland. We work with a curated team of qualified, accredited therapists who support a wide range of concerns: anxiety, low mood, relationships, burnout, and more. You can book privately, or through your employer if your company partners with us.",
         ],
       },
       {
@@ -104,7 +104,7 @@ export const helpArticles: HelpArticle[] = [
         ],
         items: [
           "A personal dashboard to book, reschedule, and join sessions",
-          "Access to every therapist in our network — with profiles, specialties, and live availability",
+          "Access to every therapist in our network, with profiles, specialties, and live availability",
           "Progress tracking, reminders, and receipts kept in one place",
           "The option to buy session packages at a discount",
         ],
@@ -113,7 +113,7 @@ export const helpArticles: HelpArticle[] = [
       {
         heading: "What happens after you sign up",
         items: [
-          "You'll land on your dashboard. Take a minute to browse our therapists — each profile shows their accreditation and specialties.",
+          "You'll land on your dashboard. Take a minute to browse our therapists. Each profile shows their accreditation and specialties.",
           "When you're ready, click **Book Session**. We'll walk you through picking a therapy type, a therapist, and a time that works.",
           "You'll get a confirmation email with everything you need to join your session.",
         ],
@@ -121,7 +121,7 @@ export const helpArticles: HelpArticle[] = [
       {
         heading: "Is Fettle private?",
         paragraphs: [
-          "Yes. If you sign up as an individual, your sessions stay between you and your therapist — Fettle never sees the content. If you access Fettle through your employer, only anonymous, aggregated data is shared — never anything that could identify you.",
+          "Yes. If you sign up as an individual, your sessions stay between you and your therapist. Fettle never sees the content. If you access Fettle through your employer, only anonymous, aggregated data is shared, never anything that could identify you.",
         ],
       },
       {
@@ -152,16 +152,16 @@ export const helpArticles: HelpArticle[] = [
       "When you book with Fettle, you'll be asked to pick a session type. The right choice depends on who the therapy is for and what you want to work on. Here's a quick guide.",
     sections: [
       {
-        heading: "Individual Therapy — €95 per 50-minute session",
+        heading: "Individual Therapy: €95 per 50-minute session",
         paragraphs: [
-          "One-on-one sessions for adults (18+). This is the most common starting point. You'll talk with a qualified therapist about whatever is on your mind — anxiety, stress, relationships, work, past experiences, big life changes. No topic is off the table, and your therapist will work at your pace.",
+          "One-on-one sessions for adults (18+). This is the most common starting point. You'll talk with a qualified therapist about whatever is on your mind: anxiety, stress, relationships, work, past experiences, big life changes. No topic is off the table, and your therapist will work at your pace.",
         ],
         note: "**Best if:** You want support for yourself and flexibility in what you talk about.",
       },
       {
         heading: "Couples Therapy",
         paragraphs: [
-          "For two people in a relationship who want to work on it together — romantic partners, long-term couples, or spouses. You'll both attend the session. We'll ask for your partner's name and pronouns at booking.",
+          "For two people in a relationship who want to work on it together: romantic partners, long-term couples, or spouses. You'll both attend the session. We'll ask for your partner's name and pronouns at booking.",
         ],
         note: "**Best if:** You and your partner want a neutral space to talk through challenges together.",
       },
@@ -218,9 +218,9 @@ export const helpArticles: HelpArticle[] = [
           "Every Fettle therapist is accredited or registered with an Irish professional body:",
         ],
         items: [
-          "**IACP** — Irish Association for Counselling and Psychotherapy",
-          "**IAHIP** — Irish Association of Humanistic and Integrative Psychotherapy",
-          "**ICP** — Irish Council for Psychotherapy",
+          "**IACP**: Irish Association for Counselling and Psychotherapy",
+          "**IAHIP**: Irish Association of Humanistic and Integrative Psychotherapy",
+          "**ICP**: Irish Council for Psychotherapy",
         ],
         note: '"Accredited," "Pre-Accredited," or "Registered" next to a name means they have met these bodies\' standards for training, supervision, and ethics.',
       },
@@ -228,21 +228,21 @@ export const helpArticles: HelpArticle[] = [
         heading: "What the specialty tags mean",
         paragraphs: ["Therapist profiles show tags like:"],
         items: [
-          "**Approach** — CBT, DBT, EMDR, ACT (therapeutic methods, each suited to different things)",
-          "**Focus areas** — Anxiety, Depression, Trauma, Relationships, ADHD, LGBTQ+, OCD, PTSD",
+          "**Approach**: CBT, DBT, EMDR, ACT (therapeutic methods, each suited to different things)",
+          "**Focus areas**: Anxiety, Depression, Trauma, Relationships, ADHD, LGBTQ+, OCD, PTSD",
         ],
-        note: "Pick someone whose tags line up with what you want to work on. Don't overthink it — most therapists work across many areas, and you can switch if the first match isn't right.",
+        note: "Pick someone whose tags line up with what you want to work on. Don't overthink it. Most therapists work across many areas, and you can switch if the first match isn't right.",
       },
       {
         heading: "Booking with a therapist you've seen before",
         paragraphs: [
-          "If you've had a session with a Fettle therapist before, they'll appear at the top of the list with a **Previous** badge and a star when you book again. Tap their card to rebook — it saves a step.",
+          "If you've had a session with a Fettle therapist before, they'll appear at the top of the list with a **Previous** badge and a star when you book again. Tap their card to rebook. It saves a step.",
         ],
       },
       {
         heading: "What if I want to try someone new?",
         paragraphs: [
-          "You can choose any available therapist at any time. Switching is common and never held against you — what matters is finding the right fit.",
+          "You can choose any available therapist at any time. Switching is common and never held against you. What matters is finding the right fit.",
         ],
       },
     ],
@@ -273,47 +273,47 @@ export const helpArticles: HelpArticle[] = [
       "Booking a session with Fettle takes about two minutes. Here's exactly what happens at each step, so there are no surprises.",
     sections: [
       {
-        heading: "Step 1 — Choose your session type",
+        heading: "Step 1: Choose your session type",
         paragraphs: [
-          "Pick Individual, Couples, or Youth. If you're not sure, start with Individual — you can always explore other options later.",
+          "Pick Individual, Couples, or Youth. If you're not sure, start with Individual. You can always explore other options later.",
         ],
       },
       {
-        heading: "Step 2 — Pick your therapist",
+        heading: "Step 2: Pick your therapist",
         paragraphs: [
           "You'll see every therapist who offers that session type. Each card shows their accreditation, specialties, and a profile link. If you've seen someone at Fettle before, they'll appear at the top with a **Previous** badge so you can rebook in one tap.",
         ],
       },
       {
-        heading: "Step 3 — Pick a date",
+        heading: "Step 3: Pick a date",
         paragraphs: [
           "The calendar greys out days that have no availability. You can look up to three months ahead.",
         ],
       },
       {
-        heading: "Step 4 — Pick a time",
+        heading: "Step 4: Pick a time",
         paragraphs: [
           "Times are shown in your local timezone. Individual and Couples sessions are 50 minutes unless stated otherwise.",
         ],
       },
       {
-        heading: "Step 5 — Your details",
+        heading: "Step 5: Your details",
         paragraphs: [
-          "Enter your name, email, and (optionally) phone and notes. Notes go to your therapist — anything you'd like them to know before the session. You'll tick a few required confirmations (over 18, contact consent, terms). Couples sessions ask for your partner's name and pronouns.",
+          "Enter your name, email, and (optionally) phone and notes. Notes go to your therapist: anything you'd like them to know before the session. You'll tick a few required confirmations (over 18, contact consent, terms). Couples sessions ask for your partner's name and pronouns.",
         ],
       },
       {
-        heading: "Step 6 — Review and choose how to pay",
+        heading: "Step 6: Review and choose how to pay",
         paragraphs: [
-          "Confirm the details. If you have package credits available, we'll offer to use one — no payment needed. Otherwise, enter a coupon code if you have one and continue to payment.",
+          "Confirm the details. If you have package credits available, we'll offer to use one, with no payment needed. Otherwise, enter a coupon code if you have one and continue to payment.",
         ],
       },
       {
-        heading: "Step 7 — Pay and confirm",
+        heading: "Step 7: Pay and confirm",
         paragraphs: [
           "Pay by card via Stripe. Once the payment clears, you'll get a confirmation email with everything you need to join your session.",
         ],
-        note: "You can close the booking window any time before payment — nothing is charged or booked until the final step.",
+        note: "You can close the booking window any time before payment. Nothing is charged or booked until the final step.",
       },
     ],
     primaryCta: {
@@ -339,7 +339,7 @@ export const helpArticles: HelpArticle[] = [
       {
         heading: "How to reschedule",
         paragraphs: [
-          "Go to **My Sessions**, find the upcoming session, and click **Reschedule**. This opens your therapist's scheduler where you can pick a new time. Your existing booking is updated — no extra charge.",
+          "Go to **My Sessions**, find the upcoming session, and click **Reschedule**. This opens your therapist's scheduler where you can pick a new time. Your existing booking is updated at no extra charge.",
         ],
       },
       {
@@ -357,7 +357,7 @@ export const helpArticles: HelpArticle[] = [
       {
         heading: "Cancelling at short notice",
         paragraphs: [
-          "We try to be flexible. If you need to cancel close to your session, please still cancel through the app so your therapist knows — then email hello@fettle.ie if you run into any trouble with the refund.",
+          "We try to be flexible. If you need to cancel close to your session, please still cancel through the app so your therapist knows, then email hello@fettle.ie if you run into any trouble with the refund.",
         ],
       },
       {
@@ -396,7 +396,7 @@ export const helpArticles: HelpArticle[] = [
       {
         heading: "When the link is available",
         paragraphs: [
-          "The Join link is ready as soon as your therapist has set it up — usually right after booking, sometimes closer to the session time. If it's not available yet, the button will let you know.",
+          "The Join link is ready as soon as your therapist has set it up, usually right after booking, sometimes closer to the session time. If it's not available yet, the button will let you know.",
         ],
       },
       {
@@ -409,7 +409,7 @@ export const helpArticles: HelpArticle[] = [
         heading: "If the video link won't open",
         items: [
           "Refresh the page and try again",
-          "Try a different browser — Chrome and Safari tend to be most reliable",
+          "Try a different browser: Chrome and Safari tend to be most reliable",
           "Check that your browser has permission to use your camera and microphone",
           "If it still doesn't work, email hello@fettle.ie and your therapist will reach out",
         ],
@@ -448,15 +448,15 @@ export const helpArticles: HelpArticle[] = [
         heading: "The three package sizes",
         paragraphs: ["Fettle offers three bundles:"],
         items: [
-          "**3 sessions — €271.50** (€90.50 per session, save €13.50)",
-          "**6 sessions — €528** (€88 per session, save €42)",
-          "**9 sessions — €765** (€85 per session, save €90)",
+          "**3 sessions: €271.50** (€90.50 per session, save €13.50)",
+          "**6 sessions: €528** (€88 per session, save €42)",
+          "**9 sessions: €765** (€85 per session, save €90)",
         ],
       },
       {
         heading: "How you pay",
         paragraphs: [
-          "You pay for the full package upfront, once, via Stripe. Each session you book from the package comes out of your credit count — no payment needed at the time of booking.",
+          "You pay for the full package upfront, once, via Stripe. Each session you book from the package comes out of your credit count, so there's no payment at the time of booking.",
         ],
       },
       {
@@ -468,7 +468,7 @@ export const helpArticles: HelpArticle[] = [
       {
         heading: "Do credits expire?",
         paragraphs: [
-          "Yes. Packages have an expiration date shown on your Dashboard. If credits expire before you use them, they can't be refunded — so choose your package size based on how often you realistically plan to attend.",
+          "Yes. Packages have an expiration date shown on your Dashboard. If credits expire before you use them, they can't be refunded, so choose your package size based on how often you realistically plan to attend.",
         ],
       },
       {
@@ -499,13 +499,13 @@ export const helpArticles: HelpArticle[] = [
       "Deciding between a package and single sessions comes down to one thing: how many sessions you realistically plan to have. Here's a quick way to think about it.",
     sections: [
       {
-        heading: "If you're not sure yet — start with one session",
+        heading: "Not sure yet? Start with one session",
         paragraphs: [
           "First time with a therapist? Pay for a single session, see how it feels, and decide from there. There's no pressure to commit.",
         ],
       },
       {
-        heading: "Planning weekly or fortnightly sessions — get a package",
+        heading: "Planning weekly or fortnightly sessions? Get a package",
         paragraphs: [
           "If you're going to attend consistently for a month or more, the 3-session package is cheaper than three singles. The 6 and 9 packages save you significantly more per session.",
         ],
@@ -522,7 +522,7 @@ export const helpArticles: HelpArticle[] = [
       {
         heading: "When packages might not be right",
         paragraphs: [
-          "If you prefer to book month-to-month based on how you're feeling, pay-as-you-go gives you total flexibility. Packages save money, but credits can expire — so don't buy more than you'll realistically use.",
+          "If you prefer to book month-to-month based on how you're feeling, pay-as-you-go gives you total flexibility. Packages save money, but credits can expire, so don't buy more than you'll realistically use.",
         ],
       },
       {
@@ -530,7 +530,7 @@ export const helpArticles: HelpArticle[] = [
         paragraphs: [
           "Email hello@fettle.ie. We'll help you pick the right option for your situation.",
         ],
-        note: "You can start with pay-per-session and upgrade to a package any time — all your previous sessions still count toward milestones and rewards.",
+        note: "You can start with pay-per-session and upgrade to a package any time. All your previous sessions still count toward milestones and rewards.",
       },
     ],
     primaryCta: {
@@ -551,7 +551,7 @@ export const helpArticles: HelpArticle[] = [
     summary:
       "Your dashboard shows how many credits you have left. Here's how to use them and when they expire.",
     intro:
-      "Once you've bought a package, using your credits is automatic — but it's worth knowing where to find them and what happens as they run down.",
+      "Once you've bought a package, using your credits is automatic, but it's worth knowing where to find them and what happens as they run down.",
     sections: [
       {
         heading: "Where to see your credits",
@@ -568,7 +568,7 @@ export const helpArticles: HelpArticle[] = [
       {
         heading: "When credits run low",
         paragraphs: [
-          "If you're down to your last credit, you can still book normally — we'll prompt you to pay per-session (or buy a new package) for future bookings.",
+          "If you're down to your last credit, you can still book normally. We'll prompt you to pay per-session (or buy a new package) for future bookings.",
         ],
       },
       {
@@ -625,7 +625,7 @@ export const helpArticles: HelpArticle[] = [
       {
         heading: "When you complete it",
         paragraphs: [
-          "The consent form must be completed **before** the first session. During booking, you'll tick a box acknowledging that you've already completed it. If you haven't, pause the booking and email hello@fettle.ie — we'll send you the form.",
+          "The consent form must be completed **before** the first session. During booking, you'll tick a box acknowledging that you've already completed it. If you haven't, pause the booking and email hello@fettle.ie and we'll send you the form.",
         ],
       },
       {
@@ -682,7 +682,7 @@ export const helpArticles: HelpArticle[] = [
       {
         heading: "Ground rules",
         paragraphs: [
-          "Couples therapy works best when both people feel safe speaking honestly. Your therapist will set a few simple ground rules at the start — no interrupting, no blame-setting — to keep the space balanced.",
+          "Couples therapy works best when both people feel safe speaking honestly. Your therapist will set a few simple ground rules at the start (no interrupting, no blame-setting) to keep the space balanced.",
         ],
       },
       {
@@ -736,7 +736,7 @@ export const helpArticles: HelpArticle[] = [
       {
         heading: "Package payments",
         paragraphs: [
-          "When you buy a package, you'll see one receipt for the whole package. Individual sessions booked with package credits don't generate new receipts — they're covered by the original package payment.",
+          "When you buy a package, you'll see one receipt for the whole package. Individual sessions booked with package credits don't generate new receipts. They're covered by the original package payment.",
         ],
       },
       {
@@ -770,10 +770,10 @@ export const helpArticles: HelpArticle[] = [
         heading: "Milestones that unlock a reward",
         paragraphs: ["Every completed session gets you closer to the next milestone:"],
         items: [
-          "**3 sessions — Getting Started** — 4% off (code: FETTLELOYALTY4)",
-          "**5 sessions — Committed** — 5% off (code: FETTLELOYALTY5)",
-          "**10 sessions — Consistent** — 8% off plus priority booking (code: FETTLELOYALTY8)",
-          "**20 sessions — Wellness Champion** — 10% off (code: FETTLELOYALTY10)",
+          "**Getting Started (3 sessions)**: 4% off (code: FETTLELOYALTY4)",
+          "**Committed (5 sessions)**: 5% off (code: FETTLELOYALTY5)",
+          "**Consistent (10 sessions)**: 8% off plus priority booking (code: FETTLELOYALTY8)",
+          "**Wellness Champion (20 sessions)**: 10% off (code: FETTLELOYALTY10)",
         ],
       },
       {
@@ -791,7 +791,7 @@ export const helpArticles: HelpArticle[] = [
       {
         heading: "Session bundle codes",
         paragraphs: [
-          "Bought a session bundle on fettle.ie, or been given a bundle code by the Fettle team? Those codes aren't discounts — they're your prepaid sessions. On the Confirm step, open **Have a bundle? Add your code** and enter it: we'll link the bundle to your account and switch the booking to **Use Package Credit**, so there's nothing to pay.",
+          "Bought a session bundle on fettle.ie, or been given a bundle code by the Fettle team? Those codes aren't discounts. They're your prepaid sessions. On the Confirm step, open **Have a bundle? Add your code** and enter it: we'll link the bundle to your account and switch the booking to **Use Package Credit**, so there's nothing to pay.",
           "Your bundle code is in the order confirmation email from fettle.ie, sent right after you bought the bundle (it looks like 704E3907).",
           "You can also add a bundle before booking: use **Have a bundle? Add your code** on your dashboard or in **Packages**. Once added, your remaining sessions show on your dashboard like any other package.",
         ],
@@ -827,7 +827,7 @@ export const helpArticles: HelpArticle[] = [
     summary:
       "How to add or change the card on file for future bookings.",
     intro:
-      "Fettle doesn't store card details inside your account — cards are entered at the time of booking and saved securely by Stripe for future use if you choose.",
+      "Fettle doesn't store card details inside your account. Cards are entered at the time of booking and saved securely by Stripe for future use if you choose.",
     sections: [
       {
         heading: "Adding a new card",
@@ -838,7 +838,7 @@ export const helpArticles: HelpArticle[] = [
       {
         heading: "Using a different card on the day",
         paragraphs: [
-          "You can always enter a different card than the one saved — just type it in at the Payment step and complete checkout normally.",
+          "You can always enter a different card than the one saved. Just type it in at the Payment step and complete checkout normally.",
         ],
       },
       {
@@ -850,13 +850,13 @@ export const helpArticles: HelpArticle[] = [
       {
         heading: "Cards and packages",
         paragraphs: [
-          "When you buy a package, the card you use is remembered for that purchase only. Future bookings inside the package don't require a card — they use credits.",
+          "When you buy a package, the card you use is remembered for that purchase only. Future bookings inside the package don't require a card. They use credits.",
         ],
       },
       {
         heading: "Stripe security",
         paragraphs: [
-          "Fettle doesn't see or store your full card number. All card processing runs through Stripe, which is PCI-DSS certified — the same security standard used by major banks.",
+          "Fettle doesn't see or store your full card number. All card processing runs through Stripe, which is PCI-DSS certified, the same security standard used by major banks.",
         ],
       },
     ],
@@ -880,7 +880,7 @@ export const helpArticles: HelpArticle[] = [
     summary:
       "What Fettle collects, who sees it, and your rights under Irish and EU law.",
     intro:
-      "Fettle is built on the principle that therapy works best when you trust the space you're in. Your data is handled accordingly — here's exactly how.",
+      "Fettle is built on the principle that therapy works best when you trust the space you're in. Your data is handled accordingly. Here's exactly how.",
     sections: [
       {
         heading: "What Fettle collects",
@@ -891,20 +891,20 @@ export const helpArticles: HelpArticle[] = [
       {
         heading: "What your therapist sees",
         paragraphs: [
-          "Your name, contact details, and any notes you added during booking. Your therapist keeps their own session notes for clinical continuity — those are stored by the therapist, not by Fettle.",
+          "Your name, contact details, and any notes you added during booking. Your therapist keeps their own session notes for clinical continuity. Those are stored by the therapist, not by Fettle.",
         ],
       },
       {
         heading: "What employers see (if you're on a corporate plan)",
         paragraphs: [
-          'Only anonymised, aggregated data — for example, "X employees booked sessions this quarter." Nothing personal, nothing identifying, nothing that could be traced back to you.',
+          'Only anonymised, aggregated data, for example "X employees booked sessions this quarter." Nothing personal, nothing identifying, nothing that could be traced back to you.',
         ],
       },
       {
         heading: "Your rights under GDPR",
         items: [
-          "**Article 20 (data portability)** — request a copy of your data at any time",
-          "**Article 17 (right to erasure)** — delete your account and data",
+          "**Article 20 (data portability)**: request a copy of your data at any time",
+          "**Article 17 (right to erasure)**: delete your account and data",
           "Both are self-service in your Profile.",
         ],
       },
@@ -931,9 +931,9 @@ export const helpArticles: HelpArticle[] = [
     category: "privacy",
     icon: Shield,
     summary:
-      "Control what we use your data for — separately from your account and session records.",
+      "Control what we use your data for, separately from your account and session records.",
     intro:
-      "Your core account data is only used to run your therapy — booking, payments, reminders. Anything beyond that (marketing, analytics) requires your explicit consent, which you can turn on or off any time.",
+      "Your core account data is only used to run your therapy: booking, payments, reminders. Anything beyond that (marketing, analytics) requires your explicit consent, which you can turn on or off any time.",
     sections: [
       {
         heading: "Where to find consent settings",
@@ -943,8 +943,8 @@ export const helpArticles: HelpArticle[] = [
         heading: "What you can control",
         paragraphs: ["Two opt-ins, both off by default unless you turn them on:"],
         items: [
-          "**Marketing** — Occasional emails about new therapist specialties, service updates, or relevant wellness content. Never about your actual sessions — those are essential and aren't opt-in.",
-          "**Analytics** — Anonymised usage data that helps us improve the hub (e.g. which pages clients visit most). We never connect this data to who you are.",
+          "**Marketing**: Occasional emails about new therapist specialties, service updates, or relevant wellness content. Never about your actual sessions. Those are essential and aren't opt-in.",
+          "**Analytics**: Anonymised usage data that helps us improve the hub (e.g. which pages clients visit most). We never connect this data to who you are.",
         ],
       },
       {
@@ -956,7 +956,7 @@ export const helpArticles: HelpArticle[] = [
       {
         heading: "Changing your mind",
         paragraphs: [
-          "Toggle either option any time. Changes take effect immediately — you don't need to resubscribe or contact us.",
+          "Toggle either option any time. Changes take effect immediately. You don't need to resubscribe or contact us.",
         ],
       },
     ],
@@ -977,7 +977,7 @@ export const helpArticles: HelpArticle[] = [
     summary:
       "Extra security for your account, and how to download everything Fettle has about you.",
     intro:
-      "Two features in your Profile give you more control over your account — two-factor authentication (for security) and data export (for your records or GDPR requests).",
+      "Two features in your Profile give you more control over your account: two-factor authentication (for security) and data export (for your records or GDPR requests).",
     sections: [
       {
         heading: "Enabling 2FA (Authenticator app)",
@@ -1064,7 +1064,7 @@ export const helpArticles: HelpArticle[] = [
       {
         heading: "Why streaks, why milestones",
         paragraphs: [
-          "Consistency matters in therapy. These numbers aren't there to pressure you — they're there to gently reflect what you've already done, which is often more than clients give themselves credit for.",
+          "Consistency matters in therapy. These numbers aren't there to pressure you. They're there to gently reflect what you've already done, which is often more than clients give themselves credit for.",
         ],
         note: "Only completed sessions count toward stats. Cancelled or missed sessions don't reduce your total hours or break your streak (a full week with no completed session will).",
       },
@@ -1092,17 +1092,17 @@ export const helpArticles: HelpArticle[] = [
       {
         heading: "The five milestones",
         items: [
-          "**1 session — First Step** — A recognition badge. No discount — just a nod for the hardest session of them all.",
-          "**3 sessions — Getting Started** — Unlocks a 4% off coupon (FETTLELOYALTY4).",
-          "**5 sessions — Committed** — Unlocks 5% off (FETTLELOYALTY5).",
-          "**10 sessions — Consistent** — Unlocks 8% off plus priority booking (FETTLELOYALTY8).",
-          "**20 sessions — Wellness Champion** — Unlocks 10% off (FETTLELOYALTY10) and the top badge.",
+          "**First Step (1 session)**: A recognition badge. No discount, just a nod for the hardest session of them all.",
+          "**Getting Started (3 sessions)**: Unlocks a 4% off coupon (FETTLELOYALTY4).",
+          "**Committed (5 sessions)**: Unlocks 5% off (FETTLELOYALTY5).",
+          "**Consistent (10 sessions)**: Unlocks 8% off plus priority booking (FETTLELOYALTY8).",
+          "**Wellness Champion (20 sessions)**: Unlocks 10% off (FETTLELOYALTY10) and the top badge.",
         ],
       },
       {
         heading: "How milestones count",
         paragraphs: [
-          "Only completed sessions count. Cancelled or rescheduled sessions don't. Any session type counts — individual, couples, or youth.",
+          "Only completed sessions count. Cancelled or rescheduled sessions don't. Any session type counts: individual, couples, or youth.",
         ],
       },
       {
@@ -1114,7 +1114,7 @@ export const helpArticles: HelpArticle[] = [
       {
         heading: "A note on pressure",
         paragraphs: [
-          "Hitting a milestone doesn't change your service — we don't bump prices or remove anything. It's our way of thanking clients who stick with therapy, because we know how much it takes.",
+          "Hitting a milestone doesn't change your service. We don't bump prices or remove anything. It's our way of thanking clients who stick with therapy, because we know how much it takes.",
         ],
       },
     ],

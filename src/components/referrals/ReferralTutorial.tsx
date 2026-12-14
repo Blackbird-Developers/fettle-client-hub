@@ -28,7 +28,7 @@ const STEPS = [
     badge: "Refer & Earn",
     title: `Give €${REFERRAL_REWARD}, get €${REFERRAL_REWARD}`,
     description:
-      `Invite a friend to Fettle and you both earn €${REFERRAL_REWARD} credit toward any session or package — with no limit on how many times you can earn.`,
+      `Invite a friend to Fettle and you both earn €${REFERRAL_REWARD} credit towards any session or package, with no limit on how many times you can earn.`,
   },
   {
     icon: Link2,
@@ -39,7 +39,7 @@ const STEPS = [
     badge: "Step 1",
     title: "Copy your link or code",
     description:
-      "You have a unique referral code and link. Share either one — via WhatsApp, email, or however you like. Your friend just needs to sign up through your link.",
+      "You have a unique referral code and link. Share either one by WhatsApp, email, or however you like. Your friend just needs to sign up through your link.",
   },
   {
     icon: UserPlus,
@@ -50,7 +50,7 @@ const STEPS = [
     badge: "Step 2",
     title: "Your friend books a session",
     description:
-      "Your friend signs up using your link and books their first paid session with Fettle. That's all they need to do — no extra steps.",
+      "Your friend signs up using your link and books their first paid session with Fettle. That's all they need to do. No extra steps.",
   },
   {
     icon: Coins,
@@ -61,7 +61,7 @@ const STEPS = [
     badge: "Step 3",
     title: "You both earn credit",
     description:
-      `Once their session is paid, €${REFERRAL_REWARD} credit lands in your account automatically — and in theirs too. Credit can be used at checkout on any session or package.`,
+      `Once their session is paid, €${REFERRAL_REWARD} credit lands in your account automatically, and in theirs too. Credit can be used at checkout on any session or package.`,
   },
 ];
 

@@ -485,7 +485,7 @@ export function PackageBookingModal({
               </h3>
               <p className="text-muted-foreground">
                 <span className="font-semibold text-foreground">{linkedResult?.packageName}</span>
-                {' — '}
+                {': '}
                 <span className="font-semibold text-foreground">
                   {linkedResult?.remainingSessions} session{linkedResult?.remainingSessions === 1 ? '' : 's'}
                 </span>{' '}

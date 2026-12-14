@@ -77,7 +77,7 @@ export function BookAgainPrompt() {
     : "Ready for your next session?";
 
   const subline = hasSessionCredits
-    ? `Use ${totalRemainingSessions === 1 ? "it" : "one"} to book your next session with ${firstName} — no payment needed.`
+    ? `Use ${totalRemainingSessions === 1 ? "it" : "one"} to book your next session with ${firstName}. No payment needed.`
     : hasReferralCredit
     ? `It'll come off the price automatically when you book with ${firstName}.`
     : weeksSinceLastSession >= 1

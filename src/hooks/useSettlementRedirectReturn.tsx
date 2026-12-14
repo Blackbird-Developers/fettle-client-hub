@@ -56,7 +56,7 @@ export function useSettlementRedirectReturn() {
 
         const receiptUrl: string | null = data?.receiptUrl ?? null;
         toast({
-          title: 'Session paid — thank you',
+          title: 'Session paid, thank you',
           action: receiptUrl ? (
             <ToastAction
               altText="View receipt"

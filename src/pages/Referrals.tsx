@@ -109,7 +109,7 @@ export default function Referrals() {
     if (navigator.share && link) {
       try {
         await navigator.share({
-          title: `Fettle — €${REFERRAL_REWARD} off your first session`,
+          title: `Fettle: €${REFERRAL_REWARD} off your first session`,
           text: shareMessage,
           url: link,
         });
@@ -151,7 +151,7 @@ export default function Referrals() {
           </h1>
         </div>
         <p className="text-muted-foreground">
-          Give €{REFERRAL_REWARD}, get €{REFERRAL_REWARD} — there's no limit on
+          Give €{REFERRAL_REWARD}, get €{REFERRAL_REWARD}. There's no limit on
           how much you can earn.
         </p>
       </div>

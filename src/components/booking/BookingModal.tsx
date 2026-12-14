@@ -497,7 +497,7 @@ export function BookingModal({
     const getSessionCategoryLabel = () => {
         switch (sessionCategory) {
             case 'couples':
-                return "Couple's Therapy";
+                return "Couples Therapy";
             case 'youth':
                 return 'Youth Therapy';
             case 'assessment':
@@ -880,7 +880,7 @@ export function BookingModal({
             setSelectedPackageId(link.package?.id ?? null);
             toast({
                 title: link.alreadyLinked ? 'Bundle found on your account' : 'Bundle linked to your account',
-                description: `${sessionsText} available. Press "Book Session" to use one for this booking — no payment needed.`,
+                description: `${sessionsText} available. Press "Book Session" to use one for this booking. No payment needed.`,
             });
         } catch {
             setCodeProblem(
@@ -1076,7 +1076,7 @@ export function BookingModal({
                 setStep('success');
                 toast({
                     title: 'Session Booked!',
-                    description: `Fully covered by your €${(referralBalanceCents / 100).toFixed(0)} referral credit — €0 to pay.`,
+                    description: `Fully covered by your €${(referralBalanceCents / 100).toFixed(0)} referral credit, so you pay €0.`,
                 });
                 return;
             }
@@ -1097,7 +1097,7 @@ export function BookingModal({
                         ? `${data.discountPercent}% off`
                         : `€${((data.discountAmount || 0) / 100).toFixed(2)} off`;
                     toast({
-                        title: `Coupon applied — ${offLabel}`,
+                        title: `Coupon applied: ${offLabel}`,
                         description: `You're paying €${((data.amount || 0) / 100).toFixed(2)} instead of €${((data.originalAmount || 0) / 100).toFixed(2)}.`,
                     });
                 } else if (data.couponRejected) {
@@ -1863,8 +1863,8 @@ export function BookingModal({
                                 <FileText className="h-4 w-4 text-primary mt-0.5 shrink-0" />
                                 <p className="text-xs text-muted-foreground">
                                     No GP referral needed. Have your diagnosis
-                                    report from your GP or psychologist ready —
-                                    it's what your psychiatrist reviews with
+                                    report from your GP or psychologist ready.
+                                    It's what your psychiatrist reviews with
                                     you.
                                 </p>
                             </div>
@@ -2066,8 +2066,8 @@ export function BookingModal({
                     <div className="space-y-4">
                         <p className="text-muted-foreground">
                             {selectedAssessment.external
-                                ? `Staged pricing with our partner ${selectedAssessment.external.partner} — you only pay for a stage when the clinical team confirms it's appropriate.`
-                                : 'You start with an initial consultation — later stages are arranged with the clinical team if recommended.'}
+                                ? `Staged pricing with our partner ${selectedAssessment.external.partner}: you only pay for a stage when the clinical team confirms it's appropriate.`
+                                : 'You start with an initial consultation. Later stages are arranged with the clinical team if recommended.'}
                         </p>
                         <div className="space-y-3">
                             {pricingScreeningType && (
@@ -2361,7 +2361,7 @@ export function BookingModal({
                         <p className="text-muted-foreground">
                             Available times for{' '}
                             {selectedDate &&
-                                format(selectedDate, 'EEEE, MMMM d')}
+                                format(selectedDate, 'EEEE d MMMM')}
                         </p>
                         {timesLoading ? (
                             <div className="grid grid-cols-3 gap-2">
@@ -2405,7 +2405,7 @@ export function BookingModal({
                                                 ) : (
                                                     format(
                                                         new Date(slot.time),
-                                                        'h:mm a'
+                                                        'h:mmaaa'
                                                     )
                                                 )}
                                             </Button>
@@ -2415,7 +2415,7 @@ export function BookingModal({
                                 {assigningTime && (
                                     <p className="text-center text-sm text-muted-foreground">
                                         Finding a therapist who is free at{' '}
-                                        {format(new Date(assigningTime), 'h:mm a')}…
+                                        {format(new Date(assigningTime), 'h:mmaaa')}…
                                     </p>
                                 )}
                             </>
@@ -2992,14 +2992,14 @@ export function BookingModal({
                                         {selectedTime &&
                                             format(
                                                 new Date(selectedTime),
-                                                'EEEE, MMMM d, yyyy'
+                                                'EEEE d MMMM yyyy'
                                             )}
                                     </p>
                                     <p className="text-sm text-muted-foreground">
                                         {selectedTime &&
                                             format(
                                                 new Date(selectedTime),
-                                                'h:mm a'
+                                                'h:mmaaa'
                                             )}
                                     </p>
                                 </div>
@@ -3317,7 +3317,7 @@ export function BookingModal({
                                                 <p className="text-sm text-muted-foreground">
                                                     {applyReferralCredit
                                                         ? newTotal === 0
-                                                            ? 'Covers the full price — €0 to pay'
+                                                            ? 'Covers the full price, so you pay €0'
                                                             : `You'll pay €${(newTotal / 100).toFixed(2)} instead of €${selectedTypeData.price}`
                                                         : 'Use your credit to reduce the price'}
                                                 </p>

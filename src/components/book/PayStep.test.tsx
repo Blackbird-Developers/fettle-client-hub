@@ -451,7 +451,7 @@ describe("Pay step", () => {
     });
     await walkToPay(user, /3-session bundle/);
     await user.click(await screen.findByRole("button", { name: /Pay €271\.50/ }));
-    expect(await screen.findByText("That time was just taken. Your bundle is saved — choose another time.")).toBeInTheDocument();
+    expect(await screen.findByText("That time was just taken. Your bundle is saved. Choose another time.")).toBeInTheDocument();
   });
 
   describe("Apple Pay / Google Pay buttons", () => {

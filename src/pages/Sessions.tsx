@@ -226,11 +226,11 @@ function AcuitySessionCard({
               <div className="flex flex-wrap gap-2 sm:gap-4 text-xs sm:text-sm text-muted-foreground mt-3">
                 <span className="flex items-center gap-1">
                   <Calendar className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
-                  {format(dateTime, 'MMM d, yyyy')}
+                  {format(dateTime, 'd MMM yyyy')}
                 </span>
                 <span className="flex items-center gap-1">
                   <Clock className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
-                  {format(dateTime, 'h:mm a')}
+                  {format(dateTime, 'h:mmaaa')}
                 </span>
                 <span className="flex items-center gap-1">
                   {/* All Fettle sessions are online */}
@@ -386,8 +386,8 @@ function AcuitySessionCard({
               <p>
                 Are you sure you want to cancel your session with{' '}
                 <span className="font-medium text-foreground">{appointment.calendar}</span> on{' '}
-                <span className="font-medium text-foreground">{format(dateTime, 'MMMM d, yyyy')}</span> at{' '}
-                <span className="font-medium text-foreground">{format(dateTime, 'h:mm a')}</span>?
+                <span className="font-medium text-foreground">{format(dateTime, 'd MMMM yyyy')}</span> at{' '}
+                <span className="font-medium text-foreground">{format(dateTime, 'h:mmaaa')}</span>?
               </p>
               <p className="text-sm bg-success/10 text-success p-3 rounded-lg">
                 💰 If you paid for this session, you'll receive a full refund to your original payment method.
@@ -420,7 +420,7 @@ function AcuitySessionCard({
           onOpenChange={setShowReviewDialog}
           appointmentId={appointment.id}
           therapistName={appointment.calendar}
-          sessionLabel={format(dateTime, 'MMMM d, yyyy')}
+          sessionLabel={format(dateTime, 'd MMMM yyyy')}
           existingReview={review}
           onSubmitted={onReviewSubmitted}
         />

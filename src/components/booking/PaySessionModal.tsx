@@ -186,7 +186,7 @@ export function PaySessionModal({ session, open, onOpenChange }: PaySessionModal
             title: 'Payment processing',
             description: "Your payment is being processed. We'll confirm once it clears.",
           }
-        : { title: 'Session paid — thank you' }
+        : { title: 'Session paid, thank you' }
     );
   };
 
@@ -315,7 +315,7 @@ export function PaySessionModal({ session, open, onOpenChange }: PaySessionModal
             </div>
             <div className="space-y-1">
               <h3 className="font-semibold text-lg">
-                {pending || processing ? 'Payment received' : 'Session paid — thank you'}
+                {pending || processing ? 'Payment received' : 'Session paid, thank you'}
               </h3>
               <p className="text-sm text-muted-foreground">
                 {pending
