@@ -10,10 +10,11 @@ import { OAUTH_SIGNUP_KEY } from "@/lib/oauthSignup";
 const signUp = vi.hoisted(() => vi.fn());
 const signInWithGoogle = vi.hoisted(() => vi.fn());
 const from = vi.hoisted(() => vi.fn());
+const resend = vi.hoisted(() => vi.fn());
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({ signUp, signInWithGoogle, user: null }),
 }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { from } }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { from, auth: { resend } } }));
 
 async function fillAndSubmit({ marketing }: { marketing: boolean }) {
   const user = userEvent.setup();
@@ -35,6 +36,7 @@ beforeEach(() => {
   signUp.mockReset().mockResolvedValue({ error: null });
   signInWithGoogle.mockReset().mockResolvedValue({ error: null });
   from.mockReset();
+  resend.mockReset().mockResolvedValue({ data: {}, error: null });
   localStorage.clear();
 });
 
@@ -118,5 +120,16 @@ describe("Signup with Google", () => {
 
     expect(signInWithGoogle).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem(OAUTH_SIGNUP_KEY)).toBeNull();
+  });
+});
+
+describe("Signup 'Check your email' screen", () => {
+  it("can send the verification email again", async () => {
+    await fillAndSubmit({ marketing: false });
+    await userEvent.click(await screen.findByRole("button", { name: /Send the email again/ }));
+
+    expect(resend).toHaveBeenCalledWith(expect.objectContaining({ type: "signup", email: "sarah.test@example.com" }));
+    expect(await screen.findByText(/Sent to sarah.test@example.com/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Use a different email" })).toBeInTheDocument();
   });
 });
