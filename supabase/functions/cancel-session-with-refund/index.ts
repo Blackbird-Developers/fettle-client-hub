@@ -199,7 +199,7 @@ serve(async (req) => {
     const message = refundProcessed
       ? `Session cancelled and €${(refundAmount / 100).toFixed(2)} refunded`
       : refundPending
-        ? "Session cancelled. Your refund is being processed — please contact hello@fettle.ie if it doesn't appear shortly."
+        ? "Session cancelled. Your refund is being processed. Please contact hello@fettle.ie if it doesn't appear shortly."
         : "Session cancelled (no payment found to refund)";
 
     return new Response(JSON.stringify({

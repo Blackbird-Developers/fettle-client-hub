@@ -132,7 +132,7 @@ serve(async (req) => {
         return { ok: false, response: json({ error: "This session doesn't belong to your account." }, 403) };
       }
       if (appt.canceled === true) {
-        return { ok: false, response: json({ error: "This session has been cancelled — there's nothing to pay." }, 400) };
+        return { ok: false, response: json({ error: "This session has been cancelled, so there's nothing to pay." }, 400) };
       }
       // Adult sessions BOOKED before the 26 Aug 2026 price rise are honoured
       // at the old €85 rate; on/after pay €95 (Art, 23 Sep 2026). Mirrors
