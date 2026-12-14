@@ -1,6 +1,9 @@
 // Pure logic for the resend-webhook edge function: checking Resend's webhook
-// signature and turning an event into the email_sends update. Web Crypto only,
-// so it runs in the edge function and under Vitest (logic.test.ts).
+// signature and turning an event into the update for its email_sends or
+// hub_email_sends row. Web Crypto only, so it runs in the edge function and
+// under Vitest (logic.test.ts).
+
+import { HUB_TYPE_TAG } from "../_shared/hubEmailCore.ts";
 //
 // Resend signs webhooks with Svix: the signed content is
 // "<svix-id>.<svix-timestamp>.<raw body>", HMAC-SHA256 with the base64 part
@@ -117,4 +120,46 @@ export function eventEffect(type: string, at: string, current: SendRecord): Even
     default:
       return { update: {}, suppress: null };
   }
+}
+
+/** The events that change a row. */
+export const RECORDED_EVENTS = new Set([
+  "email.delivered",
+  "email.opened",
+  "email.clicked",
+  "email.bounced",
+  "email.complained",
+]);
+
+/**
+ * The hub email type an event's tags name, if any. Resend sends tags as
+ * { name: value }; a list of { name, value } is accepted too.
+ */
+export function hubTypeFromTags(tags: unknown): string | null {
+  if (Array.isArray(tags)) {
+    const tag = tags.find((item) => item && typeof item === "object" && item.name === HUB_TYPE_TAG);
+    return typeof tag?.value === "string" && tag.value ? tag.value : null;
+  }
+  if (tags && typeof tags === "object") {
+    const value = (tags as Record<string, unknown>)[HUB_TYPE_TAG];
+    return typeof value === "string" && value ? value : null;
+  }
+  return null;
+}
+
+/** How long Resend is asked to retry an event whose row isn't written yet. */
+export const MISSING_ROW_RETRY_SECONDS = 10 * 60;
+
+/**
+ * An event can arrive a moment before the sending function has written its
+ * hub_email_sends row. For a hub email (tagged) and an event that would
+ * change the row, answer "try again" so Resend retries, but only while the
+ * event is fresh: after that the row was never written and the event is let
+ * go.
+ */
+export function shouldRetryMissingRow(eventType: string, tags: unknown, eventAt: string, nowMs: number): boolean {
+  if (!RECORDED_EVENTS.has(eventType) || !hubTypeFromTags(tags)) return false;
+  const at = Date.parse(eventAt);
+  if (!Number.isFinite(at)) return false;
+  return nowMs - at < MISSING_ROW_RETRY_SECONDS * 1000;
 }

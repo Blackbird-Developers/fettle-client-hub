@@ -1,5 +1,8 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { HUB_EMAIL_TYPES } from "../../supabase/functions/_shared/emailTypes.ts";
+import { classifySubject } from "../../supabase/functions/admin-hub-emails/logic.ts";
 import { HUB_EMAILS, filterHubEmails, findHubEmail, sortedHubEmails } from "./hubEmails";
 
 const copyOf = (email: (typeof HUB_EMAILS)[number]) =>
@@ -92,5 +95,50 @@ describe("sortedHubEmails", () => {
     expect(statuses.slice(0, firstNot("live")).every((s) => s === "live")).toBe(true);
     expect(statuses.slice(-4)).toEqual(["unused", "unused", "unused", "unused"]);
     expect(statuses.indexOf("supabase")).toBeLessThan(statuses.indexOf("off"));
+  });
+});
+
+describe("hub email tracking", () => {
+  const functionsDir = resolve(process.cwd(), "supabase/functions");
+  const sentTypes = new Set<string>();
+  for (const name of readdirSync(functionsDir)) {
+    const file = resolve(functionsDir, name, "index.ts");
+    if (!existsSync(file)) continue;
+    for (const match of readFileSync(file, "utf8").matchAll(/sendHubEmail\(\s*[\w.]+,\s*["'](\w+)["']/g)) {
+      sentTypes.add(match[1]);
+    }
+  }
+
+  it("records every email the hub sends, apart from portal invites (already in email_sends)", () => {
+    const live = HUB_EMAILS.filter((email) => email.status === "live" && !email.id.startsWith("portal_invite_")).map(
+      (email) => email.id
+    );
+    expect([...sentTypes].sort()).toEqual([...live].sort());
+  });
+
+  it("only sends through Resend from the shared helper, except portal invites and emails nothing sends", () => {
+    const allowed = new Set([
+      "portal-adoption-emails",
+      "unpaid-session-reminders", // its [TEST] template send only
+      "send-booking-confirmation",
+      "send-package-confirmation",
+      "send-monthly-credit-summary",
+      "session-reminders",
+    ]);
+    const direct = readdirSync(functionsDir).filter((name) => {
+      const file = resolve(functionsDir, name, "index.ts");
+      if (!existsSync(file) || allowed.has(name)) return false;
+      const source = readFileSync(file, "utf8");
+      return /api\.resend\.com\/emails["'`]|\.emails\.send\(/.test(source);
+    });
+    expect(direct).toEqual([]);
+  });
+
+  it("recognises every live email's subject when bringing in Resend's history", () => {
+    for (const email of HUB_EMAILS) {
+      if (email.status !== "live" || !email.render) continue;
+      const expected = email.id === "booking_confirmed_referral" ? "booking_confirmed_card" : email.id;
+      expect(classifySubject(email.render().subject), email.id).toBe(expected);
+    }
   });
 });

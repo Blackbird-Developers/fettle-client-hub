@@ -22,6 +22,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import { isMachineRequest } from "../_shared/auth.ts";
+import { sendHubEmail } from "../_shared/hubEmail.ts";
 import {
   MAX_REPLIES_IN_EMAIL,
   MAX_REPLY_AGE_MS,
@@ -115,25 +116,16 @@ serve(async (req) => {
         chatUrl: `${website}/?fettle-chat=open`,
         replyTo,
       });
-      let ok = false;
-      try {
-        const resp = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            from: "Fettle <noreply@notifications.fettle.ie>",
-            to: [c.visitor_email],
-            reply_to: replyTo,
-            subject: mail.subject,
-            html: mail.html,
-            text: mail.text,
-          }),
-        });
-        ok = resp.ok;
-        if (!ok) console.error("chat-reply-emails: send failed:", resp.status);
-      } catch {
-        console.error("chat-reply-emails: send failed");
-      }
+      const result = await sendHubEmail(apiKey, "chat_reply", {
+        from: "Fettle <noreply@notifications.fettle.ie>",
+        to: [c.visitor_email],
+        replyTo,
+        subject: mail.subject,
+        html: mail.html,
+        text: mail.text,
+      });
+      const ok = result.ok;
+      if (!ok) console.error("chat-reply-emails: send failed:", result.status);
 
       if (!ok) {
         failed++;

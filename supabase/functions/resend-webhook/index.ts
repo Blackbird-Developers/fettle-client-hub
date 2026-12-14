@@ -1,20 +1,23 @@
-// resend-webhook — records what happened to each portal-adoption email
-// (delivered, opened, clicked, bounced, complained) on its email_sends row,
-// and suppresses addresses that bounce or report spam.
+// resend-webhook — records what happened to each email the hub sends
+// (delivered, opened, clicked, bounced, complained): portal invites on their
+// email_sends row, every other hub email on its hub_email_sends row. Portal
+// invite addresses that bounce or report spam are suppressed from marketing.
 //
 // Resend calls this server-to-server and can't present a Supabase JWT;
 // config.toml disables gateway JWT verification, and every request must carry
 // a valid Svix signature made with RESEND_WEBHOOK_SECRET (the "whsec_…"
 // signing secret shown when the webhook is added in Resend).
 //
-// Events for other emails (booking confirmations, reminders, …) have no
-// email_sends row and are acknowledged and ignored.
+// The sending function writes its hub_email_sends row just after Resend
+// accepts the email, so an event can arrive first: for a tagged hub email the
+// webhook then answers 503 for a few minutes and Resend retries. Events for
+// anything else are acknowledged and ignored.
 //
 // PRIVACY: logs carry event types and counts only.
 
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
-import { eventEffect, verifySvixSignature } from "./logic.ts";
+import { eventEffect, shouldRetryMissingRow, verifySvixSignature } from "./logic.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -60,7 +63,29 @@ serve(async (req) => {
       .eq("resend_message_id", messageId)
       .maybeSingle();
     if (error) throw new Error(`Failed to read email_sends: ${error.message}`);
-    if (!row) return json({ ignored: true });
+    if (!row) {
+      // Every other hub email. No suppression here: these are service emails,
+      // and their rows hold no address.
+      const { data: hubRow, error: hubError } = await admin
+        .from("hub_email_sends")
+        .select("id, delivered_at, opened_at, first_clicked_at, click_count, bounced_at, complained_at")
+        .eq("resend_id", messageId)
+        .maybeSingle();
+      if (hubError) throw new Error(`Failed to read hub_email_sends: ${hubError.code ?? "unknown"}`);
+      if (!hubRow) {
+        if (shouldRetryMissingRow(type, event?.data?.tags, at, Date.now())) {
+          return json({ retry: true }, 503);
+        }
+        return json({ ignored: true });
+      }
+      const hubEffect = eventEffect(type, at, hubRow);
+      if (Object.keys(hubEffect.update).length > 0) {
+        const { error: hubUpdateError } = await admin.from("hub_email_sends").update(hubEffect.update).eq("id", hubRow.id);
+        if (hubUpdateError) throw new Error(`Failed to update hub_email_sends: ${hubUpdateError.code ?? "unknown"}`);
+      }
+      console.log("resend-webhook recorded", { type, hub: true });
+      return json({ ok: true });
+    }
 
     const effect = eventEffect(type, at, row);
     if (Object.keys(effect.update).length > 0) {

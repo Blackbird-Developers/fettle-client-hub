@@ -6,6 +6,7 @@ import { lookUpSessionPrice } from "../_shared/sessionPrice.ts";
 import { claimOnce, findOwnAppointmentAt } from "../_shared/bookingRetry.ts";
 import { CLINICAL_CARD_ONLY_MESSAGE, isClinicalTypeName } from "../_shared/clinical.ts";
 import { sendPushToEmail, sessionLink } from "../_shared/push.ts";
+import { sendHubEmail } from "../_shared/hubEmail.ts";
 
 // ============================================================================
 // book-with-credit — book a session that is FULLY covered by referral credit
@@ -217,17 +218,14 @@ serve(async (req) => {
           timeLabel,
           payment: { kind: "referral" as const },
         };
-        await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: { "Authorization": `Bearer ${resendApiKey}`, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            from: "Fettle <noreply@notifications.fettle.ie>",
-            to: [email],
-            subject: bookingConfirmedSubject(emailInput.sessionType, fDate),
-            html: bookingConfirmationHtml(emailInput),
-            text: bookingConfirmationText(emailInput),
-          }),
+        const sent = await sendHubEmail(resendApiKey, "booking_confirmed_referral", {
+          from: "Fettle <noreply@notifications.fettle.ie>",
+          to: [email],
+          subject: bookingConfirmedSubject(emailInput.sessionType, fDate),
+          html: bookingConfirmationHtml(emailInput),
+          text: bookingConfirmationText(emailInput),
         });
+        if (!sent.ok) logStep("Email send failed (non-fatal)", { status: sent.status });
       } catch (e) { logStep("Email send failed (non-fatal)", { error: String(e) }); }
     }
 

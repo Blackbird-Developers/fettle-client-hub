@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
-import { Resend } from "https://esm.sh/resend@2.0.0";
 import { bookingConfirmationHtml, bookingConfirmationText, creditUsedSubject, formatSessionWhen } from "../_shared/bookingConfirmationEmail.ts";
 import { isServiceRoleRequest } from "../_shared/serviceAuth.ts";
+import { sendHubEmail } from "../_shared/hubEmail.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -49,7 +49,6 @@ serve(async (req) => {
       throw new Error("RESEND_API_KEY not configured");
     }
 
-    const resend = new Resend(resendApiKey);
     const body: CreditUsedRequest = await req.json();
 
     const {
@@ -66,7 +65,7 @@ serve(async (req) => {
       sessionType,
     } = body;
 
-    logStep("Sending credit used confirmation", { email, remainingSessions });
+    logStep("Sending credit used confirmation", { remainingSessions });
 
     const when = datetime ? formatSessionWhen(datetime, timezone) : { dateLabel: sessionDate, timeLabel: sessionTime };
     const emailInput = {
@@ -78,7 +77,7 @@ serve(async (req) => {
       payment: { kind: "bundle" as const, packageName, remainingSessions, totalSessions },
     };
 
-    await resend.emails.send({
+    const sent = await sendHubEmail(resendApiKey, "booking_confirmed_bundle", {
       from: "Fettle <noreply@notifications.fettle.ie>",
       to: [email],
       subject: creditUsedSubject(remainingSessions),
@@ -86,7 +85,8 @@ serve(async (req) => {
       text: bookingConfirmationText(emailInput),
     });
 
-    logStep("Email sent successfully");
+    if (sent.ok) logStep("Email sent successfully");
+    else logStep("Email failed", { status: sent.status });
 
     return new Response(JSON.stringify({ success: true }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },

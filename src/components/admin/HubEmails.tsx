@@ -1,8 +1,22 @@
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { type HubEmailCoverage, useHubEmailCoverage, useHubEmailStats, useImportHubEmails } from "@/hooks/useHubEmailStats";
+import { formatDate } from "@/lib/customerInsights";
+import {
+  EMPTY_STATS,
+  type HubEmailStats,
+  STATS_PERIODS,
+  type StatsPeriod,
+  formatCount,
+  percent,
+  statsByType,
+  sumStats,
+} from "@/lib/hubEmailStats";
 import { cn } from "@/lib/utils";
 import {
   AUDIENCE_LABELS,
@@ -18,8 +32,10 @@ import {
 } from "@/lib/hubEmails";
 
 // Admin > Email > Hub emails: every email the hub sends itself, who gets it,
-// what sends it, and its wording rendered with made-up sample data (the
-// catalogue and sample data are in src/lib/hubEmails.ts). Read-only.
+// what sends it, how many went out and what happened to them, and its wording
+// rendered with made-up sample data (the catalogue and sample data are in
+// src/lib/hubEmails.ts; figures from admin_hub_email_stats). Read-only, apart
+// from bringing in Resend's last 30 days once.
 // The chosen email is kept in the URL (?email=<id>), so a link can point at one.
 
 const FILTERS: { key: AudienceFilter; label: string }[] = [
@@ -43,14 +59,20 @@ function StatusBadge({ email }: { email: HubEmail }) {
 /** Emails that go out today, from the hub or from Supabase. */
 const goesOut = (email: HubEmail) => email.status === "live" || email.status === "supabase";
 
+/** Emails the hub sends (or can send) itself, so it has figures for them. */
+const hasFigures = (email: HubEmail) => email.status === "live" || email.status === "off";
+
 function EmailList({
   emails,
   selectedId,
   onSelect,
+  sentCounts,
 }: {
   emails: HubEmail[];
   selectedId: string | undefined;
   onSelect: (id: string) => void;
+  /** Sends in the chosen period, by email id; null while there are no figures. */
+  sentCounts: Map<string, number> | null;
 }) {
   // By topic, then everything that doesn't go out in a group of its own.
   type ListGroup = { key: HubEmailGroup | "not-sent"; label: string; items: HubEmail[] };
@@ -92,6 +114,11 @@ function EmailList({
                       <span className={cn("text-sm font-medium", selected && "text-primary")}>{email.name}</span>
                       {/* In the Not sent group, only "Switched off" needs saying. */}
                       {email.status !== "unused" && <StatusBadge email={email} />}
+                      {email.status === "live" && sentCounts?.has(email.id) && (
+                        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                          {formatCount(sentCounts.get(email.id) ?? 0)} sent
+                        </span>
+                      )}
                     </span>
                     <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                       {AUDIENCE_LABELS[email.audience]} · {email.subjectPattern}
@@ -113,6 +140,93 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
       <dt className="text-xs font-medium text-muted-foreground sm:pt-0.5">{label}</dt>
       <dd className="text-sm">{children}</dd>
     </div>
+  );
+}
+
+function Figure({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <div className="rounded-md border bg-muted/30 px-3 py-2">
+      <p className="text-lg font-semibold tabular-nums">{value}</p>
+      <p className="text-xs text-muted-foreground">{label}</p>
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
+export type FiguresState =
+  | { kind: "loading" }
+  | { kind: "error" }
+  | { kind: "ready"; stats: HubEmailStats | undefined; started: boolean };
+
+function EmailFigures({
+  email,
+  periodLabel,
+  state,
+  coverage,
+}: {
+  email: HubEmail;
+  periodLabel: string;
+  state: FiguresState;
+  coverage: HubEmailCoverage | undefined;
+}) {
+  if (email.status === "supabase") {
+    return <p className="text-sm text-muted-foreground">Supabase sends this one, so the hub has no figures for it.</p>;
+  }
+  if (!hasFigures(email)) return null;
+  if (state.kind === "loading") return <p className="text-sm text-muted-foreground">Loading figures…</p>;
+  if (state.kind === "error") return <p className="text-sm text-muted-foreground">Figures aren't available yet.</p>;
+
+  const portalInvite = email.id.startsWith("portal_invite_");
+  const s = state.stats ?? EMPTY_STATS;
+  if (!portalInvite && !state.started && s.sent === 0) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        No figures yet. Each send is counted from the day recording starts.
+      </p>
+    );
+  }
+
+  return (
+    <section aria-label="Figures" className="space-y-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-sm font-medium">{periodLabel}</h3>
+        {s.lastSent && <p className="text-xs text-muted-foreground">Last sent {formatDate(s.lastSent)}</p>}
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+        <Figure
+          label="Sent"
+          value={formatCount(s.sent)}
+          hint={s.recipients > 0 ? `to ${formatCount(s.recipients)} ${s.recipients === 1 ? "person" : "people"}` : undefined}
+        />
+        <Figure label="Delivered" value={percent(s.delivered, s.sent)} hint={formatCount(s.delivered)} />
+        <Figure label="Opened" value={percent(s.opened, s.delivered)} hint={formatCount(s.opened)} />
+        <Figure label="Clicked" value={percent(s.clicked, s.delivered)} hint={formatCount(s.clicked)} />
+        <Figure label="Bounced" value={formatCount(s.bounced)} />
+        <Figure label="Marked as spam" value={formatCount(s.complained)} />
+      </div>
+      <ul className="space-y-1 text-xs text-muted-foreground">
+        <li>
+          Opened and clicked are shares of delivered emails. Opens are a guide only: some email apps load images by
+          themselves, and others block them.
+        </li>
+        {s.failed > 0 && (
+          <li>
+            {s.failed === 1
+              ? "1 more wasn't sent: Resend refused it or couldn't be reached."
+              : `${formatCount(s.failed)} more weren't sent: Resend refused them or couldn't be reached.`}
+          </li>
+        )}
+        {s.imported > 0 && (
+          <li>
+            {formatCount(s.imported)} of these came from Resend's history, which keeps only each email's last status.
+          </li>
+        )}
+        {s.imported > 0 && email.id === "booking_confirmed_card" && (
+          <li>Booking confirmations from Resend's history all count here, as card and referral credit ones share a subject.</li>
+        )}
+        {portalInvite && coverage?.portalSince && <li>Counted since {formatDate(coverage.portalSince)}.</li>}
+      </ul>
+    </section>
   );
 }
 
@@ -146,7 +260,17 @@ function EmailFrame({ html, width, title }: { html: string; width: "full" | "pho
   );
 }
 
-function EmailDetail({ email }: { email: HubEmail }) {
+function EmailDetail({
+  email,
+  periodLabel,
+  figures,
+  coverage,
+}: {
+  email: HubEmail;
+  periodLabel: string;
+  figures: FiguresState;
+  coverage: HubEmailCoverage | undefined;
+}) {
   const rendered = useMemo(() => email.render?.(), [email]);
   const [mode, setMode] = useState<PreviewMode>("email");
   const showMode = mode === "text" && !rendered?.text ? "email" : mode;
@@ -163,6 +287,7 @@ function EmailDetail({ email }: { email: HubEmail }) {
         </div>
       </CardHeader>
       <CardContent className="space-y-6">
+        <EmailFigures email={email} periodLabel={periodLabel} state={figures} coverage={coverage} />
         <dl className="space-y-3">
           <Fact label="Subject">{rendered ? rendered.subject : email.subjectPattern}</Fact>
           {rendered && rendered.subject !== email.subjectPattern && (
@@ -238,14 +363,118 @@ function EmailDetail({ email }: { email: HubEmail }) {
   );
 }
 
+/** What the figures cover, in a sentence. */
+function coverageText(coverage: HubEmailCoverage): string {
+  const { hubSince, liveSince, imported } = coverage;
+  if (!hubSince) return "Each hub email is counted from the day recording starts.";
+  if (imported > 0 && liveSince && liveSince > hubSince) {
+    return `Counting since ${formatDate(hubSince)}. Until ${formatDate(liveSince)} the figures come from Resend's history, which keeps only each email's last status.`;
+  }
+  return `Counting since ${formatDate(hubSince)}.`;
+}
+
+function FiguresBar({
+  period,
+  onPeriod,
+  emails,
+  byType,
+  statsState,
+  coverage,
+}: {
+  period: StatsPeriod;
+  onPeriod: (period: StatsPeriod) => void;
+  emails: HubEmail[];
+  byType: Map<string, HubEmailStats>;
+  statsState: "loading" | "error" | "ready";
+  coverage: HubEmailCoverage | undefined;
+}) {
+  const importer = useImportHubEmails();
+  const label = STATS_PERIODS.find((p) => p.key === period)?.label ?? "";
+  const total = sumStats(emails.filter(hasFigures).map((email) => byType.get(email.id) ?? EMPTY_STATS));
+  // Only once live recording has started, so the import and the live figures meet.
+  const canImport = statsState === "ready" && !!coverage?.liveSince && coverage.imported === 0;
+
+  let summary: string;
+  if (statsState === "loading") summary = "Loading figures…";
+  else if (statsState === "error") summary = "Figures aren't available yet.";
+  else if (!emails.some(hasFigures)) summary = "Nothing here is sent by the hub, so there are no figures.";
+  else
+    summary = `${label}: ${formatCount(total.sent)} sent, ${percent(total.delivered, total.sent)} delivered, ${percent(
+      total.opened,
+      total.delivered
+    )} opened, ${percent(total.clicked, total.delivered)} clicked.`;
+
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-3 rounded-md border bg-muted/20 px-4 py-3">
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="text-sm font-medium">{summary}</p>
+        {coverage && statsState === "ready" && <p className="text-xs text-muted-foreground">{coverageText(coverage)}</p>}
+        {importer.isSuccess && (
+          <p className="text-xs text-muted-foreground" role="status">
+            Brought in {formatCount(importer.data.recorded)} emails from Resend.
+            {importer.data.unrecognised > 0 &&
+              ` ${formatCount(importer.data.unrecognised)} from the hub's address didn't match an email on this page.`}
+          </p>
+        )}
+        {importer.isError && (
+          <p className="text-xs text-destructive" role="alert">
+            Couldn't bring them in: {importer.error.message}
+          </p>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {canImport && (
+          <Button variant="outline" size="sm" onClick={() => importer.mutate()} disabled={importer.isPending}>
+            {importer.isPending ? "Bringing them in…" : "Bring in Resend's last 30 days"}
+          </Button>
+        )}
+        <Select value={period} onValueChange={(value) => onPeriod(value as StatsPeriod)}>
+          <SelectTrigger className="h-9 w-40" aria-label="Period">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {STATS_PERIODS.map((p) => (
+              <SelectItem key={p.key} value={p.key}>
+                {p.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+    </div>
+  );
+}
+
 export function HubEmails() {
   const [params, setParams] = useSearchParams();
   const [filter, setFilter] = useState<AudienceFilter>("all");
+  const [period, setPeriod] = useState<StatsPeriod>("30d");
   const all = useMemo(() => sortedHubEmails(), []);
   const shown = filterHubEmails(filter, all);
   const chosen = findHubEmail(params.get("email"));
   const selected = chosen && shown.includes(chosen) ? chosen : shown[0];
   const sending = all.filter((email) => email.status === "live").length;
+
+  const stats = useHubEmailStats(period);
+  const coverage = useHubEmailCoverage();
+  const byType = useMemo(() => statsByType(stats.data ?? []), [stats.data]);
+  const statsState: "loading" | "error" | "ready" = stats.isError ? "error" : stats.data ? "ready" : "loading";
+  const started = !!coverage.data?.hubSince;
+  const sentCounts = useMemo(() => {
+    if (statsState !== "ready") return null;
+    const counts = new Map<string, number>();
+    for (const email of all) {
+      const sent = byType.get(email.id)?.sent ?? 0;
+      // Before recording starts, a row of zeros would only mislead.
+      if (sent > 0 || started || email.id.startsWith("portal_invite_")) counts.set(email.id, sent);
+    }
+    return counts;
+  }, [all, byType, started, statsState]);
+  const periodLabel = STATS_PERIODS.find((p) => p.key === period)?.label ?? "";
+  const figures: FiguresState =
+    statsState === "ready"
+      ? { kind: "ready", stats: selected ? byType.get(selected.id) : undefined, started }
+      : { kind: statsState };
 
   const select = (id: string) => {
     const next = new URLSearchParams(params);
@@ -277,11 +506,33 @@ export function HubEmails() {
         </ToggleGroup>
       </div>
 
+      <FiguresBar
+        period={period}
+        onPeriod={setPeriod}
+        emails={shown}
+        byType={byType}
+        statsState={statsState}
+        coverage={coverage.data}
+      />
+
       <div className="grid gap-6 lg:grid-cols-[18rem_1fr] xl:grid-cols-[20rem_1fr]">
         <div className="lg:sticky lg:top-4 lg:self-start">
-          <EmailList emails={shown} selectedId={selected?.id} onSelect={select} />
+          <EmailList
+            emails={shown}
+            selectedId={selected?.id}
+            onSelect={select}
+            sentCounts={sentCounts}
+          />
         </div>
-        {selected && <EmailDetail key={selected.id} email={selected} />}
+        {selected && (
+          <EmailDetail
+            key={selected.id}
+            email={selected}
+            periodLabel={periodLabel}
+            figures={figures}
+            coverage={coverage.data}
+          />
+        )}
       </div>
     </div>
   );

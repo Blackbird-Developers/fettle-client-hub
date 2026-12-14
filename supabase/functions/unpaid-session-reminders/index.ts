@@ -5,6 +5,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import { sendPushToEmail, sessionLink } from "../_shared/push.ts";
 import { formatSessionWhen } from "../_shared/bookingConfirmationEmail.ts";
 import { type DueSession, paymentReminderSubject, reminderEmailHtml } from "./templates.ts";
+import { sendHubEmail } from "../_shared/hubEmail.ts";
 
 // unpaid-session-reminders — daily payment nudges for upcoming unpaid sessions,
 // 4/3/2/1 days before the appointment.
@@ -293,12 +294,14 @@ serve(async (req) => {
     for (const [email, sessions] of byEmail) {
       try {
         const plural = sessions.length > 1;
-        await resend.emails.send({
+        const result = await sendHubEmail(resendKey, "payment_reminder", {
           from: "Fettle <noreply@notifications.fettle.ie>",
           to: [email],
           subject: paymentReminderSubject(sessions.length),
           html: reminderEmailHtml(sessions[0].firstName, sessions),
         });
+        // Not marked as sent, so a later run can try again.
+        if (!result.ok) throw new Error(`Resend refused the email (${result.status})`);
         sent++;
         const stamp = now.toISOString();
         for (const s of sessions) sentLog[`${s.id}:${s.daysBefore}`] = stamp;

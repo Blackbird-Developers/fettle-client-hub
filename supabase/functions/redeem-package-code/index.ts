@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import { requireSupportedAppVersion } from "../_shared/appVersion.ts";
 import { refusalEmailHtml, refusalEmailRows, refusalTitle } from "./templates.ts";
+import { sendHubEmail } from "../_shared/hubEmail.ts";
 
 // Link an Acuity session-bundle certificate code (e.g. "704E3907") to the
 // signed-in client's hub account.
@@ -132,19 +133,15 @@ async function emailStaffAboutRefusal(
   const html = refusalEmailHtml(
     refusalEmailRows({ who, userEmail: n.userEmail, code: n.code, reason: n.reason, message: n.message, details: n.details }),
   );
-  const resp = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      from: "Fettle Hub <noreply@notifications.fettle.ie>",
-      to: STAFF_ALERT_EMAILS,
-      reply_to: n.userEmail,
-      subject: title,
-      html,
-    }),
+  const sent = await sendHubEmail(apiKey, "bundle_code_refused", {
+    from: "Fettle Hub <noreply@notifications.fettle.ie>",
+    to: STAFF_ALERT_EMAILS,
+    replyTo: n.userEmail,
+    subject: title,
+    html,
   });
-  if (!resp.ok) {
-    logStep("Staff email failed", { status: resp.status, body: (await resp.text()).slice(0, 200) });
+  if (!sent.ok) {
+    logStep("Staff email failed", { status: sent.status });
   }
 }
 

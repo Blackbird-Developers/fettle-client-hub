@@ -604,6 +604,63 @@ export type Database = {
         }
         Relationships: []
       }
+      hub_email_sends: {
+        Row: {
+          bounced_at: string | null
+          click_count: number
+          complained_at: string | null
+          created_at: string
+          delivered_at: string | null
+          email_type: string
+          error: string | null
+          first_clicked_at: string | null
+          id: string
+          opened_at: string | null
+          recipient_count: number
+          recipient_hash: string | null
+          resend_id: string | null
+          sent_at: string
+          source: string
+          status: string
+        }
+        Insert: {
+          bounced_at?: string | null
+          click_count?: number
+          complained_at?: string | null
+          created_at?: string
+          delivered_at?: string | null
+          email_type: string
+          error?: string | null
+          first_clicked_at?: string | null
+          id?: string
+          opened_at?: string | null
+          recipient_count?: number
+          recipient_hash?: string | null
+          resend_id?: string | null
+          sent_at?: string
+          source?: string
+          status?: string
+        }
+        Update: {
+          bounced_at?: string | null
+          click_count?: number
+          complained_at?: string | null
+          created_at?: string
+          delivered_at?: string | null
+          email_type?: string
+          error?: string | null
+          first_clicked_at?: string | null
+          id?: string
+          opened_at?: string | null
+          recipient_count?: number
+          recipient_hash?: string | null
+          resend_id?: string | null
+          sent_at?: string
+          source?: string
+          status?: string
+        }
+        Relationships: []
+      }
       hub_feedback: {
         Row: {
           category: string
@@ -1097,6 +1154,31 @@ export type Database = {
       admin_activity_actors: {
         Args: Record<PropertyKey, never>
         Returns: { actor_email: string }[]
+      }
+      admin_hub_email_stats: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          email_type: string
+          sent: number
+          failed: number
+          delivered: number
+          opened: number
+          clicked: number
+          bounced: number
+          complained: number
+          recipients: number
+          imported: number
+          last_sent: string | null
+        }[]
+      }
+      admin_hub_email_coverage: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          hub_since: string | null
+          live_since: string | null
+          imported: number
+          portal_since: string | null
+        }[]
       }
       admin_activity_summary: {
         Args: { p_from: string; p_to: string }

@@ -127,7 +127,7 @@ const EMAIL_SUBSECTIONS: AdminSubsection[] = [
     name: "Hub emails",
     href: "/admin/email/hub",
     description:
-      "Every email the hub sends itself: who gets it, what sends it and what it says, shown with made-up sample data.",
+      "Every email the hub sends itself: who gets it, how many went out and what happened to them, and what it says, shown with made-up sample data.",
   },
   {
     id: "flows",

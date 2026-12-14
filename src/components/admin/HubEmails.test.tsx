@@ -2,8 +2,51 @@
 import "@/test/setupDom";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { HubEmailCoverage } from "@/hooks/useHubEmailStats";
+import type { HubEmailStatsRow } from "@/lib/hubEmailStats";
 import { HubEmails } from "./HubEmails";
+
+// Made-up figures; the hooks are replaced so nothing is fetched.
+const figures = vi.hoisted(() => ({
+  stats: { data: undefined as HubEmailStatsRow[] | undefined, isError: false },
+  coverage: { data: undefined as HubEmailCoverage | undefined },
+  importer: { mutate: vi.fn(), isPending: false, isSuccess: false, isError: false, data: undefined, error: null },
+}));
+vi.mock("@/hooks/useHubEmailStats", () => ({
+  useHubEmailStats: () => figures.stats,
+  useHubEmailCoverage: () => figures.coverage,
+  useImportHubEmails: () => figures.importer,
+}));
+
+const row = (email_type: string, sent: number, extra: Partial<HubEmailStatsRow> = {}): HubEmailStatsRow => ({
+  email_type,
+  sent,
+  failed: 0,
+  delivered: sent,
+  opened: 0,
+  clicked: 0,
+  bounced: 0,
+  complained: 0,
+  recipients: sent,
+  imported: 0,
+  last_sent: "2026-12-14T08:30:00Z",
+  ...extra,
+});
+
+beforeEach(() => {
+  figures.stats = {
+    data: [
+      row("payment_reminder", 12, { delivered: 11, opened: 7, clicked: 2, bounced: 1, recipients: 10, failed: 1 }),
+      row("booking_confirmed_card", 8, { opened: 4 }),
+    ],
+    isError: false,
+  };
+  figures.coverage = {
+    data: { hubSince: "2026-12-15T09:00:00Z", liveSince: "2026-12-15T09:00:00Z", imported: 0, portalSince: "2026-10-19T08:30:00Z" },
+  };
+  figures.importer.mutate.mockReset();
+});
 
 function Location() {
   const location = useLocation();
@@ -68,5 +111,53 @@ describe("HubEmails", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Plain text" }));
     expect(screen.getByText(/Paid with your referral credit/)).toBeInTheDocument();
     expect(screen.queryByTitle(/Preview of/)).not.toBeInTheDocument();
+  });
+
+  it("shows how each email did in the chosen period", () => {
+    renderPage("/admin/email/hub?email=payment_reminder");
+    expect(screen.getByText("Last 30 days: 20 sent, 95% delivered, 58% opened, 11% clicked.")).toBeInTheDocument();
+    expect(within(list()).getByRole("button", { name: /Payment reminder/ })).toHaveTextContent("12 sent");
+    expect(within(list()).getByRole("button", { name: /Therapist area set-up/ })).toHaveTextContent("0 sent");
+    const block = screen.getByRole("region", { name: "Figures" });
+    expect(within(block).getByText("to 10 people")).toBeInTheDocument();
+    expect(within(block).getByText("64%")).toBeInTheDocument();
+    expect(within(block).getByText(/1 more wasn't sent/)).toBeInTheDocument();
+    expect(screen.getByText("Counting since 15 Dec 2026.")).toBeInTheDocument();
+  });
+
+  it("offers Resend's last 30 days once recording has started, and only until they're in", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Bring in Resend's last 30 days" }));
+    expect(figures.importer.mutate).toHaveBeenCalledTimes(1);
+  });
+
+  it("says where the early figures came from after the import", () => {
+    figures.coverage = {
+      data: { hubSince: "2026-11-15T10:00:00Z", liveSince: "2026-12-15T09:00:00Z", imported: 400, portalSince: null },
+    };
+    renderPage();
+    expect(screen.queryByRole("button", { name: /Bring in/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Counting since 15 Nov 2026\. Until 15 Dec 2026 the figures come from Resend's history/)).toBeInTheDocument();
+  });
+
+  it("shows no counts before recording starts", () => {
+    figures.stats = { data: [], isError: false };
+    figures.coverage = { data: { hubSince: null, liveSince: null, imported: 0, portalSince: null } };
+    renderPage("/admin/email/hub?email=password_reset");
+    expect(screen.queryByRole("button", { name: /Bring in/ })).not.toBeInTheDocument();
+    expect(within(list()).getByRole("button", { name: /Password reset/ })).not.toHaveTextContent("sent");
+    expect(screen.getByText(/No figures yet/)).toBeInTheDocument();
+  });
+
+  it("keeps the page working when the figures can't be loaded", () => {
+    figures.stats = { data: undefined, isError: true };
+    renderPage();
+    expect(screen.getAllByText("Figures aren't available yet.").length).toBeGreaterThan(0);
+    expect(screen.getByTitle("Preview of Booking confirmed: card payment")).toBeInTheDocument();
+  });
+
+  it("has no figures for the Supabase sign-up email", () => {
+    renderPage("/admin/email/hub?email=signup_confirmation");
+    expect(screen.getByText("Supabase sends this one, so the hub has no figures for it.")).toBeInTheDocument();
   });
 });
