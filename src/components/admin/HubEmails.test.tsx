@@ -4,6 +4,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HubEmailCoverage } from "@/hooks/useHubEmailStats";
+import type { HubEmailImpactRow } from "@/lib/hubEmailImpact";
 import type { HubEmailStatsRow } from "@/lib/hubEmailStats";
 import { HubEmails } from "./HubEmails";
 
@@ -11,11 +12,13 @@ import { HubEmails } from "./HubEmails";
 const figures = vi.hoisted(() => ({
   stats: { data: undefined as HubEmailStatsRow[] | undefined, isError: false },
   coverage: { data: undefined as HubEmailCoverage | undefined },
+  impact: { data: undefined as HubEmailImpactRow[] | undefined, isError: false },
   importer: { mutate: vi.fn(), isPending: false, isSuccess: false, isError: false, data: undefined, error: null },
 }));
 vi.mock("@/hooks/useHubEmailStats", () => ({
   useHubEmailStats: () => figures.stats,
   useHubEmailCoverage: () => figures.coverage,
+  useHubEmailImpact: () => figures.impact,
   useImportHubEmails: () => figures.importer,
 }));
 
@@ -44,6 +47,31 @@ beforeEach(() => {
   };
   figures.coverage = {
     data: { hubSince: "2026-12-15T09:00:00Z", liveSince: "2026-12-15T09:00:00Z", imported: 0, portalSince: "2026-10-19T08:30:00Z" },
+  };
+  figures.impact = {
+    data: [
+      {
+        email_type: "payment_reminder",
+        unit: "people",
+        window_days: 3,
+        counted: 8,
+        done: 5,
+        waiting: 2,
+        unmatched: 0,
+        data_as_of: "2026-12-15T21:47:00Z",
+      },
+      {
+        email_type: "booking_confirmed_card",
+        unit: "bookings",
+        window_days: null,
+        counted: 6,
+        done: 5,
+        waiting: 2,
+        unmatched: 0,
+        data_as_of: "2026-12-15T21:47:00Z",
+      },
+    ],
+    isError: false,
   };
   figures.importer.mutate.mockReset();
 });
@@ -159,5 +187,61 @@ describe("HubEmails", () => {
   it("has no figures for the Supabase sign-up email", () => {
     renderPage("/admin/email/hub?email=signup_confirmation");
     expect(screen.getByText("Supabase sends this one, so the hub has no figures for it.")).toBeInTheDocument();
+  });
+
+  it("shows what people did after the email", () => {
+    renderPage("/admin/email/hub?email=payment_reminder");
+    const tile = screen.getByRole("group", { name: "Impact" });
+    expect(within(tile).getByText("63%")).toBeInTheDocument();
+    expect(within(tile).getByText("Impact: paid for a session within 3 days")).toBeInTheDocument();
+    expect(within(tile).getByText("5 of 8 people paid for a session within 3 days.")).toBeInTheDocument();
+    expect(within(tile).getByText("2 more people are still inside the 3 days.")).toBeInTheDocument();
+    expect(screen.getByText(/not what it caused: some would have done it anyway/)).toBeInTheDocument();
+    expect(screen.getByText(/Payments and bookings count up to 15 Dec, 21:47/)).toBeInTheDocument();
+  });
+
+  it("explains why staff alerts have no impact figure", () => {
+    renderPage("/admin/email/hub?email=chat_alert");
+    expect(screen.queryByRole("group", { name: "Impact" })).not.toBeInTheDocument();
+    expect(screen.getByText(/doesn't record which chat it was about/)).toBeInTheDocument();
+  });
+
+  it("compares every email side by side and opens one from the table", () => {
+    renderPage("/admin/email/hub?view=compare");
+    const table = screen.getByRole("table");
+    const card = within(table).getByRole("button", { name: "Booking confirmed: card payment" }).closest("tr")!;
+    expect(within(card).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
+      "Booking confirmed: card paymentClients",
+      "8",
+      "50%",
+      "0%",
+      "83%2 still counting",
+      "the session went ahead",
+    ]);
+    const alert = within(table).getByRole("button", { name: "New live chat" }).closest("tr")!;
+    expect(alert).toHaveTextContent("Not measured (staff alert)");
+    expect(within(table).queryByRole("button", { name: "Confirm your email" })).not.toBeInTheDocument();
+    expect(within(table).queryByRole("button", { name: "Bundle bought" })).not.toBeInTheDocument();
+
+    fireEvent.click(within(table).getByRole("button", { name: "Payment reminder" }));
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.getByTestId("location")).toHaveTextContent("?email=payment_reminder");
+    expect(screen.getByRole("group", { name: "Impact" })).toBeInTheDocument();
+  });
+
+  it("switches between each email and the comparison", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("radio", { name: "Compare all" }));
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.getByTestId("location")).toHaveTextContent("?view=compare");
+    fireEvent.click(screen.getByRole("radio", { name: "Each email" }));
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("keeps the figures when impact can't be loaded", () => {
+    figures.impact = { data: undefined, isError: true };
+    renderPage("/admin/email/hub?email=payment_reminder");
+    expect(screen.getByText("Impact isn't available yet.")).toBeInTheDocument();
+    expect(screen.getByText("Last 30 days: 20 sent, 95% delivered, 58% opened, 11% clicked.")).toBeInTheDocument();
   });
 });

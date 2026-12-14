@@ -1171,6 +1171,19 @@ export type Database = {
           last_sent: string | null
         }[]
       }
+      admin_hub_email_impact: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          email_type: string
+          unit: string
+          window_days: number | null
+          counted: number
+          done: number
+          waiting: number
+          unmatched: number
+          data_as_of: string | null
+        }[]
+      }
       admin_hub_email_coverage: {
         Args: Record<PropertyKey, never>
         Returns: {

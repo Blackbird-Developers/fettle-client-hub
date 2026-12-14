@@ -4,8 +4,24 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { type HubEmailCoverage, useHubEmailCoverage, useHubEmailStats, useImportHubEmails } from "@/hooks/useHubEmailStats";
+import {
+  type HubEmailCoverage,
+  useHubEmailCoverage,
+  useHubEmailImpact,
+  useHubEmailStats,
+  useImportHubEmails,
+} from "@/hooks/useHubEmailStats";
+import {
+  type HubEmailImpact,
+  NOT_MEASURED,
+  impactByType,
+  impactGoal,
+  impactLines,
+  impactRate,
+  isMeasured,
+} from "@/lib/hubEmailImpact";
 import { formatDate } from "@/lib/customerInsights";
 import {
   EMPTY_STATS,
@@ -34,9 +50,11 @@ import {
 // Admin > Email > Hub emails: every email the hub sends itself, who gets it,
 // what sends it, how many went out and what happened to them, and its wording
 // rendered with made-up sample data (the catalogue and sample data are in
-// src/lib/hubEmails.ts; figures from admin_hub_email_stats). Read-only, apart
-// from bringing in Resend's last 30 days once.
-// The chosen email is kept in the URL (?email=<id>), so a link can point at one.
+// src/lib/hubEmails.ts; figures from admin_hub_email_stats, impact from
+// admin_hub_email_impact). Read-only, apart from bringing in Resend's last 30
+// days once.
+// The chosen email and view are kept in the URL (?email=<id>&view=compare), so
+// a link can point at one.
 
 const FILTERS: { key: AudienceFilter; label: string }[] = [
   { key: "all", label: "All" },
@@ -153,6 +171,40 @@ function Figure({ label, value, hint }: { label: string; value: string; hint?: s
   );
 }
 
+export type ImpactState =
+  | { kind: "loading" }
+  | { kind: "error" }
+  | { kind: "ready"; byType: Map<string, HubEmailImpact> };
+
+const dublinTime = new Intl.DateTimeFormat("en-IE", {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Europe/Dublin",
+});
+
+function ImpactBlock({ email, state }: { email: HubEmail; state: ImpactState }) {
+  if (NOT_MEASURED[email.id]) return <p className="text-xs text-muted-foreground">{NOT_MEASURED[email.id]}</p>;
+  if (!isMeasured(email.id)) return null;
+  if (state.kind === "loading") return <p className="text-xs text-muted-foreground">Working out impact…</p>;
+  if (state.kind === "error") return <p className="text-xs text-muted-foreground">Impact isn't available yet.</p>;
+  const impact = state.byType.get(email.id);
+  return (
+    <div className="space-y-1 rounded-md border bg-muted/30 px-3 py-2" aria-label="Impact" role="group">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <p className="text-lg font-semibold tabular-nums">{impact ? impactRate(impact) : "n/a"}</p>
+        <p className="text-xs text-muted-foreground">Impact: {impactGoal(email.id, impact)}</p>
+      </div>
+      {(impact ? impactLines(email.id, impact) : ["No one to count yet."]).map((line) => (
+        <p key={line} className="text-xs text-muted-foreground">
+          {line}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 export type FiguresState =
   | { kind: "loading" }
   | { kind: "error" }
@@ -162,11 +214,13 @@ function EmailFigures({
   email,
   periodLabel,
   state,
+  impact,
   coverage,
 }: {
   email: HubEmail;
   periodLabel: string;
   state: FiguresState;
+  impact: ImpactState;
   coverage: HubEmailCoverage | undefined;
 }) {
   if (email.status === "supabase") {
@@ -204,6 +258,7 @@ function EmailFigures({
         <Figure label="Bounced" value={formatCount(s.bounced)} />
         <Figure label="Marked as spam" value={formatCount(s.complained)} />
       </div>
+      <ImpactBlock email={email} state={impact} />
       <ul className="space-y-1 text-xs text-muted-foreground">
         <li>
           Opened and clicked are shares of delivered emails. Opens are a guide only: some email apps load images by
@@ -225,6 +280,15 @@ function EmailFigures({
           <li>Booking confirmations from Resend's history all count here, as card and referral credit ones share a subject.</li>
         )}
         {portalInvite && coverage?.portalSince && <li>Counted since {formatDate(coverage.portalSince)}.</li>}
+        {isMeasured(email.id) && (
+          <li>Impact counts what people did after the email, not what it caused: some would have done it anyway.</li>
+        )}
+        {isMeasured(email.id) && impact.kind === "ready" && impact.byType.get(email.id)?.dataAsOf && (
+          <li>
+            Payments and bookings count up to {dublinTime.format(new Date(impact.byType.get(email.id)!.dataAsOf!))},
+            when the hub last copied them from Stripe and Acuity.
+          </li>
+        )}
       </ul>
     </section>
   );
@@ -264,11 +328,13 @@ function EmailDetail({
   email,
   periodLabel,
   figures,
+  impact,
   coverage,
 }: {
   email: HubEmail;
   periodLabel: string;
   figures: FiguresState;
+  impact: ImpactState;
   coverage: HubEmailCoverage | undefined;
 }) {
   const rendered = useMemo(() => email.render?.(), [email]);
@@ -287,7 +353,7 @@ function EmailDetail({
         </div>
       </CardHeader>
       <CardContent className="space-y-6">
-        <EmailFigures email={email} periodLabel={periodLabel} state={figures} coverage={coverage} />
+        <EmailFigures email={email} periodLabel={periodLabel} state={figures} impact={impact} coverage={coverage} />
         <dl className="space-y-3">
           <Fact label="Subject">{rendered ? rendered.subject : email.subjectPattern}</Fact>
           {rendered && rendered.subject !== email.subjectPattern && (
@@ -373,9 +439,90 @@ function coverageText(coverage: HubEmailCoverage): string {
   return `Counting since ${formatDate(hubSince)}.`;
 }
 
+type View = "emails" | "compare";
+
+function CompareTable({
+  emails,
+  byType,
+  statsState,
+  impact,
+  onOpen,
+}: {
+  emails: HubEmail[];
+  byType: Map<string, HubEmailStats>;
+  statsState: "loading" | "error" | "ready";
+  impact: ImpactState;
+  onOpen: (id: string) => void;
+}) {
+  const rows = emails.filter(hasFigures);
+  if (rows.length === 0) {
+    return <p className="text-sm text-muted-foreground">Nothing here is sent by the hub, so there are no figures.</p>;
+  }
+  const dash = statsState === "loading" ? "…" : "n/a";
+  return (
+    <div className="rounded-md border">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Email</TableHead>
+            <TableHead className="text-right">Sent</TableHead>
+            <TableHead className="text-right">Opened</TableHead>
+            <TableHead className="text-right">Clicked</TableHead>
+            <TableHead className="text-right">Impact</TableHead>
+            <TableHead>Counts as impact</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((email) => {
+            const s = statsState === "ready" ? (byType.get(email.id) ?? EMPTY_STATS) : null;
+            const measured = isMeasured(email.id);
+            const result = impact.kind === "ready" ? impact.byType.get(email.id) : undefined;
+            let rate = "n/a";
+            if (measured && impact.kind === "loading") rate = "…";
+            else if (result) rate = impactRate(result);
+            const pending = result?.waiting ?? 0;
+            return (
+              <TableRow key={email.id}>
+                <TableCell>
+                  <button
+                    type="button"
+                    onClick={() => onOpen(email.id)}
+                    className="text-left text-sm font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {email.name}
+                  </button>
+                  <span className="block text-xs text-muted-foreground">{AUDIENCE_LABELS[email.audience]}</span>
+                </TableCell>
+                <TableCell className="text-right tabular-nums">{s ? formatCount(s.sent) : dash}</TableCell>
+                <TableCell className="text-right tabular-nums">{s ? percent(s.opened, s.delivered) : dash}</TableCell>
+                <TableCell className="text-right tabular-nums">{s ? percent(s.clicked, s.delivered) : dash}</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {rate}
+                  {pending > 0 && (
+                    <span className="block text-xs text-muted-foreground">{formatCount(pending)} still counting</span>
+                  )}
+                </TableCell>
+                <TableCell className="text-xs text-muted-foreground">
+                  {measured ? impactGoal(email.id, result) : "Not measured (staff alert)"}
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+      <p className="border-t px-4 py-2 text-xs text-muted-foreground">
+        Opened and clicked are shares of delivered emails. Impact counts what people did after the email, not what it
+        caused, and leaves out anyone still inside their time.
+      </p>
+    </div>
+  );
+}
+
 function FiguresBar({
   period,
   onPeriod,
+  view,
+  onView,
   emails,
   byType,
   statsState,
@@ -383,6 +530,8 @@ function FiguresBar({
 }: {
   period: StatsPeriod;
   onPeriod: (period: StatsPeriod) => void;
+  view: View;
+  onView: (view: View) => void;
   emails: HubEmail[];
   byType: Map<string, HubEmailStats>;
   statsState: "loading" | "error" | "ready";
@@ -428,6 +577,21 @@ function FiguresBar({
             {importer.isPending ? "Bringing them in…" : "Bring in Resend's last 30 days"}
           </Button>
         )}
+        <ToggleGroup
+          type="single"
+          value={view}
+          onValueChange={(value) => value && onView(value as View)}
+          variant="outline"
+          size="sm"
+          aria-label="View"
+        >
+          <ToggleGroupItem value="emails" className="text-xs">
+            Each email
+          </ToggleGroupItem>
+          <ToggleGroupItem value="compare" className="text-xs">
+            Compare all
+          </ToggleGroupItem>
+        </ToggleGroup>
         <Select value={period} onValueChange={(value) => onPeriod(value as StatsPeriod)}>
           <SelectTrigger className="h-9 w-40" aria-label="Period">
             <SelectValue />
@@ -455,7 +619,9 @@ export function HubEmails() {
   const selected = chosen && shown.includes(chosen) ? chosen : shown[0];
   const sending = all.filter((email) => email.status === "live").length;
 
+  const view: View = params.get("view") === "compare" ? "compare" : "emails";
   const stats = useHubEmailStats(period);
+  const impactQuery = useHubEmailImpact(period);
   const coverage = useHubEmailCoverage();
   const byType = useMemo(() => statsByType(stats.data ?? []), [stats.data]);
   const statsState: "loading" | "error" | "ready" = stats.isError ? "error" : stats.data ? "ready" : "loading";
@@ -476,9 +642,22 @@ export function HubEmails() {
       ? { kind: "ready", stats: selected ? byType.get(selected.id) : undefined, started }
       : { kind: statsState };
 
+  const impact: ImpactState = useMemo(() => {
+    if (impactQuery.isError) return { kind: "error" };
+    if (!impactQuery.data) return { kind: "loading" };
+    return { kind: "ready", byType: impactByType(impactQuery.data) };
+  }, [impactQuery.data, impactQuery.isError]);
+
   const select = (id: string) => {
     const next = new URLSearchParams(params);
     next.set("email", id);
+    next.delete("view");
+    setParams(next, { replace: true });
+  };
+  const changeView = (value: View) => {
+    const next = new URLSearchParams(params);
+    if (value === "compare") next.set("view", "compare");
+    else next.delete("view");
     setParams(next, { replace: true });
   };
 
@@ -509,31 +688,38 @@ export function HubEmails() {
       <FiguresBar
         period={period}
         onPeriod={setPeriod}
+        view={view}
+        onView={changeView}
         emails={shown}
         byType={byType}
         statsState={statsState}
         coverage={coverage.data}
       />
 
-      <div className="grid gap-6 lg:grid-cols-[18rem_1fr] xl:grid-cols-[20rem_1fr]">
-        <div className="lg:sticky lg:top-4 lg:self-start">
-          <EmailList
-            emails={shown}
-            selectedId={selected?.id}
-            onSelect={select}
-            sentCounts={sentCounts}
-          />
+      {view === "compare" ? (
+        <CompareTable emails={shown} byType={byType} statsState={statsState} impact={impact} onOpen={select} />
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-[18rem_1fr] xl:grid-cols-[20rem_1fr]">
+          <div className="lg:sticky lg:top-4 lg:self-start">
+            <EmailList
+              emails={shown}
+              selectedId={selected?.id}
+              onSelect={select}
+              sentCounts={sentCounts}
+            />
+          </div>
+          {selected && (
+            <EmailDetail
+              key={selected.id}
+              email={selected}
+              periodLabel={periodLabel}
+              figures={figures}
+              impact={impact}
+              coverage={coverage.data}
+            />
+          )}
         </div>
-        {selected && (
-          <EmailDetail
-            key={selected.id}
-            email={selected}
-            periodLabel={periodLabel}
-            figures={figures}
-            coverage={coverage.data}
-          />
-        )}
-      </div>
+      )}
     </div>
   );
 }
