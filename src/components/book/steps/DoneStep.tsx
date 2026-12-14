@@ -5,18 +5,10 @@ import { track } from '@/lib/booking/analytics';
 import { formatSlot, parseSlotTime } from '@/lib/booking/time';
 import { useWizard } from '../context';
 import { StepHeader } from '../parts';
-import { useClientInsurance, useSaveClientInsurance } from '@/hooks/useClientInsurance';
-import type { InsurerId } from '@/lib/insurance';
+import { useAfterBookingInsurance } from '@/hooks/useClientInsurance';
+import { AFTER_BOOKING_INSURERS } from '@/lib/insurance';
 
 const SOURCES = ['Google', 'Social media', 'Friend or family', 'GP or healthcare provider', 'Insurance provider', 'Other'];
-
-const INSURER_CHIPS: { id: InsurerId; label: string }[] = [
-  { id: 'laya', label: 'Laya' },
-  { id: 'vhi', label: 'Vhi' },
-  { id: 'irish_life', label: 'Irish Life' },
-  { id: 'other', label: 'Another insurer' },
-  { id: 'none', label: 'No insurance' },
-];
 
 /**
  * Optional: which health insurer the member has, asked only until they've
@@ -24,23 +16,9 @@ const INSURER_CHIPS: { id: InsurerId; label: string }[] = [
  * go in their profile.
  */
 export function InsuranceQuestion() {
-  const { data: answer, isPending, error } = useClientInsurance();
-  const save = useSaveClientInsurance();
-  const [saved, setSaved] = useState<InsurerId | null>(null);
-  const [failed, setFailed] = useState(false);
-  // Hide once answered before this booking; keep showing the thanks once answered here.
-  if (isPending || error || (answer && !saved)) return null;
-
-  const choose = (insurer: InsurerId) => {
-    setFailed(false);
-    save.mutate(
-      {
-        answer: { insurer, insurerOther: null, planName: null, planListed: false, mainPolicyHolder: null, renewalMonth: null },
-        source: 'booking',
-      },
-      { onSuccess: () => setSaved(insurer), onError: () => setFailed(true) }
-    );
-  };
+  const { visible, saved, failed, saving, choose } = useAfterBookingInsurance();
+  // Hidden once answered before this booking; keeps showing the thanks once answered here.
+  if (!visible) return null;
 
   return (
     <div className="mt-8">
@@ -58,8 +36,8 @@ export function InsuranceQuestion() {
         )
       ) : (
         <div className="bw-chips" role="group" aria-label="Do you have health insurance?">
-          {INSURER_CHIPS.map((c) => (
-            <button key={c.id} type="button" className="bw-chip" disabled={save.isPending} onClick={() => choose(c.id)}>
+          {AFTER_BOOKING_INSURERS.map((c) => (
+            <button key={c.id} type="button" className="bw-chip" disabled={saving} onClick={() => choose(c.id)}>
               {c.label}
             </button>
           ))}

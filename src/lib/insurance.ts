@@ -140,6 +140,8 @@ export function coverSentence(answer: InsuranceAnswer | null): string | null {
 }
 
 // ---- The dashboard question: "Not now" hides it for a while ----
+// Kept on the member's profile (every device) and in this browser (in case
+// the profile can't be read or saved).
 
 export const PROMPT_SNOOZE_DAYS = 30;
 const snoozeKey = (userId: string) => `fettle:insurance-prompt-snoozed:${userId}`;
@@ -156,6 +158,28 @@ export function snoozePrompt(userId: string, now = Date.now(), storage: Pick<Sto
     // Private browsing: it just asks again next visit.
   }
 }
+
+/** "Not now" pressed at `now`: when the question may show again, for the member's profile. */
+export function promptSnoozedUntil(now = Date.now()): string {
+  return new Date(now + PROMPT_SNOOZE_DAYS * 24 * 60 * 60 * 1000).toISOString();
+}
+
+/** Whether a snooze kept on the member's profile is still running. */
+export function isSnoozedUntil(until: string | null | undefined, now = Date.now()): boolean {
+  if (!until) return false;
+  const at = Date.parse(until);
+  return Number.isFinite(at) && at > now;
+}
+
+// ---- After booking: one tap, the plan goes in the profile ----
+
+export const AFTER_BOOKING_INSURERS: { id: InsurerId; label: string }[] = [
+  { id: "laya", label: "Laya" },
+  { id: "vhi", label: "Vhi" },
+  { id: "irish_life", label: "Irish Life" },
+  { id: "other", label: "Another insurer" },
+  { id: "none", label: "No insurance" },
+];
 
 function safeStorage(): Storage | null {
   try {

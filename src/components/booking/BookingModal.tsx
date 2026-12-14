@@ -109,6 +109,7 @@ import { TherapistAvatar, toSlug } from '@/components/dashboard/MyTherapist';
 import { useTherapistImages, type TherapistProfile } from '@/hooks/useTherapistImages';
 import { paymentAttribution } from '@/lib/booking/funnel';
 import { therapistSessions } from '@/lib/booking/clientTherapists';
+import { AfterBookingInsurance } from '@/components/booking/AfterBookingInsurance';
 
 // Initialize Stripe with debugging
 const stripePublishableKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY as
@@ -3544,6 +3545,8 @@ export function BookingModal({
                                 </div>
                             </div>
                         )}
+
+                        <AfterBookingInsurance onNavigate={handleClose} />
 
                         <p className="text-sm text-muted-foreground text-center">
                             A confirmation email has been sent to{' '}
