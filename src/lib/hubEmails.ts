@@ -93,7 +93,7 @@ export const STATUS_LABELS: Record<HubEmailStatus, string> = {
 
 const FROM = "Fettle <noreply@notifications.fettle.ie>";
 const FROM_HUB = "Fettle Hub <noreply@notifications.fettle.ie>";
-const NOTHING_YET = "Nothing records it yet.";
+const COUNTED = "Each send, with delivered, opened and clicked from Resend.";
 
 // Made-up sample data. Never a real client, therapist or code.
 const SAMPLE = {
@@ -141,7 +141,7 @@ export const HUB_EMAILS: HubEmail[] = [
     from: FROM,
     sentBy: "confirm-payment-and-book",
     templatePath: BOOKING_TEMPLATE,
-    record: NOTHING_YET,
+    record: COUNTED,
     render: () => {
       const input = booking({ kind: "card", amountCents: 9500, receiptUrl: "https://pay.stripe.com/receipts/sample" });
       return bookingEmail(bookingConfirmedSubject(input.sessionType, input.dateLabel), input);
@@ -158,7 +158,7 @@ export const HUB_EMAILS: HubEmail[] = [
     from: FROM,
     sentBy: "book-with-credit",
     templatePath: BOOKING_TEMPLATE,
-    record: NOTHING_YET,
+    record: COUNTED,
     render: () => {
       const input = booking({ kind: "referral" });
       return bookingEmail(bookingConfirmedSubject(input.sessionType, input.dateLabel), input);
@@ -175,7 +175,7 @@ export const HUB_EMAILS: HubEmail[] = [
     from: FROM,
     sentBy: "send-credit-used-confirmation (called by book-with-package)",
     templatePath: BOOKING_TEMPLATE,
-    record: NOTHING_YET,
+    record: COUNTED,
     render: () =>
       bookingEmail(
         creditUsedSubject(3),
@@ -193,7 +193,7 @@ export const HUB_EMAILS: HubEmail[] = [
     from: FROM,
     sentBy: "acuity (reschedule)",
     templatePath: BOOKING_TEMPLATE,
-    record: NOTHING_YET,
+    record: COUNTED,
     render: () => {
       const input = booking({ kind: "referral" }, true);
       return bookingEmail(sessionMovedSubject(input.sessionType, input.dateLabel), input);
@@ -210,7 +210,7 @@ export const HUB_EMAILS: HubEmail[] = [
     from: FROM,
     sentBy: "book-with-package",
     templatePath: "supabase/functions/book-with-package/templates.ts",
-    record: NOTHING_YET,
+    record: COUNTED,
     render: () => lowCreditEmail({ firstName: SAMPLE.firstName, packageName: SAMPLE.bundle, remainingSessions: 2 }),
   },
   {
@@ -224,7 +224,7 @@ export const HUB_EMAILS: HubEmail[] = [
     from: FROM,
     sentBy: "send-credits-depleted (called by book-with-package)",
     templatePath: "supabase/functions/send-credits-depleted/templates.ts",
-    record: NOTHING_YET,
+    record: COUNTED,
     render: () =>
       creditsDepletedEmail({ firstName: SAMPLE.firstName, packageName: SAMPLE.bundle, totalSessionsCompleted: 5 }),
   },
@@ -240,7 +240,7 @@ export const HUB_EMAILS: HubEmail[] = [
     from: FROM,
     sentBy: "unpaid-session-reminders",
     templatePath: "supabase/functions/unpaid-session-reminders/templates.ts",
-    record: "A sent list in private storage, so nobody gets the same reminder twice. No delivery or open figures.",
+    record: `${COUNTED} A sent list in private storage also stops anyone getting the same reminder twice.`,
     notes: ["Sends nothing at all if more than 60 clients are due in one run."],
     render: () => ({
       subject: paymentReminderSubject(1),
@@ -268,7 +268,7 @@ export const HUB_EMAILS: HubEmail[] = [
     from: FROM,
     sentBy: "send-password-reset",
     templatePath: "supabase/functions/send-password-reset/templates.ts",
-    record: NOTHING_YET,
+    record: COUNTED,
     render: () => passwordResetEmail({ resetLink: SAMPLE.link }),
   },
   {
@@ -339,7 +339,7 @@ export const HUB_EMAILS: HubEmail[] = [
     replyTo: "hello@fettle.ie",
     sentBy: "chat-reply-emails (every 5 minutes)",
     templatePath: "supabase/functions/chat-reply-emails/logic.ts",
-    record: "The time the chat was last emailed.",
+    record: `${COUNTED} The chat also keeps when it was last emailed.`,
     notes: ["At most 60 an hour."],
     render: () =>
       replyEmail({
@@ -367,7 +367,7 @@ export const HUB_EMAILS: HubEmail[] = [
     from: FROM_HUB,
     sentBy: "chat-visitor",
     templatePath: "supabase/functions/chat-visitor/logic.ts",
-    record: "A notification under the admin bell.",
+    record: `${COUNTED} Each also leaves a notification under the admin bell.`,
     notes: ["At most 30 an hour. After that, alerts show under the bell only."],
     render: () =>
       alertEmail({
@@ -393,7 +393,7 @@ export const HUB_EMAILS: HubEmail[] = [
     replyTo: "The client",
     sentBy: "redeem-package-code",
     templatePath: "supabase/functions/redeem-package-code/templates.ts",
-    record: "A notification under the admin bell.",
+    record: `${COUNTED} Each also leaves a notification under the admin bell.`,
     render: () => {
       const input = {
         who: SAMPLE.fullName,
@@ -420,7 +420,7 @@ export const HUB_EMAILS: HubEmail[] = [
     from: FROM,
     sentBy: "admin-therapist-access",
     templatePath: "supabase/functions/admin-therapist-access/logic.ts",
-    record: "The activity log.",
+    record: `${COUNTED} Linking the account is also in the activity log.`,
     render: () => buildSetupEmail({ firstName: "Sam", link: SAMPLE.link }),
   },
   {

@@ -1,9 +1,9 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
-import { Resend } from "https://esm.sh/resend@2.0.0";
 import { isServiceRoleRequest } from "../_shared/serviceAuth.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import { sendPushToEmail } from "../_shared/push.ts";
 import { creditsDepletedEmail } from "./templates.ts";
+import { sendHubEmail } from "../_shared/hubEmail.ts";
 
 // AUTH: service-role key only. Called by book-with-package; with the anon key
 // it was an open relay for Fettle-branded email to any address.
@@ -45,20 +45,20 @@ serve(async (req) => {
       throw new Error("RESEND_API_KEY not configured");
     }
 
-    const resend = new Resend(resendApiKey);
     const body: CreditsDepletedRequest = await req.json();
 
     const { email, firstName, packageName, totalSessionsCompleted } = body;
 
-    logStep("Sending credits depleted email", { email, totalSessionsCompleted });
+    logStep("Sending credits depleted email", { totalSessionsCompleted });
 
-    await resend.emails.send({
+    const sent = await sendHubEmail(resendApiKey, "bundle_used_up", {
       from: "Fettle <noreply@notifications.fettle.ie>",
       to: [email],
       ...creditsDepletedEmail({ firstName, packageName, totalSessionsCompleted }),
     });
 
-    logStep("Credits depleted email sent successfully");
+    if (sent.ok) logStep("Credits depleted email sent successfully");
+    else logStep("Credits depleted email failed", { status: sent.status });
 
     // Push to the app next to the email (best-effort, never throws).
     const supabaseUrl = Deno.env.get("SUPABASE_URL");

@@ -5,6 +5,7 @@ import { bookingConfirmationHtml, bookingConfirmationText, bookingConfirmedSubje
 import { forbidden, getCaller, isServiceRoleRequest, sameEmail, unauthorized } from "../_shared/auth.ts";
 import { requireSupportedAppVersion } from "../_shared/appVersion.ts";
 import { sendPushToEmail, sessionLink } from "../_shared/push.ts";
+import { sendHubEmail } from "../_shared/hubEmail.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -655,26 +656,18 @@ serve(async (req) => {
           payment: { kind: "card" as const, amountCents: paymentIntent.amount, receiptUrl },
         };
 
-        const emailResponse = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${resendApiKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            from: "Fettle <noreply@notifications.fettle.ie>",
-            to: [email],
-            subject: bookingConfirmedSubject(emailInput.sessionType, formattedDate),
-            html: bookingConfirmationHtml(emailInput),
-            text: bookingConfirmationText(emailInput),
-          }),
+        const sent = await sendHubEmail(resendApiKey, "booking_confirmed_card", {
+          from: "Fettle <noreply@notifications.fettle.ie>",
+          to: [email],
+          subject: bookingConfirmedSubject(emailInput.sessionType, formattedDate),
+          html: bookingConfirmationHtml(emailInput),
+          text: bookingConfirmationText(emailInput),
         });
 
-        if (emailResponse.ok) {
+        if (sent.ok) {
           logStep("Confirmation email sent successfully");
         } else {
-          const emailError = await emailResponse.text();
-          logStep("Failed to send confirmation email", { error: emailError });
+          logStep("Failed to send confirmation email", { status: sent.status });
         }
       } catch (emailError) {
         logStep("Error sending confirmation email", { error: emailError });

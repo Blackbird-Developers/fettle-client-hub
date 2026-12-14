@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
-import { Resend } from "https://esm.sh/resend@2.0.0";
 import { passwordResetEmail } from "./templates.ts";
+import { sendHubEmail } from "../_shared/hubEmail.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -39,7 +39,7 @@ serve(async (req) => {
       throw new Error("Email is required");
     }
 
-    logStep("Processing password reset request", { email });
+    logStep("Processing password reset request");
 
     // Create Supabase admin client
     const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, {
@@ -76,24 +76,21 @@ serve(async (req) => {
     logStep("Reset link generated successfully");
 
     // Send email via Resend
-    const resend = new Resend(resendApiKey);
-
     const message = passwordResetEmail({ resetLink });
 
-    const emailResponse = await resend.emails.send({
+    const sent = await sendHubEmail(resendApiKey, "password_reset", {
       from: "Fettle <noreply@notifications.fettle.ie>",
       to: [email],
       subject: message.subject,
       html: message.html,
     });
 
-    logStep("Email response", { emailResponse });
-
-    // Check if Resend returned an error
-    if (emailResponse.error) {
-      logStep("Resend API error", { error: emailResponse.error });
-      throw new Error(emailResponse.error.message || "Failed to send email");
+    // Check if Resend refused it
+    if (!sent.ok) {
+      logStep("Resend API error", { status: sent.status });
+      throw new Error("Failed to send email");
     }
+    logStep("Email sent");
 
     return new Response(JSON.stringify({
       success: true,

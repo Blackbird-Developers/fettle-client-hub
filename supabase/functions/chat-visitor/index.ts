@@ -36,6 +36,7 @@
 
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
+import { sendHubEmail } from "../_shared/hubEmail.ts";
 import {
   HISTORY_LIMIT,
   IP_HASH_KEEP_MS,
@@ -230,22 +231,14 @@ async function alertStaff(
 
   // No bell row means this email wouldn't be counted towards the cap, so
   // it isn't sent either.
-  if (!decision.send || !recorded) return;
-  try {
-    const resp = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from: "Fettle Hub <noreply@notifications.fettle.ie>",
-        to,
-        subject: mail.subject,
-        html: mail.html,
-      }),
-    });
-    if (!resp.ok) console.error("chat-visitor: alert email failed:", resp.status);
-  } catch {
-    console.error("chat-visitor: alert email failed");
-  }
+  if (!decision.send || !recorded || !apiKey) return;
+  const result = await sendHubEmail(apiKey, "chat_alert", {
+    from: "Fettle Hub <noreply@notifications.fettle.ie>",
+    to,
+    subject: mail.subject,
+    html: mail.html,
+  });
+  if (!result.ok) console.error("chat-visitor: alert email failed:", result.status);
 }
 
 serve(async (req) => {

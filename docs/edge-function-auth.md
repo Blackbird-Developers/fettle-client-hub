@@ -43,6 +43,7 @@ Functions the app calls also check `x-app-version` (`_shared/appVersion.ts`). Th
 | `unpaid-sessions` | User JWT | The caller's own sessions only. |
 | `user-roles` | Admin | |
 | `admin-therapist-access` | Admin | Links a hub account to an Acuity calendar for the therapist area. Can create the account and send its password set-up email. |
+| `admin-hub-emails` | Admin | Brings Resend's last 30 days of sent hub emails into `hub_email_sends` for Admin > Email. Stores no addresses or subjects. |
 | `therapist-portal` | Therapist | User JWT whose account is linked to an Acuity calendar in `therapist_accounts`. Only that calendar's bookings, client names and form answers. Never client email addresses or phone numbers, which stay with the care team. Writes (attendance, notes for the care team) first check the booking is on that calendar; attendance can set the booking's Acuity label. |
 | `admin-analytics`, `admin-clinical`, `admin-customer-insights`, `admin-leads`, `admin-metrics` | Admin | |
 | `admin-klaviyo` | Admin | Reads flow and campaign totals from Klaviyo. Read-only, no profile data. |

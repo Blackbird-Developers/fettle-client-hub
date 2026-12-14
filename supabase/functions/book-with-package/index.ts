@@ -1,12 +1,12 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
-import { Resend } from "https://esm.sh/resend@2.0.0";
 import { requireSupportedAppVersion } from "../_shared/appVersion.ts";
 import { claimOnce, findOwnAppointmentAt } from "../_shared/bookingRetry.ts";
 import { CLINICAL_CARD_ONLY_MESSAGE, isClinicalTypeName } from "../_shared/clinical.ts";
 import { sendPushToUser, sessionLink } from "../_shared/push.ts";
 import { formatSessionWhen } from "../_shared/bookingConfirmationEmail.ts";
 import { lowCreditEmail } from "./templates.ts";
+import { sendHubEmail } from "../_shared/hubEmail.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -150,15 +150,14 @@ async function sendLowSessionsReminder(email: string, firstName: string, package
     return;
   }
 
-  const resend = new Resend(resendApiKey);
-
   try {
-    await resend.emails.send({
+    const sent = await sendHubEmail(resendApiKey, "bundle_low", {
       from: "Fettle <noreply@notifications.fettle.ie>",
       to: [email],
       ...lowCreditEmail({ firstName, packageName, remainingSessions }),
     });
-    logStep("Low sessions reminder email sent", { email, remainingSessions });
+    if (sent.ok) logStep("Low sessions reminder email sent", { remainingSessions });
+    else logStep("Low sessions reminder email failed", { status: sent.status });
   } catch (error) {
     logStep("Failed to send low sessions reminder", { error: String(error) });
   }

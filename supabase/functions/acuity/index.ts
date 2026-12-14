@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import { forbidden, getCaller, sameEmail, unauthorized } from "../_shared/auth.ts";
 import { bookingConfirmationHtml, bookingConfirmationText, formatSessionWhen, sessionMovedSubject } from "../_shared/bookingConfirmationEmail.ts";
 import { sendPushToUser, sessionLink } from "../_shared/push.ts";
+import { sendHubEmail } from "../_shared/hubEmail.ts";
 import { requireSupportedAppVersion } from "../_shared/appVersion.ts";
 import { hasSessionStarted, TOO_LATE_MESSAGE } from "../_shared/sessionTiming.ts";
 
@@ -117,18 +118,14 @@ async function afterReschedule(
         payment: { kind: 'referral' as const }, // not shown for a rescheduled session
         rescheduled: true,
       };
-      const resp = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          from: 'Fettle <noreply@notifications.fettle.ie>',
-          to: [email],
-          subject: sessionMovedSubject(emailInput.sessionType, dateLabel),
-          html: bookingConfirmationHtml(emailInput),
-          text: bookingConfirmationText(emailInput),
-        }),
+      const sent = await sendHubEmail(resendKey, 'session_moved', {
+        from: 'Fettle <noreply@notifications.fettle.ie>',
+        to: [email],
+        subject: sessionMovedSubject(emailInput.sessionType, dateLabel),
+        html: bookingConfirmationHtml(emailInput),
+        text: bookingConfirmationText(emailInput),
       });
-      if (!resp.ok) console.error('Reschedule: email failed', resp.status);
+      if (!sent.ok) console.error('Reschedule: email failed', sent.status);
     } catch (e) {
       console.error('Reschedule: email threw', String(e).slice(0, 200));
     }

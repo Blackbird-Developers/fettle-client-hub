@@ -15,10 +15,10 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
-import { Resend } from "https://esm.sh/resend@2.0.0";
 import { getCaller, unauthorized } from "../_shared/auth.ts";
 import { isCareTeamCalendar } from "../admin-customer-insights/logic.ts";
 import { buildSetupEmail, namesFromCalendar, parseLinkInput, parseUnlinkInput } from "./logic.ts";
+import { sendHubEmail } from "../_shared/hubEmail.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -196,14 +196,14 @@ serve(async (req) => {
           const actionLink = linkData?.properties?.action_link;
           if (!linkError && actionLink) {
             const message = buildSetupEmail({ firstName: namesFromCalendar(calendarName)?.first_name ?? null, link: actionLink });
-            const sent = await new Resend(resendApiKey).emails.send({
+            const sent = await sendHubEmail(resendApiKey, "therapist_setup", {
               from: "Fettle <noreply@notifications.fettle.ie>",
               to: [email],
               subject: message.subject,
               html: message.html,
             });
-            emailSent = !sent.error;
-            if (sent.error) console.error("admin-therapist-access: set-up email failed");
+            emailSent = sent.ok;
+            if (!sent.ok) console.error("admin-therapist-access: set-up email failed", sent.status);
           } else {
             console.error("admin-therapist-access: set-up link failed", linkError?.status ?? "");
           }

@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  MISSING_ROW_RETRY_SECONDS,
   type SendRecord,
   SIGNATURE_TOLERANCE_SECONDS,
   eventEffect,
+  hubTypeFromTags,
+  shouldRetryMissingRow,
   signSvix,
   verifySvixSignature,
 } from "./logic.ts";
@@ -82,5 +85,33 @@ describe("eventEffect", () => {
   it("ignores other event types", () => {
     expect(eventEffect("email.sent", AT, blank)).toEqual({ update: {}, suppress: null });
     expect(eventEffect("email.delivery_delayed", AT, blank)).toEqual({ update: {}, suppress: null });
+  });
+});
+
+describe("hubTypeFromTags", () => {
+  it("reads the hub type from Resend's tags, as an object or a list", () => {
+    expect(hubTypeFromTags({ hub_type: "password_reset" })).toBe("password_reset");
+    expect(hubTypeFromTags([{ name: "hub_type", value: "chat_reply" }])).toBe("chat_reply");
+    expect(hubTypeFromTags({ category: "other" })).toBeNull();
+    expect(hubTypeFromTags(undefined)).toBeNull();
+    expect(hubTypeFromTags({ hub_type: "" })).toBeNull();
+  });
+});
+
+describe("shouldRetryMissingRow", () => {
+  const now = Date.parse("2026-12-14T10:00:00Z");
+  const tags = { hub_type: "password_reset" };
+
+  it("asks for a retry while a hub email's event is fresh", () => {
+    expect(shouldRetryMissingRow("email.delivered", tags, "2026-12-14T09:59:58Z", now)).toBe(true);
+    expect(shouldRetryMissingRow("email.opened", tags, "2026-12-14T09:51:00Z", now)).toBe(true);
+  });
+
+  it("lets go of old events, untagged emails and events that change nothing", () => {
+    const tooOld = new Date(now - (MISSING_ROW_RETRY_SECONDS + 1) * 1000).toISOString();
+    expect(shouldRetryMissingRow("email.delivered", tags, tooOld, now)).toBe(false);
+    expect(shouldRetryMissingRow("email.delivered", undefined, "2026-12-14T09:59:58Z", now)).toBe(false);
+    expect(shouldRetryMissingRow("email.sent", tags, "2026-12-14T09:59:58Z", now)).toBe(false);
+    expect(shouldRetryMissingRow("email.delivered", tags, "garbage", now)).toBe(false);
   });
 });
