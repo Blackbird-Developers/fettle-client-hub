@@ -10,7 +10,10 @@ import {
   followUpLater,
   followUpTiming,
   followUpTimingLabel,
-  matchesOutcomeFilter,
+  contactEmptyMessage,
+  contactStatusOf,
+  contactTabCounts,
+  inContactTab,
   reasonCounts,
   validateReasons,
 } from "./contactOutcomes";
@@ -182,16 +185,6 @@ describe("follow-up timing", () => {
 });
 
 describe("outcome filter and report helpers", () => {
-  it("filters by outcome, with 'none' for customers without one", () => {
-    const booked = followup("email:a@x.ie", { outcome: "booked" });
-    expect(matchesOutcomeFilter(booked, "all")).toBe(true);
-    expect(matchesOutcomeFilter(booked, "booked")).toBe(true);
-    expect(matchesOutcomeFilter(booked, "none")).toBe(false);
-    expect(matchesOutcomeFilter(undefined, "none")).toBe(true);
-    expect(matchesOutcomeFilter(followup("email:b@x.ie"), "none")).toBe(true);
-    expect(matchesOutcomeFilter(undefined, "no_answer")).toBe(false);
-  });
-
   it("counts reasons across not-continuing customers only", () => {
     const rows = [
       followup("email:a@x.ie", { outcome: "not_continuing", not_continuing_reasons: ["price", "timing"] }),
@@ -205,5 +198,51 @@ describe("outcome filter and report helpers", () => {
     expect(contactFromKey("email:a@x.ie")).toEqual({ email: "a@x.ie", phone: null });
     expect(contactFromKey("phone:0871234567")).toEqual({ email: null, phone: "0871234567" });
     expect(contactFromKey("appointment:123")).toEqual({ email: null, phone: null });
+  });
+});
+
+describe("contact tabs", () => {
+  it("puts each customer under their outcome, else contacted or not contacted", () => {
+    expect(contactStatusOf(undefined)).toBe("not_contacted");
+    expect(contactStatusOf(followup("email:a@x.ie"))).toBe("not_contacted");
+    expect(contactStatusOf(followup("email:a@x.ie", { contacted: true }))).toBe("contacted");
+    expect(contactStatusOf(followup("email:a@x.ie", { contacted: true, outcome: "booked" }))).toBe("booked");
+    expect(contactStatusOf(followup("email:a@x.ie", { outcome: "no_answer" }))).toBe("no_answer");
+    // An outcome this version doesn't know counts as no outcome.
+    expect(contactStatusOf(followup("email:a@x.ie", { outcome: "something_new" }))).toBe("not_contacted");
+  });
+
+  it("matches the chosen tab, and All matches everyone", () => {
+    const later = followup("email:a@x.ie", { outcome: "follow_up_later" });
+    expect(inContactTab(later, "follow_up_later")).toBe(true);
+    expect(inContactTab(later, "not_contacted")).toBe(false);
+    expect(inContactTab(later, "all")).toBe(true);
+    expect(inContactTab(undefined, "not_contacted")).toBe(true);
+  });
+
+  it("counts every tab, All being everyone listed", () => {
+    const byKey = new Map(
+      [
+        followup("email:b@x.ie", { outcome: "no_answer" }),
+        followup("email:c@x.ie", { outcome: "no_answer" }),
+        followup("email:d@x.ie", { contacted: true }),
+        followup("email:e@x.ie", { outcome: "not_continuing" }),
+      ].map((f) => [f.customer_key, f])
+    );
+    const keys = ["email:a@x.ie", "email:b@x.ie", "email:c@x.ie", "email:d@x.ie", "email:e@x.ie"];
+    expect(contactTabCounts(keys, byKey)).toEqual({
+      not_contacted: 1,
+      no_answer: 2,
+      follow_up_later: 0,
+      not_continuing: 1,
+      booked: 0,
+      contacted: 1,
+      all: 5,
+    });
+  });
+
+  it("says why a tab is empty", () => {
+    expect(contactEmptyMessage("not_contacted")).toMatch(/Everyone here has been contacted/);
+    expect(contactEmptyMessage("booked")).toBe('No one here is marked "Booked".');
   });
 });

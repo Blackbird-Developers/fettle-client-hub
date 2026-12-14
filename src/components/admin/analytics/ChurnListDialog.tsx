@@ -4,10 +4,15 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useEffect, useMemo } from "react";
+import { ContactTabs } from "@/components/admin/ContactTabs";
 import { FollowupActions } from "@/components/admin/FollowupActions";
+import { useContactTab } from "@/hooks/useContactTab";
+import { DEFAULT_CONTACT_TAB, contactEmptyMessage } from "@/lib/contactOutcomes";
 import { useChurnCustomers, useFollowupsForPage } from "@/hooks/useAdmin";
 import { formatFullDay, formatRange } from "@/lib/adminAnalytics";
 import {
+  type ChurnCustomer,
   type ChurnListFilter,
   REASON_LABELS,
   SERVICE_LABELS,
@@ -23,6 +28,8 @@ export interface ChurnListRequest {
   range: DateRange;
   filter: ChurnListFilter;
 }
+
+const customerKeyOf = (c: ChurnCustomer) => c.customerKey;
 
 const day = (iso: string | null) => (iso ? formatFullDay(dublinDate(Date.parse(iso))) : "–");
 
@@ -40,9 +47,18 @@ function downloadCsv(filename: string, csv: string) {
 /** The clients behind a number on the Churn tab, with contact actions and CSV export. */
 export function ChurnListDialog({ request, onClose }: { request: ChurnListRequest | null; onClose: () => void }) {
   const { data, error, isPending, refetch } = useChurnCustomers(request ? churnCustomersQuery(request.range) : null);
-  const { followups, unavailable, outcomesUnavailable } = useFollowupsForPage();
-  const byKey = indexFollowups(followups ?? []);
-  const customers = request && data ? filterChurnCustomers(data.customers, request.filter) : [];
+  const { followups, unavailable, outcomesUnavailable, ready } = useFollowupsForPage();
+  const byKey = useMemo(() => indexFollowups(followups ?? []), [followups]);
+  const listed = useMemo(
+    () => (request && data ? filterChurnCustomers(data.customers, request.filter) : []),
+    [request, data]
+  );
+  // The "continue later" list is one status already, so it has no contact tabs.
+  const contactable = request?.filter.kind !== "paused";
+  const contact = useContactTab(listed, customerKeyOf, byKey, ready);
+  const { setTab } = contact;
+  useEffect(() => setTab(DEFAULT_CONTACT_TAB), [request, setTab]);
+  const customers = contactable ? contact.rows : listed;
 
   return (
     <Dialog open={request !== null} onOpenChange={(open) => !open && onClose()}>
@@ -53,7 +69,7 @@ export function ChurnListDialog({ request, onClose }: { request: ChurnListReques
               <DialogTitle>{churnListTitle(request.filter)}</DialogTitle>
               <DialogDescription>
                 Last session {formatRange(request.range)}
-                {data && ` · ${customers.length} client${customers.length === 1 ? "" : "s"}`}
+                {data && ` · ${listed.length} client${listed.length === 1 ? "" : "s"}`}
               </DialogDescription>
             </DialogHeader>
 
@@ -73,22 +89,30 @@ export function ChurnListDialog({ request, onClose }: { request: ChurnListReques
                   </Button>
                 </AlertDescription>
               </Alert>
-            ) : customers.length === 0 ? (
+            ) : listed.length === 0 ? (
               <p className="py-8 text-center text-sm text-muted-foreground">No clients for this number.</p>
             ) : (
               <>
-                <div className="flex justify-end">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  {contactable ? (
+                    <ContactTabs tab={contact.tab} counts={contact.counts} onChange={setTab} moved={contact.moved} />
+                  ) : (
+                    <span />
+                  )}
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={() =>
-                      downloadCsv(`fettle-churn-${request.range.from}-to-${request.range.to}.csv`, churnCustomersCsv(customers))
+                      downloadCsv(`fettle-churn-${request.range.from}-to-${request.range.to}.csv`, churnCustomersCsv(listed))
                     }
                   >
                     <Download className="mr-2 h-3.5 w-3.5" aria-hidden />
                     Export CSV
                   </Button>
                 </div>
+                {customers.length === 0 ? (
+                  <p className="py-8 text-center text-sm text-muted-foreground">{contactEmptyMessage(contact.tab)}</p>
+                ) : (
                 <div className="min-h-0 flex-1 overflow-auto">
                   <Table>
                     <TableHeader>
@@ -141,6 +165,7 @@ export function ChurnListDialog({ request, onClose }: { request: ChurnListReques
                     </TableBody>
                   </Table>
                 </div>
+                )}
                 <p className="text-xs text-muted-foreground">
                   "Next session" is any later paid session, so a client who came back after their 30 days shows here.
                   Outcomes you record are saved to the client's follow-up, as on the other admin pages.

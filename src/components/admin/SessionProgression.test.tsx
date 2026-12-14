@@ -292,6 +292,7 @@ const rowCheckbox = (name: string) => screen.getByRole("checkbox", { name: `Sele
 const headerCheckbox = () => screen.getByRole("checkbox", { name: /all \d+ shown customers/ });
 const bar = () => screen.queryByRole("region", { name: "Bulk actions for selected customers" });
 const tableRow = (name: string) => rowCheckbox(name).closest("tr")!;
+const contactTab = (name: RegExp) => screen.getByRole("radio", { name });
 
 beforeEach(() => {
   db.rows.clear();
@@ -449,6 +450,7 @@ describe("bulk contacted status", () => {
   it("marks the selected customers as contacted and clears them from the selection", async () => {
     followup("Bo Byrne", { contacted: true, contacted_by_email: "alex@fettle.ie" });
     const { user } = renderPage();
+    await user.click(contactTab(/^All/));
     await user.click(rowCheckbox("Ann Archer"));
     await user.click(rowCheckbox("Bo Byrne"));
     await user.click(rowCheckbox("Cy Cole"));
@@ -468,6 +470,7 @@ describe("bulk contacted status", () => {
     followup("Ann Archer", { contacted: true });
     followup("Bo Byrne", { contacted: true });
     const { user } = renderPage();
+    await user.click(contactTab(/^All/));
     await user.click(rowCheckbox("Ann Archer"));
     await user.click(rowCheckbox("Bo Byrne"));
     await user.click(rowCheckbox("Cy Cole"));
@@ -718,6 +721,7 @@ describe("contact outcomes", () => {
   it("keeps the row compact and marks the current outcome in the menu", async () => {
     followup("Ann Archer", { outcome: "no_answer", attempt_count: 1 });
     const { user } = renderPage();
+    await user.click(contactTab(/^No answer/));
     // No outcome buttons in the row itself.
     expect(within(tableRow("Ann Archer")).queryByRole("button", { name: /No answer/ })).toBeNull();
 
@@ -830,22 +834,43 @@ describe("contact outcomes", () => {
     expect(db.rows.get(keyOf("Cy Cole"))?.not_continuing_reasons).toEqual(["not_interested"]);
   });
 
-  it("filters the table by outcome", async () => {
+  it("shows the not contacted first, with a tab for each outcome", async () => {
     followup("Bo Byrne", { outcome: "booked", attempt_count: 1 });
     followup("Cy Cole", { outcome: "no_answer", attempt_count: 1 });
     const { user } = renderPage();
 
-    await user.click(screen.getByRole("combobox", { name: "Filter by outcome" }));
-    await user.click(await screen.findByRole("option", { name: "Booked" }));
-    expect(screen.queryByText("Ann Archer")).toBeNull();
-    expect(rowCheckbox("Bo Byrne")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("combobox", { name: "Filter by outcome" }));
-    await user.click(await screen.findByRole("option", { name: "No outcome yet" }));
+    expect(contactTab(/^Not contacted \(2\)/)).toHaveAttribute("aria-checked", "true");
     expect(rowCheckbox("Ann Archer")).toBeInTheDocument();
     expect(rowCheckbox("Di Doyle")).toBeInTheDocument();
     expect(screen.queryByText("Bo Byrne")).toBeNull();
     expect(screen.queryByText("Cy Cole")).toBeNull();
+
+    await user.click(contactTab(/^Booked \(1\)/));
+    expect(screen.queryByText("Ann Archer")).toBeNull();
+    expect(rowCheckbox("Bo Byrne")).toBeInTheDocument();
+
+    await user.click(contactTab(/^No answer \(1\)/));
+    expect(rowCheckbox("Cy Cole")).toBeInTheDocument();
+    expect(screen.queryByText("Bo Byrne")).toBeNull();
+
+    await user.click(contactTab(/^All \(4\)/));
+    expect(rowCheckbox("Ann Archer")).toBeInTheDocument();
+    expect(rowCheckbox("Cy Cole")).toBeInTheDocument();
+  });
+
+  it("keeps a customer you've just updated in view until you switch tabs", async () => {
+    const { user } = renderPage();
+    await pick(user, "Ann Archer", "No answer");
+
+    expect(await screen.findByText(/1 person you've updated stays in this list/)).toBeInTheDocument();
+    expect(rowCheckbox("Ann Archer")).toBeInTheDocument();
+    expect(contactTab(/^No answer \(1\)/)).toBeInTheDocument();
+
+    await user.click(contactTab(/^Not contacted/));
+    expect(screen.queryByRole("checkbox", { name: "Select Ann Archer" })).toBeNull();
+    expect(screen.queryByText(/you've updated stays/)).toBeNull();
+    await user.click(contactTab(/^No answer/));
+    expect(rowCheckbox("Ann Archer")).toBeInTheDocument();
   });
 
   it("disables the outcome buttons with the reason before the database update", async () => {

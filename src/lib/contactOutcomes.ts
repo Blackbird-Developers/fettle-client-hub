@@ -199,16 +199,54 @@ export function countFollowUpsDue(rows: readonly CustomerFollowup[], today: Date
   return followUpLater(rows).filter((row) => row.follow_up_due! <= todayIso).length;
 }
 
-/** Outcome filter on the Progression pages. */
-export type OutcomeFilter = "all" | "none" | ContactOutcome;
+/**
+ * Where a customer stands with the care team, for the contact tabs on the
+ * admin tables: their outcome, or "contacted" when marked contacted with no
+ * outcome, or "not_contacted" when nothing is recorded.
+ */
+export type ContactStatus = "not_contacted" | "contacted" | ContactOutcome;
+export type ContactTab = ContactStatus | "all";
 
-export function matchesOutcomeFilter(
-  followup: CustomerFollowup | undefined,
-  filter: OutcomeFilter
-): boolean {
-  if (filter === "all") return true;
+/** In the order the tabs show them; "Not contacted" is the default. */
+export const CONTACT_TABS: { id: ContactTab; label: string }[] = [
+  { id: "not_contacted", label: "Not contacted" },
+  { id: "no_answer", label: OUTCOME_LABELS.no_answer.short },
+  { id: "follow_up_later", label: OUTCOME_LABELS.follow_up_later.short },
+  { id: "not_continuing", label: OUTCOME_LABELS.not_continuing.short },
+  { id: "booked", label: OUTCOME_LABELS.booked.short },
+  { id: "contacted", label: "Contacted, no outcome" },
+  { id: "all", label: "All" },
+];
+
+export const DEFAULT_CONTACT_TAB: ContactTab = "not_contacted";
+
+export function contactStatusOf(followup: CustomerFollowup | undefined): ContactStatus {
   const outcome = followup?.outcome ?? null;
-  return filter === "none" ? !isContactOutcome(outcome) : outcome === filter;
+  if (isContactOutcome(outcome)) return outcome;
+  return followup?.contacted ? "contacted" : "not_contacted";
+}
+
+export function inContactTab(followup: CustomerFollowup | undefined, tab: ContactTab): boolean {
+  return tab === "all" || contactStatusOf(followup) === tab;
+}
+
+/** How many of these customers each tab holds. */
+export function contactTabCounts(
+  keys: readonly string[],
+  byKey: ReadonlyMap<string, CustomerFollowup>
+): Record<ContactTab, number> {
+  const counts = Object.fromEntries(CONTACT_TABS.map((tab) => [tab.id, 0])) as Record<ContactTab, number>;
+  for (const key of keys) counts[contactStatusOf(byKey.get(key))]++;
+  counts.all = keys.length;
+  return counts;
+}
+
+/** What an empty table says when the contact tab, not the data, emptied it. */
+export function contactEmptyMessage(tab: ContactTab): string {
+  if (tab === "not_contacted")
+    return "Everyone here has been contacted. The other tabs show them by outcome.";
+  const label = CONTACT_TABS.find((t) => t.id === tab)?.label ?? "";
+  return `No one here is marked "${label}".`;
 }
 
 /** How many "not continuing" customers gave each reason. */

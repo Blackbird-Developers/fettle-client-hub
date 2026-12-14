@@ -3,7 +3,6 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -21,12 +20,9 @@ import {
   useCustomerInsights,
   useProgressionPeriod,
 } from "@/hooks/useAdmin";
-import {
-  type OutcomeFilter,
-  CONTACT_OUTCOMES,
-  OUTCOME_LABELS,
-  matchesOutcomeFilter,
-} from "@/lib/contactOutcomes";
+import { rowKey, useContactTab } from "@/hooks/useContactTab";
+import { ContactTabs } from "./ContactTabs";
+import { contactEmptyMessage } from "@/lib/contactOutcomes";
 import { headerCheckboxState, pruneSelection, toggleAllVisible, toggleSelected } from "@/lib/bulkFollowups";
 import { indexFollowups, isMissingTableError } from "@/lib/customerFollowups";
 import { todayInDublin } from "@/lib/adminAnalytics";
@@ -130,7 +126,6 @@ export function SessionProgression({ fromSession }: { fromSession: number }) {
         ? "Outcomes are available once the contact-outcomes database update is deployed"
         : "Couldn't load contact outcomes. Refresh the page to try again."
       : null;
-  const [outcomeFilter, setOutcomeFilter] = useState<OutcomeFilter>("all");
   const today = todayInDublin();
   const earliestDay = addDays(today, -(data?.activeWindowDays ?? 30) + 1);
   const [dateRange, setDateRange] = useState<DateRangeValue>(() => ({
@@ -161,13 +156,14 @@ export function SessionProgression({ fromSession }: { fromSession: number }) {
     });
   }, [view, today, dateRange.range.from, dateRange.range.to]);
 
-  const rows = useMemo(() => {
+  const searched = useMemo(() => {
     const compare = COMPARATORS[sort.key];
     return inPeriod
       .filter((row) => matchesSearch(row, search))
-      .filter((row) => matchesOutcomeFilter(followupsByKey.get(row.key), outcomeFilter))
       .sort((a, b) => (sort.direction === "asc" ? compare(a, b) : compare(b, a)));
-  }, [inPeriod, search, sort, followupsByKey, outcomeFilter]);
+  }, [inPeriod, search, sort]);
+  const contact = useContactTab(searched, rowKey, followupsByKey, !followups.isPending);
+  const rows = contact.rows;
 
   // Selected customer keys. Only ever rows currently shown: anything a search,
   // period change or refresh hides is dropped. Sorting keeps the selection.
@@ -315,29 +311,18 @@ export function SessionProgression({ fromSession }: { fromSession: number }) {
                 aria-label="Search customers"
               />
             </div>
-            <Select value={outcomeFilter} onValueChange={(value) => setOutcomeFilter(value as OutcomeFilter)}>
-              <SelectTrigger className="w-[220px]" aria-label="Filter by outcome">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All outcomes</SelectItem>
-                <SelectItem value="none">No outcome yet</SelectItem>
-                {CONTACT_OUTCOMES.map((outcome) => (
-                  <SelectItem key={outcome} value={outcome}>
-                    {OUTCOME_LABELS[outcome].short}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
           </div>
+          <ContactTabs tab={contact.tab} counts={contact.counts} onChange={contact.setTab} moved={contact.moved} />
         </CardHeader>
         <CardContent>
           {rows.length === 0 ? (
             <div className="flex flex-col items-center gap-2 py-10 text-center text-muted-foreground">
               <CalendarX className="h-8 w-8" />
               <p className="text-sm">
-                {search || outcomeFilter !== "all"
-                  ? "No customers match your search or filter."
+                {searched.length > 0
+                  ? contactEmptyMessage(contact.tab)
+                  : search
+                  ? "No customers match your search."
                   : fromSession === 1
                     ? "No first-time customers in the selected date range."
                     : `No customers had their ${from} session in the selected date range.`}

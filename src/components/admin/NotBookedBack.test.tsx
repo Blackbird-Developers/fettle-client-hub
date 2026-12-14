@@ -4,14 +4,19 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NotBookedBody } from "./NotBookedBack";
 import type { NotBookedResponse } from "@/lib/adminNotBooked";
+import { blankFollowup } from "@/lib/customerFollowups";
 
+const mocks = vi.hoisted(() => ({ followups: [] as unknown[] }));
 vi.mock("@/hooks/useAdmin", () => ({
   useAdminNotBooked: vi.fn(),
-  useFollowupsForPage: () => ({ followups: [], unavailable: null, outcomesUnavailable: null }),
+  useFollowupsForPage: () => ({ followups: mocks.followups, unavailable: null, outcomesUnavailable: null, ready: true }),
 }));
 vi.mock("@/components/admin/FollowupActions", () => ({ FollowupActions: () => <span>actions</span> }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  mocks.followups = [];
+});
 
 const at = (iso: string) => Date.parse(iso);
 const data: NotBookedResponse = {
@@ -47,5 +52,20 @@ describe("NotBookedBody", () => {
     expect(screen.getByText("Had a bundle")).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: /No booking yet/ }));
     expect(onShow).toHaveBeenCalledWith("not_booked");
+  });
+
+  it("shows the not contacted first, with a tab per status", () => {
+    mocks.followups = [{ ...blankFollowup("email:bo@x.ie"), outcome: "follow_up_later" }];
+    render(<NotBookedBody data={data} show="not_booked" onShow={() => {}} />);
+    expect(screen.getByRole("radio", { name: "Not contacted (1)" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByText("Ann Byrne")).toBeTruthy();
+    expect(screen.queryByText("Bo Ryan")).toBeNull();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Continue later (1)" }));
+    expect(screen.getByText("Bo Ryan")).toBeTruthy();
+    expect(screen.queryByText("Ann Byrne")).toBeNull();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Booked (0)" }));
+    expect(screen.getByText('No one here is marked "Booked".')).toBeTruthy();
   });
 });
