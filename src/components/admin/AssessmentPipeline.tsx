@@ -9,6 +9,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useClinical, useFollowupsForPage } from "@/hooks/useAdmin";
+import { rowKey, useContactTab } from "@/hooks/useContactTab";
 import { type BadgeTone, uniqueCalendars } from "@/lib/clinicalDisplay";
 import { indexFollowups } from "@/lib/customerFollowups";
 import { daysAgoLabel, formatDate, formatDateTime, matchesSearch } from "@/lib/customerInsights";
@@ -22,6 +23,8 @@ import {
 import { LIST_PRESETS, dayInRange, localDay, presetValue } from "@/lib/datePresets";
 import { liveWindowStart } from "@/lib/adminWorklists";
 import { DateRangePicker, type DateRangeValue } from "./DateRangePicker";
+import { ContactTabs } from "./ContactTabs";
+import { contactEmptyMessage } from "@/lib/contactOutcomes";
 import { FollowupActions } from "./FollowupActions";
 import { PeriodFigures } from "./PeriodFigures";
 import {
@@ -103,7 +106,7 @@ function NextStepCell({ row }: { row: AssessmentRow }) {
 /** Admin Assessments: each client's last assessment step and what they still need booked. */
 export function AssessmentPipeline() {
   const { data, error, isLoading, isFetching, refetch } = useClinical();
-  const { followups, unavailable, outcomesUnavailable } = useFollowupsForPage();
+  const { followups, unavailable, outcomesUnavailable, ready } = useFollowupsForPage();
   const followupsByKey = useMemo(() => indexFollowups(followups ?? []), [followups]);
 
   const [tab, setTab] = useState<AssessmentStatus>("needs_booking");
@@ -123,7 +126,7 @@ export function AssessmentPipeline() {
   );
   const calendars = useMemo(() => uniqueCalendars(allRows.map((row) => row.clinician)), [allRows]);
 
-  const rows = useMemo(
+  const tabRows = useMemo(
     () =>
       allRows
         .filter((row) => row.status === tab)
@@ -131,6 +134,10 @@ export function AssessmentPipeline() {
         .filter((row) => matchesSearch(row, search)),
     [allRows, tab, calendar, search]
   );
+  // Contact tabs where staff call people: clients who still need booking.
+  const contactable = tab === "needs_booking";
+  const contact = useContactTab(tabRows, rowKey, followupsByKey, ready);
+  const rows = contactable ? contact.rows : tabRows;
 
   if (isLoading) return <InsightsLoading source="admin-clinical" />;
   if (error || !data) {
@@ -217,10 +224,17 @@ export function AssessmentPipeline() {
             calendars={calendars}
             allLabel="All clinicians"
           />
+          {contactable && (
+            <ContactTabs tab={contact.tab} counts={contact.counts} onChange={contact.setTab} moved={contact.moved} />
+          )}
         </CardHeader>
         <CardContent>
           {rows.length === 0 ? (
-            <EmptyRows filtered={!!search || calendar !== "all"} />
+            tabRows.length > 0 ? (
+              <EmptyRows filtered message={contactEmptyMessage(contact.tab)} />
+            ) : (
+              <EmptyRows filtered={!!search || calendar !== "all"} />
+            )
           ) : (
             <Table>
               <TableHeader>

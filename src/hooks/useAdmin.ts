@@ -844,6 +844,59 @@ export function useAdminNotBooked(query: string) {
   });
 }
 
+export interface AcuityRefreshResult {
+  /** True when the data was refreshed in the last 2 minutes, so nothing ran. */
+  skipped?: boolean;
+  lastRefreshedAt?: string;
+  refreshed?: number;
+  incompleteDates?: number;
+}
+
+// "Refresh from Acuity": re-copies the bookings the admin pages read
+// (acuity-appointments-mirror step "refresh", about 20 to 30 seconds), then
+// reloads every admin-analytics page so they show the new copy.
+export function useRefreshAcuityData() {
+  const queryClient = useQueryClient();
+  return useMutation<AcuityRefreshResult, ApiError>({
+    mutationFn: async () => {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData?.session?.access_token;
+      if (!accessToken) {
+        throw { type: "unauthorized", message: "Not authenticated", retryable: false } as ApiError;
+      }
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), ADMIN_FUNCTION_TIMEOUT_MS);
+      try {
+        let response: Response;
+        try {
+          response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/acuity-appointments-mirror`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ step: "refresh" }),
+            signal: controller.signal,
+          });
+        } catch (fetchError) {
+          throw controller.signal.aborted ? ACUITY_TIMEOUT_ERROR : classifyApiError(fetchError);
+        }
+        if (response.status === 504 || response.status === 546) {
+          throw { ...ACUITY_TIMEOUT_ERROR, statusCode: response.status };
+        }
+        const data = (await response.json().catch(() => ({}))) as AcuityRefreshResult & { error?: string };
+        if (!response.ok || data.error) {
+          throw classifyApiError(new Error(data.error || `HTTP ${response.status}`), response);
+        }
+        return data;
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        predicate: (query) => String(query.queryKey[0]).startsWith("admin-analytics"),
+      }),
+  });
+}
+
 // The Therapists page (admin-analytics?action=therapists).
 export function useAdminTherapistStats(query: string) {
   const { data: isAdmin } = useIsAdmin();
@@ -903,7 +956,7 @@ export function useFollowupsForPage() {
         ? "Outcomes are available once the contact-outcomes database update is deployed"
         : "Couldn't load contact outcomes. Refresh the page to try again."
       : null;
-  return { followups: followups.data, unavailable, outcomesUnavailable };
+  return { followups: followups.data, unavailable, outcomesUnavailable, ready: !followups.isPending };
 }
 
 // Loads the Acuity-backed pages' data in the background once an admin opens

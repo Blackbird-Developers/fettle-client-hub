@@ -20,6 +20,12 @@
 //                                     bookings to website / hub Stripe payments
 //   { step: "state", refreshed?, summary?, error? }
 //                                   → records the run in acuity_sync_state
+//   { step: "refresh" }             → the whole refresh window, prune and
+//                                     "Data last updated" in one call (about
+//                                     20 to 30 seconds). Also open to signed-in
+//                                     admins, for the admin area's "Refresh
+//                                     from Acuity" button; skipped if the data
+//                                     was refreshed in the last 2 minutes.
 //
 // PRIVACY: rows hold client names and contact details. Step responses carry
 // only counts, dates and appointment ids; logs stay counts-only.
@@ -28,7 +34,8 @@
 // Supabase CLI (`supabase functions deploy acuity-appointments-mirror`).
 // Reads Stripe with RESTRICTED_API_KEY (as unpaid-sessions does).
 // config.toml turns off the gateway JWT check so the workflow can call it;
-// the cron secret is checked here instead.
+// the cron secret (or, for "refresh" only, an admin session) is checked here
+// instead.
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@18.5.0";
@@ -88,6 +95,8 @@ const MAX_PAYMENTS_PER_STEP = 3000;
 /** Bookings this recent wait a run, so the hub has stamped its payment. */
 const SOURCE_SETTLE_MS = 60 * 60 * 1000;
 const UPSERT_BATCH = 500;
+/** A "refresh" this soon after the last one returns at once, so repeated clicks don't load Acuity. */
+const MANUAL_REFRESH_GAP_MS = 2 * 60 * 1000;
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -96,6 +105,19 @@ function json(body: unknown, status = 200) {
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
+}
+
+/** True when the request carries the session of a signed-in admin. */
+async function isAdminCaller(req: Request, supabaseUrl: string): Promise<boolean> {
+  const authHeader = req.headers.get("Authorization");
+  if (!authHeader) return false;
+  const supabase = createClient(supabaseUrl, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    global: { headers: { Authorization: authHeader } },
+  });
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  if (userError || !user) return false;
+  const { data: isAdmin, error: roleError } = await supabase.rpc("has_role", { check_role: "admin" });
+  return !roleError && isAdmin === true;
 }
 
 const isDateRange = (minDate: unknown, maxDate: unknown): boolean =>
@@ -109,12 +131,7 @@ serve(async (req) => {
   }
 
   try {
-    const cronSecret = Deno.env.get("REMINDER_CRON_SECRET");
-    const isCron =
-      req.method === "POST" && Boolean(cronSecret) && req.headers.get("x-cron-secret") === cronSecret;
-    if (!isCron) {
-      return json({ error: "Unauthorized" }, 401);
-    }
+    if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -122,15 +139,51 @@ serve(async (req) => {
 
     const body = await req.json().catch(() => ({}));
     const step = body?.step;
+
+    const cronSecret = Deno.env.get("REMINDER_CRON_SECRET");
+    const isCron = Boolean(cronSecret) && req.headers.get("x-cron-secret") === cronSecret;
+    if (!isCron) {
+      // Admins may run the quick "refresh" step from the admin area; every
+      // other step stays with the scheduled workflow.
+      if (step !== "refresh" || !(await isAdminCaller(req, supabaseUrl))) {
+        return json({ error: "Unauthorized" }, 401);
+      }
+    }
+
     const startedAt = Date.now();
     const today = toDateString(startedAt);
 
     const { data: state, error: stateError } = await db
       .from("acuity_sync_state")
-      .select("backfilled_from, backfill_complete")
+      .select("backfilled_from, backfill_complete, last_refreshed_at")
       .eq("id", true)
       .maybeSingle();
     if (stateError) throw new Error(`Failed to read sync state: ${stateError.code}`);
+
+    // Removes refresh-window rows that Acuity no longer returned (deleted
+    // there). Only call it after a complete refresh of the window, or a missed
+    // day would look deleted.
+    async function pruneWindow(window: { minDate: string; maxDate: string }, seenIds: Set<number>) {
+      const stored: { id: number; datetime: string }[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await db
+          .from("acuity_appointments")
+          .select("id, datetime")
+          .gte("datetime", `${window.minDate}T00:00:00Z`)
+          .lte("datetime", `${window.maxDate}T23:59:59Z`)
+          .order("id")
+          .range(from, from + 999);
+        if (error) throw new Error(`Failed to read appointments: ${error.code}`);
+        stored.push(...(data ?? []));
+        if (!data || data.length < 1000) break;
+      }
+      const ids = idsToPrune(stored, seenIds, window);
+      for (let i = 0; i < ids.length; i += UPSERT_BATCH) {
+        const { error } = await db.from("acuity_appointments").delete().in("id", ids.slice(i, i + UPSERT_BATCH));
+        if (error) throw new Error(`Failed to remove appointments: ${error.code}`);
+      }
+      return { checked: stored.length, removed: ids.length };
+    }
 
     if (step === "plan") {
       const window = refreshWindow(today);
@@ -165,25 +218,8 @@ serve(async (req) => {
         return json({ error: "prune needs minDate, maxDate and seenIds" }, 400);
       }
       const window = { minDate: body.minDate as string, maxDate: body.maxDate as string };
-      const stored: { id: number; datetime: string }[] = [];
-      for (let from = 0; ; from += 1000) {
-        const { data, error } = await db
-          .from("acuity_appointments")
-          .select("id, datetime")
-          .gte("datetime", `${window.minDate}T00:00:00Z`)
-          .lte("datetime", `${window.maxDate}T23:59:59Z`)
-          .order("id")
-          .range(from, from + 999);
-        if (error) throw new Error(`Failed to read appointments: ${error.code}`);
-        stored.push(...(data ?? []));
-        if (!data || data.length < 1000) break;
-      }
-      const ids = idsToPrune(stored, new Set(body.seenIds.map(Number)), window);
-      for (let i = 0; i < ids.length; i += UPSERT_BATCH) {
-        const { error } = await db.from("acuity_appointments").delete().in("id", ids.slice(i, i + UPSERT_BATCH));
-        if (error) throw new Error(`Failed to remove appointments: ${error.code}`);
-      }
-      return json({ checked: stored.length, removed: ids.length, durationMs: Date.now() - startedAt });
+      const pruned = await pruneWindow(window, new Set(body.seenIds.map(Number)));
+      return json({ ...pruned, durationMs: Date.now() - startedAt });
     }
 
     if (step === "sources") {
@@ -270,7 +306,7 @@ serve(async (req) => {
       });
     }
 
-    if (step !== "range" && step !== "details") {
+    if (step !== "range" && step !== "details" && step !== "refresh") {
       return json({ error: "Unknown step" }, 400);
     }
 
@@ -353,46 +389,89 @@ serve(async (req) => {
       return json({ checked, removed, failed, remaining: remaining ?? 0, acuityRequests, durationMs: Date.now() - startedAt });
     }
 
+    // Copies one date range's appointments, cancelled included.
+    async function copyRange(minDate: string, maxDate: string) {
+      // Acuity lists active and cancelled appointments separately.
+      const fetchState = (canceled: boolean) =>
+        fetchAppointmentsInWindows(
+          async (from, to) =>
+            (await acuityGet<AcuityMirrorAppointment[]>(
+              `/appointments?${new URLSearchParams({
+                minDate: from,
+                maxDate: to,
+                max: String(WINDOW_LIMIT),
+                canceled: String(canceled),
+                excludeForms: "true",
+              })}`
+            )) ?? [],
+          minDate,
+          maxDate,
+          { limit: WINDOW_LIMIT, chunkDays: CHUNK_DAYS, concurrency: ACUITY_CONCURRENCY }
+        );
+      const [active, cancelled] = [await fetchState(false), await fetchState(true)];
+
+      const rows = [...active.appointments, ...cancelled.appointments]
+        .map((appt) => toMirrorRow(appt as AcuityMirrorAppointment, startedAt))
+        .filter((row): row is MirrorRow => row !== null);
+      // One row per id (a cancelled copy wins: it can't be un-cancelled).
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      const unique = [...byId.values()];
+
+      for (let i = 0; i < unique.length; i += UPSERT_BATCH) {
+        const { error } = await db
+          .from("acuity_appointments")
+          .upsert(unique.slice(i, i + UPSERT_BATCH), { onConflict: "id" });
+        if (error) throw new Error(`Failed to save appointments: ${error.code}`);
+      }
+
+      return {
+        ids: unique.map((row) => row.id),
+        cancelled: cancelled.appointments.length,
+        incompleteDates: [...new Set([...active.incompleteDates, ...cancelled.incompleteDates])].sort(),
+      };
+    }
+
+    if (step === "refresh") {
+      // The whole refresh window in one call (about 20 to 30 seconds), for the
+      // admin area's "Refresh from Acuity" button: the same ranges, prune and
+      // "Data last updated" as the scheduled run, without its history,
+      // details and sources steps.
+      const last = state?.last_refreshed_at ? Date.parse(state.last_refreshed_at) : NaN;
+      if (Number.isFinite(last) && startedAt - last < MANUAL_REFRESH_GAP_MS) {
+        return json({ skipped: true, lastRefreshedAt: state!.last_refreshed_at });
+      }
+      const window = refreshWindow(today);
+      const seenIds = new Set<number>();
+      let incomplete = 0;
+      for (const [minDate, maxDate] of dateRanges(window.minDate, window.maxDate, RANGE_DAYS)) {
+        const part = await copyRange(minDate, maxDate);
+        for (const id of part.ids) seenIds.add(id);
+        incomplete += part.incompleteDates.length;
+      }
+      const removed = incomplete === 0 ? (await pruneWindow(window, seenIds)).removed : 0;
+      const lastRefreshedAt = new Date(startedAt).toISOString();
+      const { error } = await db
+        .from("acuity_sync_state")
+        .update({ last_refreshed_at: lastRefreshedAt, last_error: null, updated_at: lastRefreshedAt })
+        .eq("id", true);
+      if (error) throw new Error(`Failed to save sync state: ${error.code}`);
+      const result = {
+        refreshed: seenIds.size,
+        removed,
+        incompleteDates: incomplete,
+        acuityRequests,
+        durationMs: Date.now() - startedAt,
+      };
+      console.log("acuity-appointments-mirror refresh", { ...result, by: isCron ? "cron" : "admin" });
+      return json({ ...result, lastRefreshedAt });
+    }
+
     // step === "range"
     const { minDate, maxDate } = body;
     if (!isDateRange(minDate, maxDate)) {
       return json({ error: "range needs minDate and maxDate" }, 400);
     }
-
-    // Acuity lists active and cancelled appointments separately.
-    const fetchState = (canceled: boolean) =>
-      fetchAppointmentsInWindows(
-        async (from, to) =>
-          (await acuityGet<AcuityMirrorAppointment[]>(
-            `/appointments?${new URLSearchParams({
-              minDate: from,
-              maxDate: to,
-              max: String(WINDOW_LIMIT),
-              canceled: String(canceled),
-              excludeForms: "true",
-            })}`
-          )) ?? [],
-        minDate,
-        maxDate,
-        { limit: WINDOW_LIMIT, chunkDays: CHUNK_DAYS, concurrency: ACUITY_CONCURRENCY }
-      );
-    const [active, cancelled] = [await fetchState(false), await fetchState(true)];
-
-    const rows = [...active.appointments, ...cancelled.appointments]
-      .map((appt) => toMirrorRow(appt as AcuityMirrorAppointment, startedAt))
-      .filter((row): row is MirrorRow => row !== null);
-    // One row per id (a cancelled copy wins: it can't be un-cancelled).
-    const byId = new Map(rows.map((row) => [row.id, row]));
-    const unique = [...byId.values()];
-
-    for (let i = 0; i < unique.length; i += UPSERT_BATCH) {
-      const { error } = await db
-        .from("acuity_appointments")
-        .upsert(unique.slice(i, i + UPSERT_BATCH), { onConflict: "id" });
-      if (error) throw new Error(`Failed to save appointments: ${error.code}`);
-    }
-
-    const incompleteDates = [...new Set([...active.incompleteDates, ...cancelled.incompleteDates])].sort();
+    const { ids, cancelled, incompleteDates } = await copyRange(minDate, maxDate);
 
     // A history range moves the "copied from" date on, if it joins up. A day
     // with more than WINDOW_LIMIT appointments can't be fetched in full; it's
@@ -411,9 +490,9 @@ serve(async (req) => {
     }
 
     return json({
-      saved: unique.length,
-      cancelled: cancelled.appointments.length,
-      ids: unique.map((row) => row.id),
+      saved: ids.length,
+      cancelled,
+      ids,
       incompleteDates,
       acuityRequests,
       durationMs: Date.now() - startedAt,

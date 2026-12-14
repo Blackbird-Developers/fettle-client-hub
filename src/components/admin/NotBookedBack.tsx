@@ -36,7 +36,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { AcuityRefreshButton } from "@/components/admin/AcuityRefreshButton";
+import { ContactTabs } from "@/components/admin/ContactTabs";
 import { FollowupActions } from "@/components/admin/FollowupActions";
+import { useContactTab } from "@/hooks/useContactTab";
+import { contactEmptyMessage } from "@/lib/contactOutcomes";
 import { MetricTile } from "@/components/admin/analytics/parts";
 import { useAdminNotBooked, useFollowupsForPage } from "@/hooks/useAdmin";
 import { formatRange, formatRate, todayInDublin } from "@/lib/adminAnalytics";
@@ -59,6 +63,7 @@ import {
 import { indexFollowups } from "@/lib/customerFollowups";
 
 const ALL = "all";
+const clientKey = (r: NotBookedClient) => r.customerKey;
 
 const when = (ms: number) =>
   new Date(ms).toLocaleString("en-IE", {
@@ -200,6 +205,7 @@ export function NotBookedBack() {
             Updating…
           </span>
         )}
+        {!outdated && <AcuityRefreshButton />}
       </div>
 
       {outdated ? (
@@ -256,11 +262,17 @@ export function NotBookedBody({
   show: NotBookedShow;
   onShow: (show: NotBookedShow) => void;
 }) {
-  const { followups, unavailable, outcomesUnavailable } = useFollowupsForPage();
-  const byKey = indexFollowups(followups ?? []);
+  const { followups, unavailable, outcomesUnavailable, ready } =
+    useFollowupsForPage();
+  const byKey = useMemo(() => indexFollowups(followups ?? []), [followups]);
   const t = data.totals;
-  const rows: NotBookedClient[] =
-    show === "all" ? data.rows : data.rows.filter((r) => r.status === show);
+  const shown: NotBookedClient[] = useMemo(
+    () =>
+      show === "all" ? data.rows : data.rows.filter((r) => r.status === show),
+    [data.rows, show],
+  );
+  const contact = useContactTab(shown, clientKey, byKey, ready);
+  const rows = contact.rows;
 
   return (
     <>
@@ -327,7 +339,7 @@ export function NotBookedBody({
               onClick={() =>
                 downloadCsv(
                   `fettle-not-booked-back-${data.range.from}-to-${data.range.to}.csv`,
-                  notBookedCsv(rows),
+                  notBookedCsv(shown),
                 )
               }
             >
@@ -337,11 +349,19 @@ export function NotBookedBody({
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
+          <ContactTabs
+            tab={contact.tab}
+            counts={contact.counts}
+            onChange={contact.setTab}
+            moved={contact.moved}
+          />
           {rows.length === 0 ? (
             <p className="rounded-lg bg-muted/40 p-6 text-center text-sm text-muted-foreground">
-              {show === "booked_late"
-                ? "No one booked late in these dates."
-                : "Everyone in these dates has booked back."}
+              {shown.length > 0
+                ? contactEmptyMessage(contact.tab)
+                : show === "booked_late"
+                  ? "No one booked late in these dates."
+                  : "Everyone in these dates has booked back."}
             </p>
           ) : (
             <div className="overflow-x-auto rounded-md border border-border/50">

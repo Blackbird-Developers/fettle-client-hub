@@ -24,7 +24,8 @@ import {
   useRecentContactAttempts,
 } from "@/hooks/useAdmin";
 import { headerCheckboxState, pruneSelection, toggleAllVisible, toggleSelected } from "@/lib/bulkFollowups";
-import { indexFollowups, isMissingTableError } from "@/lib/customerFollowups";
+import { type CustomerFollowup, indexFollowups, isMissingTableError } from "@/lib/customerFollowups";
+import { useContactTab } from "@/hooks/useContactTab";
 import { daysAgoLabel, formatDate, formatDateTime, matchesSearch } from "@/lib/customerInsights";
 import { initialSearchFromUrl } from "@/lib/salesTasks";
 import {
@@ -43,6 +44,8 @@ import { liveWindowStart } from "@/lib/adminWorklists";
 import { BulkActionBar } from "./BulkActionBar";
 import { DateRangePicker, type DateRangeValue } from "./DateRangePicker";
 import { PeriodFigures } from "./PeriodFigures";
+import { ContactTabs } from "./ContactTabs";
+import { contactEmptyMessage } from "@/lib/contactOutcomes";
 import { FollowupActions } from "./FollowupActions";
 import {
   CustomerCell,
@@ -171,6 +174,8 @@ function AttemptsCell({ contact }: { contact: LeadContact | undefined }) {
 }
 
 /** Admin Hot leads: Let's Talk no-shows and quotes, highest priority first. */
+const leadKey = (lead: ScoredLead) => lead.row.key;
+
 export function HotLeads() {
   const { data, error, isLoading, isFetching, refetch } = useHotLeads();
   const followups = useCustomerFollowups();
@@ -232,7 +237,7 @@ export function HotLeads() {
     [scored]
   );
 
-  const leads = useMemo(() => {
+  const tabLeads = useMemo(() => {
     const compare = COMPARATORS[sort.key];
     return scored
       .filter((lead) => lead.tab === tab)
@@ -241,6 +246,28 @@ export function HotLeads() {
       .filter((lead) => matchesSearch(lead.row, search))
       .sort((a, b) => (sort.direction === "asc" ? compare(a, b) : compare(b, a)));
   }, [scored, tab, source, owner, search, sort]);
+
+  // Contact status for this lead: anything recorded before the lead was
+  // about an earlier enquiry, so it doesn't count here.
+  const leadFollowups = useMemo(() => {
+    const map = new Map<string, CustomerFollowup>();
+    for (const lead of scored) {
+      const followup = followupsByKey.get(lead.row.key);
+      if (!followup) continue;
+      const since = Date.parse(lead.row.leadAt);
+      const before = (at: string | null) => at !== null && Date.parse(at) < since;
+      map.set(lead.row.key, {
+        ...followup,
+        outcome: before(followup.outcome_at) ? null : followup.outcome,
+        contacted: followup.contacted && !before(followup.contacted_at),
+      });
+    }
+    return map;
+  }, [scored, followupsByKey]);
+  // Contact tabs on the lists staff work through.
+  const contactable = tab === "open" || tab === "call_rebooked";
+  const contact = useContactTab(tabLeads, leadKey, leadFollowups, !followups.isPending);
+  const leads = contactable ? contact.rows : tabLeads;
 
   // Selection follows the Progression pages: only rows currently shown.
   const bulk = useBulkUpdateFollowups();
@@ -421,13 +448,18 @@ export function HotLeads() {
               </Select>
             )}
           </div>
+          {contactable && (
+            <ContactTabs tab={contact.tab} counts={contact.counts} onChange={contact.setTab} moved={contact.moved} />
+          )}
         </CardHeader>
         <CardContent>
           {leads.length === 0 ? (
             <div className="flex flex-col items-center gap-2 py-10 text-center text-muted-foreground">
               <CalendarX className="h-8 w-8" />
               <p className="text-sm">
-                {search || source !== "all" || owner !== "all"
+                {tabLeads.length > 0
+                  ? contactEmptyMessage(contact.tab)
+                  : search || source !== "all" || owner !== "all"
                   ? "No leads match your search or filters."
                   : "No leads here."}
               </p>

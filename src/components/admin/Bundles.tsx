@@ -14,6 +14,7 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { AlertTriangle, Mail, Package, Phone, Search } from "lucide-react";
 import { useBundles, useContactOutcomesAvailable, useCustomerFollowups } from "@/hooks/useAdmin";
+import { rowKey, useContactTab } from "@/hooks/useContactTab";
 import { indexFollowups, isMissingTableError } from "@/lib/customerFollowups";
 import { daysAgoLabel, formatDate, formatDateTime, matchesSearch } from "@/lib/customerInsights";
 import { initialSearchFromUrl } from "@/lib/salesTasks";
@@ -23,6 +24,8 @@ import {
   SEGMENT_LABELS,
   SEGMENT_ORDER,
 } from "../../../supabase/functions/admin-bundles/logic.ts";
+import { ContactTabs } from "./ContactTabs";
+import { contactEmptyMessage } from "@/lib/contactOutcomes";
 import { FollowupActions } from "./FollowupActions";
 import { BundleTrendsChart } from "./BundleTrendsChart";
 import { comparisonLabel, countChangeHint } from "@/lib/adminAnalytics";
@@ -84,13 +87,15 @@ export function Bundles() {
     () => (dates ? allRows.filter((row) => dayInRange(row.purchasedAt && localDay(row.purchasedAt), dates.range)) : allRows),
     [allRows, dates]
   );
-  const rows = useMemo(
+  const segmentRows = useMemo(
     () =>
       periodRows
         .filter((row) => row.segment === segment)
         .filter((row) => matchesSearch(row, search) || row.code.toLowerCase().includes(search.trim().toLowerCase())),
     [periodRows, segment, search]
   );
+  const contact = useContactTab(segmentRows, rowKey, followupsByKey, !followups.isPending);
+  const rows = contact.rows;
 
   if (isLoading) return <InsightsLoading source="admin-bundles" />;
   if (error || !data) {
@@ -220,12 +225,19 @@ export function Bundles() {
               aria-label="Search bundles"
             />
           </div>
+          <ContactTabs tab={contact.tab} counts={contact.counts} onChange={contact.setTab} moved={contact.moved} />
         </CardHeader>
         <CardContent>
           {rows.length === 0 ? (
             <div className="flex flex-col items-center gap-2 py-10 text-center text-muted-foreground">
               <Package className="h-8 w-8" />
-              <p className="text-sm">{search ? "No bundles match your search." : "No bundles in this group."}</p>
+              <p className="text-sm">
+                {segmentRows.length > 0
+                  ? contactEmptyMessage(contact.tab)
+                  : search
+                    ? "No bundles match your search."
+                    : "No bundles in this group."}
+              </p>
             </div>
           ) : (
             <Table>

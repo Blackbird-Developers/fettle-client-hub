@@ -94,11 +94,13 @@ export function SearchAndCalendarFilter({
   );
 }
 
-export function EmptyRows({ filtered }: { filtered: boolean }) {
+export function EmptyRows({ filtered, message }: { filtered: boolean; message?: string }) {
   return (
     <div className="flex flex-col items-center gap-2 py-10 text-center text-muted-foreground">
       <CalendarX className="h-8 w-8" />
-      <p className="text-sm">{filtered ? "No clients match your search or filters." : "No clients here."}</p>
+      <p className="text-sm">
+        {message ?? (filtered ? "No clients match your search or filters." : "No clients here.")}
+      </p>
     </div>
   );
 }
