@@ -101,7 +101,7 @@ export function PayStep() {
       kind: 'warning',
       title: 'That time was just taken',
       text: bundleSaved
-        ? 'That time was just taken. Your bundle is saved — choose another time.'
+        ? 'That time was just taken. Your bundle is saved. Choose another time.'
         : charged
           ? 'Sorry, someone booked this time moments ago. Your payment will be refunded in full. Please choose another time.'
           : 'Sorry, someone booked this time moments ago. You have not been charged. Please choose another time.',
@@ -561,7 +561,7 @@ function DiscountBanner({
           <Check className="h-4 w-4" /> Discount applied · {checkout.discount.code}
         </strong>
         <span className="block">
-          You save {euroWithCents(checkout.discount.savedCents / 100)} — you pay {euroWithCents(checkout.amountCents / 100)}{' '}
+          You save {euroWithCents(checkout.discount.savedCents / 100)}, so you pay {euroWithCents(checkout.amountCents / 100)}{' '}
           <s>{euroWithCents(checkout.originalCents / 100)}</s>
         </span>
       </div>

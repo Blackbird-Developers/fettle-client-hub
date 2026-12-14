@@ -81,7 +81,7 @@ export function ArticleFeedback({ articleSlug }: ArticleFeedbackProps) {
         <CardContent className="p-6 flex items-center gap-3">
           <CheckCircle className="h-5 w-5 text-success shrink-0" />
           <p className="text-sm text-muted-foreground">
-            Thanks for your feedback — it helps us improve these articles.
+            Thanks for your feedback. It helps us improve these articles.
           </p>
         </CardContent>
       </Card>

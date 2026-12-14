@@ -79,7 +79,7 @@ const GOOD_FIT = [
 ];
 
 const OTHER_CARE = [
-  "You don't have a diagnosis yet — start with an assessment",
+  "You don't have a diagnosis yet: start with an assessment",
   "You're under 18 (psychiatry is for adults only)",
   "You're in crisis, or experiencing acute psychosis",
   "You need eating disorder monitoring or an alcohol/benzodiazepine detox",
@@ -104,7 +104,7 @@ const FAQS = [
   },
   {
     q: "Do you assess ADHD or autism?",
-    a: "Not through psychiatry. ADHD and autism assessments run with our partner services — you'll find them under Book New Session → Assessments.",
+    a: "Not through psychiatry. ADHD and autism assessments run with our partner services. You'll find them under Book New Session → Assessments.",
   },
   {
     q: "How are follow-ups and repeat prescriptions arranged?",
@@ -258,7 +258,7 @@ export default function Psychiatry() {
           <CardContent className="space-y-4 relative">
             <p className="text-sm text-muted-foreground">
               Your psychiatrist reviews your existing diagnosis, talks through medication
-              options with you and agrees a plan — then follows up to make sure it's working.
+              options with you and agrees a plan, then follows up to make sure it's working.
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">

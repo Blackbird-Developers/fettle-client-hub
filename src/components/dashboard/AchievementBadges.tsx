@@ -179,7 +179,7 @@ export function AchievementBadges() {
                       </div>
                       {achievement.earnedAt && (
                         <p className="text-[10px] text-muted-foreground">
-                          Earned {format(new Date(achievement.earnedAt), "MMM d, yyyy")}
+                          Earned {format(new Date(achievement.earnedAt), "d MMM yyyy")}
                         </p>
                       )}
                     </div>

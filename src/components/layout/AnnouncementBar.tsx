@@ -23,9 +23,9 @@ export function AnnouncementBar() {
       <div className="flex items-center justify-center gap-2 sm:gap-3 px-10 sm:px-12 py-2 sm:py-2.5">
         <Stethoscope className="hidden sm:inline-block h-4 w-4 flex-shrink-0" />
         <p className="text-xs sm:text-sm font-medium text-center">
-          <span className="font-semibold">Online psychiatry</span>{" "}
+          <span className="font-semibold">Online psychiatry</span>
           <span className="hidden sm:inline">
-            — medication reviewed and managed by registered psychiatrists.
+            : medication reviewed and managed by registered psychiatrists.
           </span>{" "}
           <NavLink
             to="/psychiatry"

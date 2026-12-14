@@ -41,11 +41,11 @@ export function CompactSessionCard({ appointment, therapistImageUrl }: { appoint
             <div className="flex flex-wrap gap-2 sm:gap-4 text-xs sm:text-sm text-muted-foreground mt-1">
               <span className="flex items-center gap-1">
                 <Calendar className="h-3 w-3 sm:h-4 sm:w-4 shrink-0" />
-                <span className="truncate">{format(dateTime, 'MMM d, yyyy')}</span>
+                <span className="truncate">{format(dateTime, 'd MMM yyyy')}</span>
               </span>
               <span className="flex items-center gap-1">
                 <Clock className="h-3 w-3 sm:h-4 sm:w-4 shrink-0" />
-                <span className="truncate">{format(dateTime, 'h:mm a')}</span>
+                <span className="truncate">{format(dateTime, 'h:mmaaa')}</span>
               </span>
               <span className="flex items-center gap-1">
                 {/* All Fettle sessions are online */}

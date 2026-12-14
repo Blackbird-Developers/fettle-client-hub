@@ -25,7 +25,7 @@ export default function HelpCenter() {
     if (meta) {
       meta.setAttribute(
         "content",
-        "Help Center for Fettle clients — booking therapy, packages, billing, privacy, and more."
+        "Help Center for Fettle clients: booking therapy, packages, billing, privacy, and more."
       );
     }
     return () => {

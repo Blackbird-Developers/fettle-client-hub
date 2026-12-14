@@ -112,7 +112,7 @@ export function BookSessionDropdown({
           >
             <Heart className="h-4 w-4 mr-3 text-pink-500" />
             <div className="flex flex-col">
-              <span className="font-medium">Couple's Therapy</span>
+              <span className="font-medium">Couples Therapy</span>
               <span className="text-xs text-muted-foreground">Sessions for partners</span>
               <NextAvailableHint category="couples" enabled={menuOpen} />
             </div>
