@@ -319,7 +319,7 @@ serve(async (req) => {
     // The purchase always belongs to the userId recorded on the PaymentIntent.
     // A browser caller must BE that user; a server-to-server caller inherits it.
     if (!metadata.userId) {
-      throw new Error("Payment metadata has no userId — cannot attribute this package");
+      throw new Error("Payment metadata has no userId, so this package can't be attributed");
     }
     if (jwtUserId && jwtUserId !== metadata.userId) {
       throw new Error("User mismatch");
