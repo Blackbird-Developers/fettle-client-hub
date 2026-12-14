@@ -13,6 +13,7 @@ import { buildBookingNotes } from '@/lib/booking/notes';
 import { CREDIT_PLAN_ID, WIZARD_RETURN_PARAM, loadPendingPayment } from '@/lib/booking/payment';
 import { formatSlotTime, slotDateKey } from '@/lib/booking/time';
 import { track } from '@/lib/booking/analytics';
+import { TOPICS } from '@/lib/booking/matching';
 import { CONSULTATION_OPTIONS, SESSION_MINUTES } from '@/lib/booking/content';
 import { type BookingPlan, DEFAULT_SINGLE_PRICE, PSYCHOLOGIST_PRICE, plansFor } from '@/lib/booking/plans';
 import {
@@ -104,6 +105,7 @@ export function BookingWizard() {
   const therapistParam = params.get('therapist');
   const serviceParam = params.get('service');
   const typeParam = params.get('type');
+  const topicParam = params.get('topic');
   const slotParam = params.get('slot');
   const entry = entryKey(params);
 
@@ -222,6 +224,10 @@ export function BookingWizard() {
     } else if (mode === 'matching' && THERAPY_SERVICES.includes(serviceParam as TherapyService)) {
       // "Book a session → Couples" etc. already answered who it's for.
       s.who = serviceParam as TherapyService;
+    }
+    // A link can tick one topic to start with (e.g. /get-started for an anxiety bundle).
+    if (topicParam && s.topics.length === 0 && THERAPY_SERVICES.includes(s.who as TherapyService)) {
+      if (TOPICS[s.who as TherapyService].some((t) => t.id === topicParam)) s.topics = [topicParam];
     }
     if (hasPastSessions && !s.history) s.history = 'past';
     if (slotParam && !s.slot) s.slot = slotParam;

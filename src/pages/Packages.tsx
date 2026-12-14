@@ -26,10 +26,12 @@ export default function Packages() {
       return;
     }
 
-    // Mid-funnel with nothing new chosen: continue to the first session.
-    // (PaymentRedirectHandler now sends funnel bundle buyers to /get-started
+    // Signed in from a bundle link but not yet at /get-started (e.g. a late
+    // email verification): continue the funnel. Once they've been there, a
+    // plain /packages link shows the bundle list like it does for everyone.
+    // (PaymentRedirectHandler sends funnel bundle buyers to /get-started
     // directly, and no longer comes here.)
-    if (user && readBundleFunnelIntent()) {
+    if (user && readBundleFunnelIntent()?.status === 'pending-auth') {
       navigate('/get-started', { replace: true });
       return;
     }

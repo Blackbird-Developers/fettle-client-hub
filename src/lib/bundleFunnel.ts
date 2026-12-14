@@ -6,6 +6,9 @@ import { findSessionBundle, getSessionBundle } from '@/lib/sessionBundles';
 // The client signs in (or registers), then /get-started walks them through
 // buying that bundle and booking their first session with it.
 //
+// The first session is booked in the /book wizard (bookingLinkForFunnel), the
+// same as every other therapy booking; handing over ends the funnel.
+//
 // The choice is kept in localStorage rather than the URL: registration
 // requires email verification, so the client usually comes back through the
 // link in their inbox (often in a new tab), and Google sign-in always returns
@@ -20,27 +23,29 @@ interface FunnelTherapy {
    * Acuity has no matching type, so the client picks the topic themselves.
    */
   appointmentTypeId?: number;
+  /** /book wizard topic ticked for the first session (TOPICS in lib/booking/matching). */
+  wizardTopic?: string;
 }
 
 export const FUNNEL_THERAPIES: Record<string, FunnelTherapy> = {
-  abuse: { topic: 'abuse therapy', category: 'individual', appointmentTypeId: 76499046 },
+  abuse: { topic: 'abuse therapy', category: 'individual', appointmentTypeId: 76499046, wizardTopic: 'trauma' },
   act: { topic: 'ACT', category: 'individual', appointmentTypeId: 76499103 },
-  addiction: { topic: 'addiction therapy', category: 'individual', appointmentTypeId: 76499216 },
-  adhd: { topic: 'ADHD therapy', category: 'individual', appointmentTypeId: 76496589 },
-  anger: { topic: 'anger management', category: 'individual', appointmentTypeId: 76498878 },
-  anxiety: { topic: 'anxiety therapy', category: 'individual', appointmentTypeId: 76498640 },
+  addiction: { topic: 'addiction therapy', category: 'individual', appointmentTypeId: 76499216, wizardTopic: 'addiction' },
+  adhd: { topic: 'ADHD therapy', category: 'individual', appointmentTypeId: 76496589, wizardTopic: 'adhd' },
+  anger: { topic: 'anger management', category: 'individual', appointmentTypeId: 76498878, wizardTopic: 'anger' },
+  anxiety: { topic: 'anxiety therapy', category: 'individual', appointmentTypeId: 76498640, wizardTopic: 'anxiety' },
   cbt: { topic: 'CBT', category: 'individual', appointmentTypeId: 77043213 },
   chronic: { topic: 'chronic pain therapy', category: 'individual', appointmentTypeId: 76498982 },
   // Acuity has no CPT type; CPT is a trauma-focused therapy.
-  cpt: { topic: 'CPT', category: 'individual', appointmentTypeId: 76626984 },
+  cpt: { topic: 'CPT', category: 'individual', appointmentTypeId: 76626984, wizardTopic: 'trauma' },
   dbt: { topic: 'DBT', category: 'individual', appointmentTypeId: 76499788 },
-  depression: { topic: 'depression therapy', category: 'individual', appointmentTypeId: 76627364 },
+  depression: { topic: 'depression therapy', category: 'individual', appointmentTypeId: 76627364, wizardTopic: 'low-mood' },
   general: { topic: 'general therapy', category: 'individual' },
-  grief: { topic: 'grief & loss therapy', category: 'individual', appointmentTypeId: 76538539 },
+  grief: { topic: 'grief & loss therapy', category: 'individual', appointmentTypeId: 76538539, wizardTopic: 'loss' },
   // Marriage counselling is booked as couples therapy (per-therapist types).
   marriage: { topic: 'marriage counselling', category: 'couples' },
   menopause: { topic: 'menopause therapy', category: 'individual' },
-  trauma: { topic: 'trauma therapy', category: 'individual', appointmentTypeId: 76626984 },
+  trauma: { topic: 'trauma therapy', category: 'individual', appointmentTypeId: 76626984, wizardTopic: 'trauma' },
   // youth.html and couples.html: youth and couples types are per therapist, so
   // the client picks their therapist at booking.
   youth: { topic: 'youth therapy', category: 'youth' },
@@ -124,7 +129,10 @@ export function readBundleFunnelIntent(): BundleFunnelIntent | null {
   }
 }
 
-/** Called once the client reaches /get-started, so they're never redirected there again. */
+/**
+ * Called once the client reaches /get-started, so they're never redirected
+ * there again: from then on a plain /packages link shows the bundle list.
+ */
 export function markBundleFunnelActive(): void {
   const intent = readBundleFunnelIntent();
   if (!intent || intent.status === 'active') return;
@@ -157,4 +165,12 @@ export function describeBundleFunnel(intent: BundleFunnelIntent): string {
     ? `${bundle.sessions}-session bundle`
     : `${categoryPrefix}session bundle`;
   return therapy ? `${bundleText} for ${therapy.topic}` : bundleText;
+}
+
+/** The /book wizard link for the funnel's first session, e.g. /book?service=individual&topic=anxiety. */
+export function bookingLinkForFunnel(intent: Pick<BundleFunnelIntent, 'category' | 'therapy'>): string {
+  const params = new URLSearchParams({ service: intent.category });
+  const topic = intent.therapy ? FUNNEL_THERAPIES[intent.therapy]?.wizardTopic : undefined;
+  if (topic && intent.category === 'individual') params.set('topic', topic);
+  return `/book?${params.toString()}`;
 }

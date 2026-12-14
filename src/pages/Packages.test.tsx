@@ -54,4 +54,25 @@ describe("/packages", () => {
     expect(localStorage.getItem(PACKAGES_INTENT_KEY)).toBeNull();
     expect(localStorage.getItem("fettle:bundle-funnel")).not.toBeNull();
   });
+
+  it("continues the funnel for a client who signed in but hasn't reached /get-started yet", async () => {
+    auth.user = { id: "u1" };
+    localStorage.setItem("fettle:bundle-funnel", JSON.stringify(funnel("pending-auth")));
+    renderAt("/packages");
+
+    expect(await screen.findByText("get started page")).toBeInTheDocument();
+  });
+
+  it("shows the bundle list, not /get-started again, once the client has been through it", async () => {
+    auth.user = { id: "u1" };
+    localStorage.setItem("fettle:bundle-funnel", JSON.stringify(funnel("active")));
+    renderAt("/packages");
+
+    expect(await screen.findByText("dashboard page")).toBeInTheDocument();
+    expect(localStorage.getItem(PACKAGES_INTENT_KEY)).not.toBeNull();
+  });
 });
+
+function funnel(status: "pending-auth" | "active") {
+  return { therapy: "anxiety", bundleSize: 6, category: "individual", packageId: null, appointmentTypeId: null, status, savedAt: Date.now() };
+}
