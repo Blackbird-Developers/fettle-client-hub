@@ -14,6 +14,7 @@ import { FollowUpsReport } from "@/components/admin/FollowUpsReport";
 import { HotLeads } from "@/components/admin/HotLeads";
 import { ChatAlerts } from "@/components/admin/inbox/ChatAlerts";
 import { Inbox } from "@/components/admin/inbox/Inbox";
+import { HubEmails } from "@/components/admin/HubEmails";
 import { KlaviyoPerformance } from "@/components/admin/KlaviyoPerformance";
 import { NoAnswer } from "@/components/admin/NoAnswer";
 import { NotificationsPage } from "@/components/admin/NotificationsPage";
@@ -54,7 +55,12 @@ const SECTION_CONTENT: Record<AdminSectionId, (props: { subsectionId?: string })
   "no-answer": NoAnswer,
   adoption: PortalAdoption,
   bundles: Bundles,
-  klaviyo: ({ subsectionId }) => <KlaviyoPerformance page={subsectionId === "campaigns" ? "campaigns" : "flows"} />,
+  email: ({ subsectionId }) =>
+    subsectionId === "hub" ? (
+      <HubEmails />
+    ) : (
+      <KlaviyoPerformance page={subsectionId === "campaigns" ? "campaigns" : "flows"} />
+    ),
   psychiatry: PsychiatryFollowUps,
   assessments: AssessmentPipeline,
   progression: ({ subsectionId }) => (

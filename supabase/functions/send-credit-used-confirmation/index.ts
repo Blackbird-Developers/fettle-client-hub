@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Resend } from "https://esm.sh/resend@2.0.0";
-import { bookingConfirmationHtml, bookingConfirmationText, formatSessionWhen } from "../_shared/bookingConfirmationEmail.ts";
+import { bookingConfirmationHtml, bookingConfirmationText, creditUsedSubject, formatSessionWhen } from "../_shared/bookingConfirmationEmail.ts";
 import { isServiceRoleRequest } from "../_shared/serviceAuth.ts";
 
 const corsHeaders = {
@@ -81,7 +81,7 @@ serve(async (req) => {
     await resend.emails.send({
       from: "Fettle <noreply@notifications.fettle.ie>",
       to: [email],
-      subject: `Session Booked - ${remainingSessions} credits remaining`,
+      subject: creditUsedSubject(remainingSessions),
       html: bookingConfirmationHtml(emailInput),
       text: bookingConfirmationText(emailInput),
     });

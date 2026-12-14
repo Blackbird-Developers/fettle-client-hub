@@ -67,6 +67,24 @@ export function formatSessionWhen(datetime: string, timezone?: string | null): {
   return { dateLabel, timeLabel: zone ? `${clock} ${zone}` : clock };
 }
 
+// Subjects of the emails that use this template. The functions and the admin
+// Email page (src/lib/hubEmails.ts) share these, so the page shows what's sent.
+
+/** Card payment and referral credit bookings. */
+export function bookingConfirmedSubject(sessionType: string, dateLabel: string): string {
+  return `Booking Confirmed: ${sessionType} on ${dateLabel}`;
+}
+
+/** Bundle credit bookings (send-credit-used-confirmation). */
+export function creditUsedSubject(remainingSessions: number): string {
+  return `Session Booked - ${remainingSessions} credits remaining`;
+}
+
+/** A session the client moved in the hub (acuity, reschedule). */
+export function sessionMovedSubject(sessionType: string, dateLabel: string): string {
+  return `Session moved: ${sessionType} on ${dateLabel}`;
+}
+
 function euro(cents: number): string {
   return `&euro;${(Math.round(cents) / 100).toFixed(2)}`;
 }

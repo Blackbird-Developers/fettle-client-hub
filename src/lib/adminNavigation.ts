@@ -48,7 +48,7 @@ export type AdminSectionId =
   | "no-answer"
   | "adoption"
   | "bundles"
-  | "klaviyo"
+  | "email"
   | "psychiatry"
   | "assessments"
   | "progression"
@@ -121,18 +121,25 @@ const CHURN_SUBSECTIONS: AdminSubsection[] = [
   },
 ];
 
-const KLAVIYO_SUBSECTIONS: AdminSubsection[] = [
+const EMAIL_SUBSECTIONS: AdminSubsection[] = [
+  {
+    id: "hub",
+    name: "Hub emails",
+    href: "/admin/email/hub",
+    description:
+      "Every email the hub sends itself: who gets it, what sends it and what it says, shown with made-up sample data.",
+  },
   {
     id: "flows",
-    name: "Flows",
-    href: "/admin/klaviyo/flows",
+    name: "Klaviyo flows",
+    href: "/admin/email/flows",
     description:
       "How each automated email flow in Klaviyo is doing: emails sent, opened and clicked, and sessions booked after.",
   },
   {
     id: "campaigns",
-    name: "Campaigns",
-    href: "/admin/klaviyo/campaigns",
+    name: "Klaviyo campaigns",
+    href: "/admin/email/campaigns",
     description: "How each one-off email campaign sent from Klaviyo did.",
   },
 ];
@@ -241,12 +248,12 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     description: "Session bundles in Acuity: credits used and left, expiry, and who needs a call.",
   },
   {
-    id: "klaviyo",
-    name: "Klaviyo",
-    href: "/admin/klaviyo",
+    id: "email",
+    name: "Email",
+    href: "/admin/email",
     icon: Mail,
-    description: "Email performance from Klaviyo: flows and campaigns.",
-    children: KLAVIYO_SUBSECTIONS,
+    description: "The emails the hub sends itself, and Klaviyo's flows and campaigns.",
+    children: EMAIL_SUBSECTIONS,
   },
   {
     id: "psychiatry",
@@ -326,6 +333,12 @@ export type AdminRoute =
   | { section: AdminSection; subsection?: AdminSubsection }
   | { redirect: string };
 
+// Pages that moved, so saved links still work: the Klaviyo item became
+// Email, with Klaviyo's pages as tabs (14 Dec 2026).
+const MOVED_SECTIONS: Record<string, (subsectionId: string | undefined) => string> = {
+  klaviyo: (subsectionId) => (subsectionId === "campaigns" ? "/admin/email/campaigns" : "/admin/email/flows"),
+};
+
 // Resolves /admin/:section/:subsection to a page, or to where to redirect:
 // unknown sections go to the overview, a section with children (or an unknown
 // child) opens its first child, and a stray child segment is dropped.
@@ -333,6 +346,8 @@ export function resolveAdminRoute(
   sectionId: string | undefined,
   subsectionId: string | undefined
 ): AdminRoute {
+  const moved = sectionId === undefined ? undefined : MOVED_SECTIONS[sectionId];
+  if (moved) return { redirect: moved(subsectionId) };
   const section = getAdminSection(sectionId);
   if (!section) return { redirect: "/admin" };
   if (!section.children) {
@@ -345,7 +360,7 @@ export function resolveAdminRoute(
 // The admin sidebar: a few links always shown at the top, then folding
 // groups. Every section with a sidebar item sits in exactly one place (a test
 // checks this, so a new section can't go missing). Sections with child pages
-// (Churn, Klaviyo, Progression) show as one link; their pages have tabs.
+// (Churn, Email, Progression) show as one link; their pages have tabs.
 
 /** Always shown at the top of the admin sidebar. */
 export const ADMIN_NAV_TOP: AdminSectionId[] = ["overview", "inbox", "availability"];
@@ -370,7 +385,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     id: "reports",
     name: "Reports",
     icon: ChartColumn,
-    sectionIds: ["churn", "progression", "therapists", "bundles", "insurance", "adoption", "klaviyo"],
+    sectionIds: ["churn", "progression", "therapists", "bundles", "insurance", "adoption", "email"],
   },
   {
     id: "admin",

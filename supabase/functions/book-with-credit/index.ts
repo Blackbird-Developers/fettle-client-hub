@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
-import { bookingConfirmationHtml, bookingConfirmationText, formatSessionWhen } from "../_shared/bookingConfirmationEmail.ts";
+import { bookingConfirmationHtml, bookingConfirmationText, bookingConfirmedSubject, formatSessionWhen } from "../_shared/bookingConfirmationEmail.ts";
 import { requireSupportedAppVersion } from "../_shared/appVersion.ts";
 import { lookUpSessionPrice } from "../_shared/sessionPrice.ts";
 import { claimOnce, findOwnAppointmentAt } from "../_shared/bookingRetry.ts";
@@ -223,7 +223,7 @@ serve(async (req) => {
           body: JSON.stringify({
             from: "Fettle <noreply@notifications.fettle.ie>",
             to: [email],
-            subject: `Booking Confirmed: ${appointmentTypeName || "Therapy Session"} on ${fDate}`,
+            subject: bookingConfirmedSubject(emailInput.sessionType, fDate),
             html: bookingConfirmationHtml(emailInput),
             text: bookingConfirmationText(emailInput),
           }),
