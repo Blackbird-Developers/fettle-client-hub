@@ -32,6 +32,12 @@ describe("resendBody", () => {
     expect(body).toMatchObject({ to: ["jamie@example.com"], text: "Hi", reply_to: "hello@fettle.ie" });
     expect(body).not.toHaveProperty("replyTo");
   });
+
+  it("passes attachments only when there are some", () => {
+    const attachments = [{ filename: "FE6016T_Sam_Rivers.pdf", content: "JVBERi0=" }];
+    expect(resendBody("receipt", { ...message, attachments })).toMatchObject({ attachments });
+    expect(resendBody("receipt", { ...message, attachments: [] })).not.toHaveProperty("attachments");
+  });
 });
 
 describe("recipientHash", () => {

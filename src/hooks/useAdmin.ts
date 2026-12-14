@@ -15,7 +15,7 @@ import type { ChurnCustomersResponse, ChurnResponse } from "@/lib/adminChurn";
 import type { CohortsResponse } from "@/lib/adminCohorts";
 import type { LtvResponse } from "@/lib/adminLtv";
 import type { NotBookedResponse } from "@/lib/adminNotBooked";
-import type { ReceiptsResponse } from "@/lib/adminReceipts";
+import { type ReceiptsResponse, type SendResponse, withSendResults } from "@/lib/adminReceipts";
 import type { TherapistStatsResponse } from "@/lib/adminTherapistStats";
 import type { PeriodsResponse } from "@/lib/adminWorklists";
 import {
@@ -827,6 +827,78 @@ export function useAdminReceipts(date: string) {
     staleTime: 1000 * 60 * 5,
     refetchOnWindowFocus: false,
     retry: ACUITY_QUERY_OPTIONS.retry,
+  });
+}
+
+/** POSTs to an admin edge function; throws its error message when it refuses. */
+async function postAdminFunction<T>(name: string, body: unknown): Promise<T> {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const accessToken = sessionData?.session?.access_token;
+  if (!accessToken) throw new Error("You're signed out. Sign in again and retry.");
+  let response: Response;
+  try {
+    response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/${name}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error("Couldn't reach the hub. Check your connection and try again.");
+  }
+  const data = (await response.json().catch(() => null)) as { error?: string } | null;
+  if (!response.ok) throw new Error(data?.error || `Something went wrong (${response.status}).`);
+  return data as T;
+}
+
+/** Sends receipts for a day's sessions (admin-receipts). */
+export function useSendReceipts(date: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (items: { appointmentId: number; amount: number }[]) =>
+      postAdminFunction<SendResponse>("admin-receipts", { action: "send", date, items }),
+    onSuccess: (response, items) => {
+      const amounts = Object.fromEntries(items.map((i) => [i.appointmentId, i.amount]));
+      queryClient.setQueryData<ReceiptsResponse>(["admin-receipts", date], (old) =>
+        old ? withSendResults(old, response.results, amounts, new Date().toISOString()) : old
+      );
+      queryClient.invalidateQueries({ queryKey: ["admin-receipts", date] });
+    },
+  });
+}
+
+/** Emails an issued receipt again. */
+export function useResendReceipt(date: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (appointmentId: number) =>
+      postAdminFunction<{ receiptNumber: string; sentAt: string }>("admin-receipts", { action: "resend", appointmentId }),
+    onSuccess: (response, appointmentId) =>
+      queryClient.setQueryData<ReceiptsResponse>(["admin-receipts", date], (old) => {
+        const issued = old?.sending?.issued[String(appointmentId)];
+        if (!old?.sending || !issued) return old;
+        const updated = { ...issued, sentAt: response.sentAt, sendCount: issued.sendCount + 1, lastError: null };
+        return { ...old, sending: { ...old.sending, issued: { ...old.sending.issued, [String(appointmentId)]: updated } } };
+      }),
+  });
+}
+
+/** An issued receipt's PDF, as base64. */
+export function useReceiptPdf() {
+  return useMutation({
+    mutationFn: (appointmentId: number) =>
+      postAdminFunction<{ filename: string; content: string }>("admin-receipts", { action: "pdf", appointmentId }),
+  });
+}
+
+/** Sets the receipt numbers to carry on after `last`. */
+export function useSetReceiptSeries() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (last: string) => postAdminFunction<{ nextNumber: string }>("admin-receipts", { action: "series", last }),
+    onSuccess: ({ nextNumber }) =>
+      queryClient.setQueriesData<ReceiptsResponse>({ queryKey: ["admin-receipts"] }, (old) =>
+        old?.sending ? { ...old, sending: { ...old.sending, nextNumber } } : old
+      ),
   });
 }
 
