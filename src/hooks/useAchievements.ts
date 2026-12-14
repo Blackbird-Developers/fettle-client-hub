@@ -148,6 +148,10 @@ export function useAwardAchievement() {
       if (error) {
         // Ignore duplicate errors (achievement already earned)
         if (error.code === "23505") return null;
+        // The database only accepts a badge the client's bundle use backs
+        // (migration 20261214190000). A refusal means there's nothing to
+        // award yet, not a failure to report.
+        if (error.code === "42501") return null;
         throw error;
       }
       return data;
