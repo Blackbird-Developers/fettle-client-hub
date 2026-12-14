@@ -5,10 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { 
-  User, Mail, Phone, MapPin, Bell, Shield, Download, Trash2, 
+  User, Mail, Phone, MapPin, Shield, Download, Trash2, 
   Key, Smartphone, AlertTriangle, FileText, CheckCircle2 
 } from "lucide-react";
 import {
@@ -27,6 +26,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Link } from "react-router-dom";
 import { InsuranceCard } from "@/components/insurance/InsuranceCard";
+import { AppNotificationsCard } from "@/components/profile/AppNotificationsCard";
 
 interface ConsentRecord {
   consent_type: string;
@@ -511,39 +511,7 @@ export default function Profile() {
             </CardContent>
           </Card>
 
-          <Card className="border-border/50 animate-fade-in" style={{ animationDelay: "0.15s" }}>
-            <CardHeader>
-              <CardTitle className="font-heading flex items-center gap-2">
-                <Bell className="h-5 w-5 text-primary" />
-                Notifications
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium">Session Reminders</p>
-                  <p className="text-xs text-muted-foreground">24 hours before</p>
-                </div>
-                <Switch defaultChecked />
-              </div>
-              <Separator />
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium">Email Updates</p>
-                  <p className="text-xs text-muted-foreground">Weekly digest</p>
-                </div>
-                <Switch defaultChecked />
-              </div>
-              <Separator />
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium">Invoice Alerts</p>
-                  <p className="text-xs text-muted-foreground">When due</p>
-                </div>
-                <Switch defaultChecked />
-              </div>
-            </CardContent>
-          </Card>
+          <AppNotificationsCard />
 
           <Card className="border-destructive/50 bg-destructive/5 animate-fade-in" style={{ animationDelay: "0.25s" }}>
             <CardHeader>
