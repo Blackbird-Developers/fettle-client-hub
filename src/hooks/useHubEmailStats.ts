@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { type HubEmailStatsRow, type StatsPeriod, periodRange } from "@/lib/hubEmailStats";
+import type { HubEmailImpactRow } from "@/lib/hubEmailImpact";
 
 // Figures for Admin > Email > Hub emails (admin-only RPCs; counts only).
 
@@ -8,6 +9,7 @@ type DbError = { code?: string; message: string };
 
 const STATS_KEY = ["hub-email-stats"];
 const COVERAGE_KEY = ["hub-email-coverage"];
+const IMPACT_KEY = ["hub-email-impact"];
 
 /** Per email type, for the chosen period. */
 export function useHubEmailStats(period: StatsPeriod) {
@@ -20,6 +22,22 @@ export function useHubEmailStats(period: StatsPeriod) {
       return data ?? [];
     },
     staleTime: 1000 * 60,
+    placeholderData: keepPreviousData,
+    retry: false,
+  });
+}
+
+/** What people did after each email, for the chosen period (admin_hub_email_impact). */
+export function useHubEmailImpact(period: StatsPeriod) {
+  const { from, to } = periodRange(period);
+  return useQuery<HubEmailImpactRow[], DbError>({
+    queryKey: [...IMPACT_KEY, from, to],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("admin_hub_email_impact", { p_from: from, p_to: to });
+      if (error) throw error;
+      return data ?? [];
+    },
+    staleTime: 1000 * 60 * 5,
     placeholderData: keepPreviousData,
     retry: false,
   });
@@ -127,6 +145,7 @@ export function useImportHubEmails() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: STATS_KEY });
       queryClient.invalidateQueries({ queryKey: COVERAGE_KEY });
+      queryClient.invalidateQueries({ queryKey: IMPACT_KEY });
     },
   });
 }
