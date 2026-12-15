@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CARD_STYLE, LOGO_ROW } from "../../supabase/functions/_shared/emailLayout.ts";
+import { CARD_STYLE, FETTLE_PHONE, LOGO_ROW } from "../../supabase/functions/_shared/emailLayout.ts";
 import { HUB_EMAIL_TYPES } from "../../supabase/functions/_shared/emailTypes.ts";
 import { classifySubject } from "../../supabase/functions/admin-hub-emails/logic.ts";
 import { HUB_EMAILS, filterHubEmails, findHubEmail, sortedHubEmails } from "./hubEmails";
@@ -86,6 +86,21 @@ describe("hub email catalogue", () => {
       if (email.id.startsWith("portal_invite_")) continue;
       expect(html, email.id).not.toMatch(/gradient|box-shadow|display: ?flex/);
       expect((html.match(/class="button"/g) ?? []).length, email.id).toBe(email.id === "receipt" ? 0 : 1);
+    }
+  });
+
+  it("gives clients Fettle's one phone number, in the email and its plain-text version", () => {
+    const withPhone = HUB_EMAILS.filter((e) => e.render && /^(booking_|portal_invite_)/.test(e.id));
+    expect(withPhone.length).toBeGreaterThan(0);
+    for (const email of withPhone) {
+      const { html, text } = email.render!();
+      expect(html, email.id).toContain(`href="${FETTLE_PHONE.href}"`);
+      expect(html, email.id).toContain(`>${FETTLE_PHONE.display}</a>`);
+      expect(text, email.id).toContain(FETTLE_PHONE.display);
+    }
+    for (const email of HUB_EMAILS.filter((e) => e.render)) {
+      const { html, text } = email.render!();
+      expect(`${html}\n${text ?? ""}`, email.id).not.toMatch(/912 ?5688/);
     }
   });
 

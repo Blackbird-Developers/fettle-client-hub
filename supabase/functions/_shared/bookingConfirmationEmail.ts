@@ -5,7 +5,7 @@
 // the design every hub email shares (emailLayout.ts). Transactional, so no
 // unsubscribe link.
 
-import { buttonBlock, detailsBlock, EMAIL_COLOURS, emailLayout, emailLink, escapeHtml, signOff } from "./emailLayout.ts";
+import { buttonBlock, detailsBlock, EMAIL_COLOURS, emailLayout, emailLink, escapeHtml, FETTLE_PHONE, signOff } from "./emailLayout.ts";
 
 export const HUB_SESSIONS_URL = "https://my.fettle.ie/sessions";
 const DEFAULT_TIMEZONE = "Europe/Dublin";
@@ -109,7 +109,7 @@ export function bookingConfirmationHtml(input: BookingConfirmationInput): string
       buttonBlock("View my sessions", HUB_SESSIONS_URL),
     ],
     footer: `Need to reschedule or cancel? Let us know at least 48 hours before your session.<br />
-              Questions? ${emailLink("mailto:hello@fettle.ie", "hello@fettle.ie")} &middot; ${emailLink("tel:19125688", "1 912 5688")}
+              Questions? ${emailLink("mailto:hello@fettle.ie", "hello@fettle.ie")} &middot; ${emailLink(FETTLE_PHONE.href, FETTLE_PHONE.display)}
               ${signOff("Warmly, the Fettle Team")}`,
   });
 }
@@ -137,7 +137,7 @@ export function bookingConfirmationText(input: BookingConfirmationInput): string
     `View your sessions: ${HUB_SESSIONS_URL}`,
     "",
     "Need to reschedule or cancel? Please let us know at least 48 hours before your session.",
-    "Questions? Email hello@fettle.ie or call 1 912 5688.",
+    `Questions? Email hello@fettle.ie or call ${FETTLE_PHONE.display}.`,
     "",
     "Warmly,",
     "The Fettle Team",

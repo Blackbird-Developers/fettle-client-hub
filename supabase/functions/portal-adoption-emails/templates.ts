@@ -13,7 +13,7 @@
 //     so the invites sit in the same frame as every other hub email
 // Plain-text versions are ours, written from the same copy.
 
-import { CARD_STYLE, EMAIL_COLOURS, escapeHtml, LOGO_ROW } from "../_shared/emailLayout.ts";
+import { CARD_STYLE, EMAIL_COLOURS, escapeHtml, FETTLE_PHONE, LOGO_ROW } from "../_shared/emailLayout.ts";
 import type { Campaign } from "./logic.ts";
 
 export interface TemplateInput {
@@ -188,7 +188,7 @@ function footer(unsubscribeUrl: string): string {
                         If you have any questions now or in the future, please email us at
                         <a href="mailto:hello@fettle.ie" style="color:${EMAIL_COLOURS.orangeDark}; text-decoration:underline;">hello@fettle.ie</a>
                         or call
-                        <a href="tel:19125688" style="color:${EMAIL_COLOURS.orangeDark}; text-decoration:underline;">1 912 5688</a>
+                        <a href="${FETTLE_PHONE.href}" style="color:${EMAIL_COLOURS.orangeDark}; text-decoration:underline;">${FETTLE_PHONE.display}</a>
                         during office hours and a member of our team will be happy to assist you!
                       </div>
                     </div>
@@ -450,7 +450,7 @@ Need a hand getting set up? Email us at hello@fettle.ie. You can still reach us 
 Warmly,
 The Fettle Team
 
-Questions? hello@fettle.ie or 1 912 5688 during office hours.
+Questions? hello@fettle.ie or ${FETTLE_PHONE.display} during office hours.
 Unsubscribe: ${input.unsubscribeUrl}
 Fettle Therapy, Unit 1 Block K, Monavalley Business Park, Tralee, Co. Kerry V92H5KW
 `;
@@ -617,7 +617,7 @@ Not sure where to start? That's completely normal. A free, confidential consulta
 Warmly,
 The Fettle Team
 
-Questions? hello@fettle.ie or 1 912 5688 during office hours.
+Questions? hello@fettle.ie or ${FETTLE_PHONE.display} during office hours.
 Unsubscribe: ${input.unsubscribeUrl}
 Fettle Therapy, Unit 1 Block K, Monavalley Business Park, Tralee, Co. Kerry V92H5KW
 `;
