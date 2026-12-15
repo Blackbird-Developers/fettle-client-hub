@@ -46,6 +46,15 @@ describe("parseFunnelRows", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ flow: "website", service: "couples", referralSource: "Google", markers: ["booking_page_view"] });
   });
+
+  it("leaves out search and filter use on /our-therapists, which is no booking visit", () => {
+    const rows = parseFunnelRows([
+      [T, "website", null, "mobile", null, null, null, ["directory_filter"], [], null, null],
+      [T, "website", null, "mobile", null, null, null, ["booking_page_redirect"], [], null, null],
+    ]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].markers).toEqual(["booking_page_redirect"]);
+  });
 });
 
 describe("furthestStage and paths", () => {

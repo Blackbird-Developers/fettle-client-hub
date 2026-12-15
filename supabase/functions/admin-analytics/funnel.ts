@@ -155,7 +155,10 @@ function seconds(v: unknown): Record<string, number> {
   );
 }
 
-/** Reads admin_funnel_sessions() output; malformed rows are skipped. */
+/** Events stored in booking_funnel_events that are not part of a booking visit. */
+export const NOT_A_VISIT: ReadonlySet<string> = new Set(["directory_filter"]);
+
+/** Reads admin_funnel_sessions() output; malformed rows and non-visits are skipped. */
 export function parseFunnelRows(raw: unknown): FunnelSession[] {
   if (!Array.isArray(raw)) return [];
   const out: FunnelSession[] = [];
@@ -163,6 +166,9 @@ export function parseFunnelRows(raw: unknown): FunnelSession[] {
     if (!Array.isArray(r) || typeof r[0] !== "number") continue;
     const flow = r[1] === "hub" ? "hub" : r[1] === "website" ? "website" : null;
     if (!flow) continue;
+    const markers = strs(r[7]);
+    // Search / filter use on /our-therapists has its own ids and is no booking visit.
+    if (markers.length > 0 && markers.every((m) => NOT_A_VISIT.has(m))) continue;
     out.push({
       startedAt: r[0],
       flow,
@@ -171,7 +177,7 @@ export function parseFunnelRows(raw: unknown): FunnelSession[] {
       clickTherapist: str(r[4]),
       therapist: str(r[5]),
       service: str(r[6])?.toLowerCase() ?? null,
-      markers: strs(r[7]),
+      markers,
       failReasons: strs(r[8]),
       referralSource: str(r[9]),
       utmSource: str(r[10]),

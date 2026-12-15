@@ -61,6 +61,17 @@ describe("parsePayload", () => {
     expect(JSON.stringify(res.rows[0])).not.toMatch(/a@b\.ie|Sarah|087/);
   });
 
+  it("accepts the /our-therapists search and filter event with fixed values only", () => {
+    const res = parsePayload(
+      body([{ event_id: "e_00000009", event: "directory_filter", step_name: "topic", reason: "anxiety", step: 12 }]),
+      NOW,
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.rows).toHaveLength(1);
+    expect(res.rows[0]).toMatchObject({ event: "directory_filter", step_name: "topic", reason: "anxiety", step: 12 });
+  });
+
   it("skips unknown events, bad ids and duplicates but keeps the rest", () => {
     const res = parsePayload(
       body([
