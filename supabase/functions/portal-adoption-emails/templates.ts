@@ -9,8 +9,11 @@
 //   - a solid background colour (and bgcolor) behind each gradient, so the
 //     white text never sits on white where gradients aren't supported
 //   - the internal notes in <head> removed (recipients could read them)
+//   - the page, card, logo and link colour come from _shared/emailLayout.ts,
+//     so the invites sit in the same frame as every other hub email
 // Plain-text versions are ours, written from the same copy.
 
+import { CARD_STYLE, EMAIL_COLOURS, escapeHtml, LOGO_ROW } from "../_shared/emailLayout.ts";
 import type { Campaign } from "./logic.ts";
 
 export interface TemplateInput {
@@ -23,15 +26,6 @@ export interface RenderedEmail {
   subject: string;
   html: string;
   text: string;
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 }
 
 export const SUBJECTS: Record<Campaign, string> = {
@@ -147,14 +141,6 @@ function head(title: string): string {
 </head>`;
 }
 
-const LOGO_ROW = `
-          <!-- LOGO -->
-          <tr>
-            <td align="center" style="padding:0;">
-              <img src="https://d3k81ch9hvuctc.cloudfront.net/company/SX4DGx/images/25addbe4-7b73-47d2-ae58-e783b9614848.png" alt="Fettle" width="640" style="width:100%; max-width:640px; height:auto; border-radius:24px 24px 0 0;" />
-            </td>
-          </tr>`;
-
 const DAY_PICKER = `<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0"><tr><td width="20%" align="center" style="padding:0 3px;"><div style="font-family:Arial, Helvetica, sans-serif; background:#ffffff; color:#7d7269; border:1px solid #efe9e2; border-radius:12px; padding:9px 0; font-size:13px; line-height:16px;">Mon</div></td><td width="20%" align="center" style="padding:0 3px;"><div style="font-family:Arial, Helvetica, sans-serif; background:#ffffff; color:#7d7269; border:1px solid #efe9e2; border-radius:12px; padding:9px 0; font-size:13px; line-height:16px;">Tue</div></td><td width="20%" align="center" style="padding:0 3px;"><div style="font-family:Arial, Helvetica, sans-serif; background:#f47d31; color:#ffffff; font-weight:800; border-radius:12px; padding:9px 0; font-size:13px; line-height:16px;">Wed</div></td><td width="20%" align="center" style="padding:0 3px;"><div style="font-family:Arial, Helvetica, sans-serif; background:#ffffff; color:#7d7269; border:1px solid #efe9e2; border-radius:12px; padding:9px 0; font-size:13px; line-height:16px;">Thu</div></td><td width="20%" align="center" style="padding:0 3px;"><div style="font-family:Arial, Helvetica, sans-serif; background:#ffffff; color:#7d7269; border:1px solid #efe9e2; border-radius:12px; padding:9px 0; font-size:13px; line-height:16px;">Fri</div></td></tr></table>`;
 
 function progressBar(percent: number, color: string): string {
@@ -200,9 +186,9 @@ function footer(unsubscribeUrl: string): string {
                       </div>
                       <div style="font-size:16px; line-height:26px; color:#5d544b;">
                         If you have any questions now or in the future, please email us at
-                        <a href="mailto:hello@fettle.ie" style="color:#2563eb; text-decoration:underline;">hello@fettle.ie</a>
+                        <a href="mailto:hello@fettle.ie" style="color:${EMAIL_COLOURS.orangeDark}; text-decoration:underline;">hello@fettle.ie</a>
                         or call
-                        <a href="tel:19125688" style="color:#2563eb; text-decoration:underline;">1 912 5688</a>
+                        <a href="tel:19125688" style="color:${EMAIL_COLOURS.orangeDark}; text-decoration:underline;">1 912 5688</a>
                         during office hours and a member of our team will be happy to assist you!
                       </div>
                     </div>
@@ -219,7 +205,7 @@ function footer(unsubscribeUrl: string): string {
                     </div>
                     <div style="text-align:center; font-size:13px; line-height:22px; color:#7d7269;">
                       No longer want to receive these emails?
-                      <a href="${unsubscribeUrl}" style="color:#2563eb; text-decoration:underline;">Unsubscribe</a>.<br />
+                      <a href="${unsubscribeUrl}" style="color:${EMAIL_COLOURS.orangeDark}; text-decoration:underline;">Unsubscribe</a>.<br />
                       Fettle Therapy Unit 1 Block K, Monavalley Business Park, Tralee, Co. Kerry V92H5KW
                     </div>
                   </td>
@@ -239,8 +225,8 @@ function wrap(preview: string, rows: string): string {
 
   <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="background:#f5f3f0;">
     <tr>
-      <td align="center" style="padding:0;">
-        <table role="presentation" width="640" border="0" cellspacing="0" cellpadding="0" class="container" style="width:640px; max-width:640px; background:#ffffff; border-radius:24px;">
+      <td align="center" style="padding:24px 12px;">
+        <table role="presentation" width="600" border="0" cellspacing="0" cellpadding="0" class="container" style="${CARD_STYLE}">
 ${rows}
         </table>
       </td>
@@ -254,7 +240,7 @@ ${rows}
 function heroOpen(from: string, to: string): string {
   return `<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" bgcolor="${from}" style="background-color:${from}; background:linear-gradient(135deg, ${from} 0%, ${to} 100%); border-radius:22px;">
                 <!--[if gte mso 9]>
-                <v:rect xmlns:v="urn:schemas-microsoft-com:vml" fill="true" stroke="false" style="width:576px;">
+                <v:rect xmlns:v="urn:schemas-microsoft-com:vml" fill="true" stroke="false" style="width:536px;">
                 <v:fill type="gradient" color="${from}" color2="${to}" angle="135" />
                 <v:textbox style="mso-fit-shape-to-text:true" inset="0,0,0,0">
                 <![endif]-->`;

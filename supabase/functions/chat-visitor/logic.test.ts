@@ -330,7 +330,7 @@ describe("staff alerts", () => {
       inboxUrl: "x",
     });
     expect(mail.subject).toBe("Sam Ryan left a message outside working hours");
-    expect(mail.html).toContain("Phone: 087 123 4567");
+    expect(mail.html).toMatch(/>Phone<\/div>\s*<div[^>]*>087 123 4567</);
   });
 
   it("names a returning visitor by email, or generically", () => {

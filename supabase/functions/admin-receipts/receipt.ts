@@ -6,6 +6,7 @@
 // The layout and wording follow the receipts the Netlify receipt tool sent
 // (sample FE6015T, December 2026), with dates written the Irish way.
 
+import { detailsBlock, emailLayout, escapeHtml, signOff, textBlock } from "../_shared/emailLayout.ts";
 import type { ReceiptRow, ReceiptStatus } from "./logic.ts";
 
 const TIME_ZONE = "Europe/Dublin";
@@ -278,25 +279,6 @@ export function bytesToBase64(bytes: Uint8Array): string {
 // The email
 // ---------------------------------------------------------------------------
 
-const ORANGE = "#f47d31";
-const INK = "#1c1e24";
-const BODY = "#5d544b";
-const MUTED = "#7d7269";
-const LINE = "#efe9e2";
-const PAGE = "#f5f3f0";
-const SOFT = "#fbf9f6";
-const FONT = "Arial, Helvetica, sans-serif";
-const LOGO_URL = "https://my.fettle.ie/email/fettle-logo.png";
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
 /** The PDF's file name: receipt number and client name, e.g. FE6016T_Sam_Rivers.pdf. */
 export function receiptFileName(receipt: Pick<IssuedReceipt, "receiptNumber" | "clientName">): string {
   const name = pdfSafeText(receipt.clientName)
@@ -340,71 +322,15 @@ export function receiptEmailText(receipt: IssuedReceipt): string {
 
 export function receiptEmailHtml(receipt: IssuedReceipt): string {
   const when = escapeHtml(sessionDateLabel(receipt.sessionStart));
-  const rows = detailLines(receipt)
-    .map(
-      ([label, value], i, all) => `
-                      <tr>
-                        <td style="padding:12px 0;${i < all.length - 1 ? ` border-bottom:1px solid ${LINE};` : ""} font-family:${FONT}; font-size:14px; line-height:20px; color:${MUTED}; width:140px; vertical-align:top;">${escapeHtml(label)}</td>
-                        <td style="padding:12px 0;${i < all.length - 1 ? ` border-bottom:1px solid ${LINE};` : ""} font-family:${FONT}; font-size:15px; line-height:21px; color:${INK}; font-weight:600;">${escapeHtml(value)}</td>
-                      </tr>`,
-    )
-    .join("");
-
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Your therapy receipt</title>
-  <style>
-    table { border-collapse: collapse !important; }
-    img { border: 0; display: block; }
-    body { margin: 0 !important; padding: 0 !important; width: 100% !important; background-color: ${PAGE}; }
-    @media screen and (max-width: 640px) {
-      .container { width: 100% !important; }
-      .mobile-pad { padding-left: 18px !important; padding-right: 18px !important; }
-    }
-  </style>
-</head>
-<body style="margin:0; padding:0; background:${PAGE};">
-  <div style="display:none; max-height:0; overflow:hidden; opacity:0;">Receipt ${escapeHtml(receipt.receiptNumber)} for your session on ${when}.</div>
-  <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="background:${PAGE};">
-    <tr>
-      <td align="center" style="padding:24px 12px;">
-        <table role="presentation" width="600" border="0" cellspacing="0" cellpadding="0" class="container" style="width:600px; max-width:600px; background:#ffffff; border-radius:24px; border-top:6px solid ${ORANGE};">
-          <tr>
-            <td align="center" style="padding:26px 40px 4px 40px;">
-              <img src="${LOGO_URL}" alt="Fettle.ie" width="520" style="width:100%; max-width:520px; height:auto; color:${ORANGE}; font-family:${FONT}; font-size:30px; line-height:40px; font-weight:800; text-align:center;" />
-            </td>
-          </tr>
-          <tr>
-            <td class="mobile-pad" style="padding:14px 40px 0 40px; font-family:${FONT}; font-size:16px; line-height:25px; color:${BODY};">
-              <p style="margin:0 0 12px 0;">Dear ${escapeHtml(receipt.clientName)},</p>
-              <p style="margin:0;">Please find attached your receipt for your therapy session on ${when}.</p>
-            </td>
-          </tr>
-          <tr>
-            <td class="mobile-pad" style="padding:20px 40px 0 40px;">
-              <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="background:${SOFT}; border:1px solid ${LINE}; border-radius:18px; border-collapse:separate !important;">
-                <tr>
-                  <td style="padding:6px 24px;">
-                    <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">${rows}
-                    </table>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-          <tr>
-            <td class="mobile-pad" style="padding:20px 40px 28px 40px; font-family:${FONT}; font-size:15px; line-height:24px; color:${BODY};">
-              <p style="margin:0 0 16px 0;">This receipt can be used to claim from your health insurance provider.</p>
-              <p style="margin:0;">Kind regards,<br />Fettle, Therapy For All</p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
+  return emailLayout({
+    title: "Your therapy receipt",
+    preview: `Receipt ${escapeHtml(receipt.receiptNumber)} for your session on ${when}.`,
+    heading: "Your therapy receipt",
+    intro: `Dear ${escapeHtml(receipt.clientName)},<br />Please find attached your receipt for your therapy session on ${when}.`,
+    blocks: [
+      detailsBlock(detailLines(receipt).map(([label, value]) => [escapeHtml(label), escapeHtml(value)])),
+      textBlock("This receipt can be used to claim from your health insurance provider."),
+    ],
+    footer: signOff("Kind regards, Fettle, Therapy For All"),
+  });
 }

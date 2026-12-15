@@ -2,7 +2,7 @@
 // reply they haven't seen, and what it says. No Deno or Supabase imports, so
 // vitest can run them.
 
-import { escapeHtml } from "../chat-visitor/logic.ts";
+import { buttonBlock, emailLayout, escapeHtml, messageBlock, textBlock } from "../_shared/emailLayout.ts";
 
 /** A reply has to go unseen this long before the visitor is emailed. */
 export const UNSEEN_FOR_MS = 5 * 60 * 1000;
@@ -98,20 +98,18 @@ export function replyEmail(input: {
   const footer =
     "You're getting this because this email address was left in the chat on fettle.ie. If that wasn't you, you can ignore this email. The chat isn't monitored for emergencies: if you need urgent help, call 999 or 112, or Samaritans free on 116 123.";
 
-  const quoted = replies
-    .map(
-      (r) =>
-        `<div style="background:#fdf5eb;border-radius:12px;padding:14px 16px;margin:0 0 10px;white-space:pre-wrap;font-size:15px;line-height:1.5">${escapeHtml(cut(r.body))}</div>`,
-    )
-    .join("\n  ");
-  const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#2d2c2b">
-  <p style="margin:0 0 16px;font-size:16px">${escapeHtml(hello)}</p>
-  <p style="margin:0 0 16px;font-size:16px">${escapeHtml(intro)}</p>
-  ${quoted}
-  <p style="margin:20px 0 0"><a href="${escapeHtml(input.chatUrl)}" style="background:#ff7300;color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:bold;display:inline-block">Continue the chat</a></p>
-  <p style="margin:16px 0 0;font-size:14px;color:#5f5d5a">${escapeHtml(howTo)}</p>
-  <p style="margin:24px 0 0;font-size:12px;line-height:1.5;color:#8a857e">${escapeHtml(footer)}</p>
-</div>`;
+  const html = emailLayout({
+    title: escapeHtml(subject),
+    preview: escapeHtml(`${who} replied to the message you sent us in the chat on fettle.ie.`),
+    heading: "You have a reply from Fettle",
+    intro: `${escapeHtml(hello)} ${escapeHtml(intro)}`,
+    blocks: [
+      ...replies.map((r) => messageBlock(escapeHtml(cut(r.body)))),
+      buttonBlock("Continue the chat", input.chatUrl),
+      textBlock(escapeHtml(howTo), "small"),
+    ],
+    footer: escapeHtml(footer),
+  });
 
   const text = [
     hello,

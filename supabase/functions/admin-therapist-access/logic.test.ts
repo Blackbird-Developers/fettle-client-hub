@@ -41,6 +41,6 @@ describe("buildSetupEmail", () => {
     expect(email.html).not.toContain("—");
   });
   it("falls back to a plain greeting", () => {
-    expect(buildSetupEmail({ firstName: null, link: "https://x" }).html).toContain("<p style=\"margin:0 0 16px;font-size:16px;\">Hi,</p>");
+    expect(buildSetupEmail({ firstName: null, link: "https://x" }).html).toContain(">Hi, you now have access");
   });
 });
