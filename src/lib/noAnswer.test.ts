@@ -121,6 +121,13 @@ describe("email drafts", () => {
     expect(emailDraft(6, "Ann")?.subject).toBe("We'll leave it with you");
   });
 
+  it("gives Fettle's phone number in every draft", () => {
+    for (const attempt of [2, 5, 6]) {
+      expect(emailDraft(attempt, "Ann")!.body).toContain("01 913 1090");
+      expect(emailDraft(attempt, "Ann")!.body).not.toContain("912 5688");
+    }
+  });
+
   it("never mentions therapy in the subject", () => {
     for (const attempt of [2, 5, 6]) {
       expect(emailDraft(attempt, "Ann")!.subject).not.toMatch(/therap|session|counsel/i);

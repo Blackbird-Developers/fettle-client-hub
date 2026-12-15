@@ -21,6 +21,9 @@ export const EMAIL_COLOURS = {
 
 export const EMAIL_FONT = "Arial, Helvetica, sans-serif";
 
+/** Fettle's phone number, as on fettle.ie. The link has the country code so it dials from any phone. */
+export const FETTLE_PHONE = { display: "01 913 1090", href: "tel:+35319131090" } as const;
+
 // Served from the hub (public/email/fettle-logo.png), so it does not depend
 // on another service.
 const LOGO_URL = "https://my.fettle.ie/email/fettle-logo.png";

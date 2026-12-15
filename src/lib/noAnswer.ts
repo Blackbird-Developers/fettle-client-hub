@@ -3,6 +3,7 @@ import type { Tables } from "@/integrations/supabase/types";
 import type { AttemptSource, ContactMethod } from "./contactOutcomes";
 import { type DayRange, dayInRange, localDay } from "./datePresets";
 import { type FollowUpTiming, followUpTiming } from "./contactOutcomes";
+import { FETTLE_PHONE } from "../../supabase/functions/_shared/emailLayout.ts";
 
 // The No answer page: six-attempt follow-up sequences for customers who
 // didn't pick up. The database works out when each attempt is due (see
@@ -184,7 +185,7 @@ export interface EmailDraft {
 // purpose: no therapy details, since inboxes are often shared.
 export function emailDraft(attempt: number, firstName: string | null): EmailDraft | null {
   const hi = `Hi ${firstName?.trim() || "there"},`;
-  const signOff = "Warmly,\nThe Fettle Team\nhello@fettle.ie · 1 912 5688";
+  const signOff = `Warmly,\nThe Fettle Team\nhello@fettle.ie · ${FETTLE_PHONE.display}`;
   switch (attempt) {
     case 2:
       return {
@@ -194,12 +195,12 @@ export function emailDraft(attempt: number, firstName: string | null): EmailDraf
     case 5:
       return {
         subject: "Checking in from Fettle",
-        body: `${hi}\n\nWe've tried to reach you a few times over the last couple of weeks and wanted to check in.\n\nWhenever you're ready, reply to this email or call us on 1 912 5688, and we'll find a time that suits you.\n\n${signOff}`,
+        body: `${hi}\n\nWe've tried to reach you a few times over the last couple of weeks and wanted to check in.\n\nWhenever you're ready, reply to this email or call us on ${FETTLE_PHONE.display}, and we'll find a time that suits you.\n\n${signOff}`,
       };
     case 6:
       return {
         subject: "We'll leave it with you",
-        body: `${hi}\n\nWe haven't been able to reach you, so we won't keep calling. We'll leave it with you.\n\nIf you'd like to talk or book a session at any point, just reply to this email or call us on 1 912 5688. We'd be glad to hear from you.\n\n${signOff}`,
+        body: `${hi}\n\nWe haven't been able to reach you, so we won't keep calling. We'll leave it with you.\n\nIf you'd like to talk or book a session at any point, just reply to this email or call us on ${FETTLE_PHONE.display}. We'd be glad to hear from you.\n\n${signOff}`,
       };
     default:
       return null;
