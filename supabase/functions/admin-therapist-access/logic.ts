@@ -1,6 +1,8 @@
 // admin-therapist-access logic: checks the admin's input and builds the
 // set-up email for a therapist. Pure functions only (tested in logic.test.ts).
 
+import { buttonBlock, emailLayout, emailLink, escapeHtml, signOff, textBlock } from "../_shared/emailLayout.ts";
+
 export interface LinkInput {
   email: string;
   calendarId: number;
@@ -45,36 +47,28 @@ export function namesFromCalendar(calendarName: string | null): { first_name: st
   return { first_name: words[0], last_name: words.slice(1).join(" ") };
 }
 
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
-}
-
 /** The email that lets a therapist set their password and sign in. */
 export function buildSetupEmail(input: { firstName: string | null; link: string }): { subject: string; html: string } {
   const greeting = input.firstName ? `Hi ${escapeHtml(input.firstName)},` : "Hi,";
-  const link = escapeHtml(input.link);
   return {
     subject: "Your Fettle therapist area is ready",
-    html: `<!DOCTYPE html>
-<html lang="en">
-<body style="margin:0;padding:24px;background:#f8f5f0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;color:#1f2933;">
-  <div style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:12px;padding:32px;">
-    <p style="margin:0 0 16px;font-size:16px;">${greeting}</p>
-    <p style="margin:0 0 16px;font-size:16px;line-height:1.5;">
-      You now have access to the Fettle therapist area. You can see your upcoming sessions,
-      join calls and look at your clients' booking details in one place.
-    </p>
-    <p style="margin:0 0 24px;font-size:16px;line-height:1.5;">Set your password to sign in:</p>
-    <p style="margin:0 0 24px;">
-      <a href="${link}" style="display:inline-block;background:#c67c4e;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:8px;">Set your password</a>
-    </p>
-    <p style="margin:0 0 8px;font-size:14px;line-height:1.5;color:#52606d;">
-      After that, sign in at <a href="https://my.fettle.ie/login" style="color:#c67c4e;">my.fettle.ie</a> with this email address.
-      The link works once and expires after a day. If it has expired, use "Forgot password" on the sign-in page.
-    </p>
-    <p style="margin:24px 0 0;font-size:14px;color:#52606d;">The Fettle care team</p>
-  </div>
-</body>
-</html>`,
+    html: emailLayout({
+      title: "Your Fettle therapist area is ready",
+      preview: "Set your password to sign in.",
+      heading: "Your therapist area is ready",
+      intro:
+        `${greeting} you now have access to the Fettle therapist area. You can see your upcoming sessions, join calls and look at your clients&rsquo; booking details in one place.`,
+      blocks: [
+        buttonBlock("Set your password", input.link),
+        textBlock(
+          `After that, sign in at ${emailLink("https://my.fettle.ie/login", "my.fettle.ie")} with this email address.`,
+        ),
+        textBlock(
+          "The link works once and expires after a day. If it has expired, use &ldquo;Forgot password&rdquo; on the sign-in page.",
+          "small",
+        ),
+      ],
+      footer: signOff("The Fettle care team"),
+    }),
   };
 }

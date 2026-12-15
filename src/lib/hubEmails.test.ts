@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { CARD_STYLE, LOGO_ROW } from "../../supabase/functions/_shared/emailLayout.ts";
 import { HUB_EMAIL_TYPES } from "../../supabase/functions/_shared/emailTypes.ts";
 import { classifySubject } from "../../supabase/functions/admin-hub-emails/logic.ts";
 import { HUB_EMAILS, filterHubEmails, findHubEmail, sortedHubEmails } from "./hubEmails";
@@ -71,6 +72,20 @@ describe("hub email catalogue", () => {
           true
         );
       }
+    }
+  });
+
+  it("gives every email the shared design (_shared/emailLayout.ts)", () => {
+    for (const email of HUB_EMAILS.filter((e) => e.render)) {
+      const { html } = email.render!();
+      expect(html.startsWith("<!DOCTYPE html>"), email.id).toBe(true);
+      expect(html.split(CARD_STYLE), email.id).toHaveLength(2);
+      expect(html.split(LOGO_ROW), email.id).toHaveLength(2);
+      expect(html, email.id).not.toContain("—");
+      // The invites keep the content team's body: several buttons, in two colours.
+      if (email.id.startsWith("portal_invite_")) continue;
+      expect(html, email.id).not.toMatch(/gradient|box-shadow|display: ?flex/);
+      expect((html.match(/class="button"/g) ?? []).length, email.id).toBe(email.id === "receipt" ? 0 : 1);
     }
   });
 

@@ -3,6 +3,8 @@
 // show it with sample data (src/lib/hubEmails.ts). Pure: no Deno or network
 // imports.
 
+import { buttonBlock, detailsBlock, emailLayout, escapeHtml, signOff } from "../_shared/emailLayout.ts";
+
 const ADMIN_BUNDLES_URL = "https://my.fettle.ie/admin/bundles";
 
 // Short labels for the admin notification title.
@@ -17,15 +19,6 @@ export const REASON_LABEL: Record<string, string> = {
   unsupported: "not a bundle the hub can link",
   claimed: "linked to another hub account",
 };
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
 
 // Labels for the facts staff need, in the order they're shown.
 const DETAIL_LABELS: [string, string][] = [
@@ -68,17 +61,16 @@ export function refusalEmailRows(input: RefusalEmailInput): [string, string][] {
 }
 
 export function refusalEmailHtml(rows: [string, string][]): string {
-  return `
-    <div style="font-family: Arial, sans-serif; line-height: 1.5; color: #333; max-width: 600px;">
-      <p>A client couldn't use their bundle code in the hub. This is the first time for this client and code.</p>
-      <table style="border-collapse: collapse; width: 100%;">
-        ${rows
-          .map(
-            ([label, value]) =>
-              `<tr><td style="padding: 6px 12px 6px 0; color: #6b7280; vertical-align: top; white-space: nowrap;">${escapeHtml(label)}</td><td style="padding: 6px 0;">${escapeHtml(value)}</td></tr>`,
-          )
-          .join("")}
-      </table>
-      <p>It's also under the bell in the <a href="${ADMIN_BUNDLES_URL}">admin dashboard</a>.</p>
-    </div>`;
+  return emailLayout({
+    title: "Bundle code refused",
+    preview: "The hub refused a client&rsquo;s bundle code.",
+    heading: "A client couldn&rsquo;t use their bundle code in the hub",
+    intro: "This is the first time for this client and code.",
+    blocks: [
+      detailsBlock(rows.map(([label, value]) => [escapeHtml(label), escapeHtml(value)])),
+      buttonBlock("Open bundles", ADMIN_BUNDLES_URL),
+    ],
+    footer: `It&rsquo;s also under the bell in the admin dashboard.
+              ${signOff("Sent to Fettle staff by the hub")}`,
+  });
 }

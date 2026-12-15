@@ -1,6 +1,8 @@
 // Pure helpers for chat-visitor: request parsing, limits and token helpers.
 // No Deno or Supabase imports, so vitest can run them.
 
+import { buttonBlock, detailsBlock, emailLayout, escapeHtml, messageBlock, signOff, textBlock } from "../_shared/emailLayout.ts";
+
 /** Origins that may use the chat. More can be added with CHAT_EXTRA_ORIGINS. */
 export const DEFAULT_ORIGINS = ["https://fettle.ie", "https://www.fettle.ie"];
 
@@ -317,15 +319,6 @@ export function exactIlike(value: string): string {
   return value.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
-export function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
 /** The staff alert email for a new chat (or a chat that woke up again). */
 export function alertEmail(input: {
   isNew: boolean;
@@ -351,32 +344,36 @@ export function alertEmail(input: {
       ? `${who} left a message outside working hours`
       : `New live chat from ${who}`
     : `${who} replied in live chat`;
-  const contact = [
-    input.visitorPhone ? `Phone: ${input.visitorPhone}` : null,
-    input.visitorEmail ? `Email: ${input.visitorEmail}` : null,
-  ]
-    .filter((row): row is string => !!row)
-    .map((row) => `<p style="margin:0 0 4px;font-size:14px">${escapeHtml(row)}</p>`)
-    .join("");
-  // The visitor typed these; nobody has checked them. Staff should reply in
-  // the Inbox, so the email has no reply-to either.
-  const unverified = contact
-    ? `<p style="margin:0 0 4px;font-size:12px;color:#6b6a68">Typed by the visitor and not verified. Reply in the Inbox, not by email.</p>`
-    : "";
-  const capNote = input.lastThisHour
-    ? `<p style="margin:20px 0 0;font-size:12px;color:#6b6a68">This is the ${ALERT_EMAILS_PER_HOUR}th chat email in the past hour, so email alerts are paused for now. New messages still appear under the bell and in the Inbox.</p>`
-    : "";
-  const page = input.pageUrl
-    ? `<p style="margin:0 0 16px;color:#6b6a68;font-size:14px">Page: ${escapeHtml(input.pageUrl)}</p>`
-    : "";
-  const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#2d2c2b">
-  <h2 style="margin:0 0 8px;font-size:20px">${escapeHtml(subject)}</h2>
-  ${page}
-  ${contact}
-  ${unverified}
-  <div style="margin-top:12px;background:#fdf5eb;border-radius:12px;padding:16px;white-space:pre-wrap;font-size:15px;line-height:1.5">${escapeHtml(input.body)}</div>
-  <p style="margin:24px 0 0"><a href="${escapeHtml(input.inboxUrl)}" style="background:#ff7300;color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:bold;display:inline-block">Reply in the Inbox</a></p>
-  ${capNote}
-</div>`;
+  const contact: [string, string][] = [];
+  if (input.visitorPhone) contact.push(["Phone", escapeHtml(input.visitorPhone)]);
+  if (input.visitorEmail) contact.push(["Email", escapeHtml(input.visitorEmail)]);
+  const rows: [string, string][] = [
+    ...contact,
+    ...(input.pageUrl ? [["Page", escapeHtml(input.pageUrl)] as [string, string]] : []),
+  ];
+  const html = emailLayout({
+    title: escapeHtml(subject),
+    preview: escapeHtml([...input.body].slice(0, 120).join("")),
+    heading: escapeHtml(subject),
+    blocks: [
+      messageBlock(escapeHtml(input.body)),
+      ...(rows.length ? [detailsBlock(rows)] : []),
+      // The visitor typed these; nobody has checked them. Staff should reply in
+      // the Inbox, so the email has no reply-to either.
+      ...(contact.length
+        ? [textBlock("Typed by the visitor and not verified. Reply in the Inbox, not by email.", "small")]
+        : []),
+      buttonBlock("Reply in the Inbox", input.inboxUrl),
+      ...(input.lastThisHour
+        ? [
+          textBlock(
+            `This is the ${ALERT_EMAILS_PER_HOUR}th chat email in the past hour, so email alerts are paused for now. New messages still appear under the bell and in the Inbox.`,
+            "small",
+          ),
+        ]
+        : []),
+    ],
+    footer: signOff("Sent to Fettle staff by the hub"),
+  });
   return { subject, html };
 }
