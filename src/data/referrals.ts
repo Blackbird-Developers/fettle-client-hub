@@ -2,8 +2,10 @@
  * Shared constants for the "Refer & Earn" feature.
  *
  * The deal: Give €20, Get €20. No limit.
- *  - The referee gets €20 off when they sign up via a code / link / email.
- *  - The referrer earns €20 credit, unlocked once the friend signs up.
+ *  - The friend signs up with a code or link and pays for their first session
+ *    or bundle with real money.
+ *  - That payment unlocks €20 credit for each of them. It is credit towards a
+ *    later booking, never money off the friend's first one.
  *
  * Credits are spendable on individual sessions AND packages/bundles, and are
  * never paid out as cash.

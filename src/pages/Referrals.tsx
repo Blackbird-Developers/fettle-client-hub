@@ -69,7 +69,7 @@ export default function Referrals() {
   const totalEarned = data?.total_earned_cents ?? 0;
   const friends = data?.friends ?? [];
 
-  const shareMessage = `I've been using Fettle for therapy and thought you might like it too 💛 Use my link to get €${REFERRAL_REWARD} off your first session: ${link}`;
+  const shareMessage = `I've been using Fettle for therapy and thought you might like it too 💛 Sign up with my link and we'll each get €${REFERRAL_REWARD} credit once you've paid for your first session: ${link}`;
 
   const copy = async (value: string, which: "code" | "link") => {
     if (!value) return;
@@ -78,7 +78,7 @@ export default function Referrals() {
       setCopied(which);
       toast({
         title: which === "code" ? "Code copied" : "Link copied",
-        description: `Share it with a friend to give them €${REFERRAL_REWARD} off.`,
+        description: `Share it with a friend. You'll each get €${REFERRAL_REWARD} credit once they've paid for their first session.`,
       });
       setTimeout(() => setCopied((c) => (c === which ? null : c)), 2000);
     } catch {
@@ -99,7 +99,7 @@ export default function Referrals() {
 
   const shareEmail = () => {
     const subject = encodeURIComponent(
-      `€${REFERRAL_REWARD} off your first Fettle session`
+      `€${REFERRAL_REWARD} Fettle credit after your first paid session`
     );
     const body = encodeURIComponent(shareMessage);
     window.location.href = `mailto:?subject=${subject}&body=${body}`;
@@ -109,7 +109,7 @@ export default function Referrals() {
     if (navigator.share && link) {
       try {
         await navigator.share({
-          title: `Fettle: €${REFERRAL_REWARD} off your first session`,
+          title: `Fettle: €${REFERRAL_REWARD} credit after your first paid session`,
           text: shareMessage,
           url: link,
         });
