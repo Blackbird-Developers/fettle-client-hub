@@ -6,6 +6,7 @@ import { sendPushToUser, sessionLink } from "../_shared/push.ts";
 import { sendHubEmail } from "../_shared/hubEmail.ts";
 import { requireSupportedAppVersion } from "../_shared/appVersion.ts";
 import { hasSessionStarted, TOO_LATE_MESSAGE } from "../_shared/sessionTiming.ts";
+import { appointmentsForCaller } from "./logic.ts";
 
 // AUTH (see docs/edge-function-auth.md):
 //   get-appointment-types, get-calendars, get-availability, get-times
@@ -267,7 +268,9 @@ serve(async (req) => {
         const allAppointments = [...activeAppointments, ...cancelledAppointments];
         console.log(`Total appointments: ${allAppointments.length}`);
         
-        return new Response(JSON.stringify(allAppointments), {
+        // The app doesn't get care team calls that are over (see logic.ts).
+        const visible = appointmentsForCaller(allAppointments, req.headers.get('x-app-version'));
+        return new Response(JSON.stringify(visible), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
       }
