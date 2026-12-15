@@ -37,6 +37,9 @@ export const ALLOWED_EVENTS = new Set([
   "booking_time_help_call",
   // website: free call booked by someone who arrived with ?fs= from the hub
   "booking_free_call_booked",
+  // /our-therapists: search or filter used. Sent under its own id for each page
+  // view (not the visit's), with fixed values only, so it can't be tied to a booking.
+  "directory_filter",
 ]);
 
 export const FLOWS = ["website", "hub"] as const;
