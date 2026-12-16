@@ -43,6 +43,7 @@ const SUBJECTS: [RegExp, HubEmailType][] = [
   [/ couldn't use bundle code /, "bundle_code_refused"],
   [/^Your Fettle therapist area is ready$/, "therapist_setup"],
   [/^Your therapy receipt \S+ \(.+\)$/, "receipt"],
+  [/^Checking in after your session$/, "checkin"],
 ];
 
 /** Which hub email a subject belongs to, or null. */

@@ -26,7 +26,6 @@ describe("hub email catalogue", () => {
       ["booking_confirmed_old", "unused"],
       ["bundle_bought", "unused"],
       ["monthly_credit_summary", "unused"],
-      ["we_miss_you", "unused"],
     ]);
     for (const email of others) expect(email.render, email.id).toBeUndefined();
   });
@@ -123,7 +122,7 @@ describe("sortedHubEmails", () => {
     const statuses = sortedHubEmails().map((email) => email.status);
     const firstNot = (s: string) => statuses.findIndex((x) => x !== s);
     expect(statuses.slice(0, firstNot("live")).every((s) => s === "live")).toBe(true);
-    expect(statuses.slice(-4)).toEqual(["unused", "unused", "unused", "unused"]);
+    expect(statuses.slice(-3)).toEqual(["unused", "unused", "unused"]);
     expect(statuses.indexOf("supabase")).toBeLessThan(statuses.indexOf("off"));
   });
 });
@@ -139,11 +138,11 @@ describe("hub email tracking", () => {
     }
   }
 
-  it("records every email the hub sends, apart from portal invites (already in email_sends)", () => {
-    const live = HUB_EMAILS.filter((email) => email.status === "live" && !email.id.startsWith("portal_invite_")).map(
-      (email) => email.id
-    );
-    expect([...sentTypes].sort()).toEqual([...live].sort());
+  it("records every email the hub sends or has switched off, apart from portal invites (already in email_sends)", () => {
+    const sendable = HUB_EMAILS.filter(
+      (email) => (email.status === "live" || email.status === "off") && !email.id.startsWith("portal_invite_")
+    ).map((email) => email.id);
+    expect([...sentTypes].sort()).toEqual([...sendable].sort());
   });
 
   it("only sends through Resend from the shared helper, except portal invites and emails nothing sends", () => {
@@ -153,7 +152,6 @@ describe("hub email tracking", () => {
       "send-booking-confirmation",
       "send-package-confirmation",
       "send-monthly-credit-summary",
-      "session-reminders",
     ]);
     const direct = readdirSync(functionsDir).filter((name) => {
       const file = resolve(functionsDir, name, "index.ts");
@@ -164,9 +162,9 @@ describe("hub email tracking", () => {
     expect(direct).toEqual([]);
   });
 
-  it("recognises every live email's subject when bringing in Resend's history", () => {
+  it("recognises every live or switched-off email's subject when bringing in Resend's history", () => {
     for (const email of HUB_EMAILS) {
-      if (email.status !== "live" || !email.render) continue;
+      if ((email.status !== "live" && email.status !== "off") || !email.render) continue;
       const expected = email.id === "booking_confirmed_referral" ? "booking_confirmed_card" : email.id;
       expect(classifySubject(email.render().subject), email.id).toBe(expected);
     }

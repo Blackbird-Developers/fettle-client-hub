@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { buildHistories, type SessionRow } from "./logic";
-import { notBookedReport, parseNotBookedParams } from "./notBooked";
+import {
+  checkinSummary,
+  checkinView,
+  notBookedReport,
+  parseCheckinRows,
+  parseNotBookedParams,
+} from "./notBooked";
 
 const at = (iso: string) => Date.parse(iso);
 const HOUR = 3600 * 1000;
@@ -139,5 +145,55 @@ describe("notBookedReport", () => {
         new URLSearchParams("from=2026-12-10&to=2026-12-01"),
       ),
     ).toBe("string");
+  });
+});
+
+describe("day-7 check-ins", () => {
+  const raw = [
+    // Ann: emailed 8 Dec after her 1 Dec session, chose stop for timing.
+    { session_id: 3, customer_key: "email:ann@x.ie", calendar_id: 1, arm: "email", status: "sent", created_at: "2026-12-08T10:00:00Z", sent_at: "2026-12-08T10:00:05Z", choice: "stop", reason: "timing" },
+    // Gus: emailed 2 Dec, booked on 4 Dec (session 71 below).
+    { session_id: 70, customer_key: "email:gus@x.ie", calendar_id: 2, arm: "email", status: "sent", created_at: "2026-12-02T10:00:00Z", sent_at: "2026-12-02T10:00:03Z", choice: "book", reason: null },
+    // Hal: held out 3 Dec, booked 1 Jan (outside 30 days).
+    { session_id: 80, customer_key: "email:hal@x.ie", calendar_id: 1, arm: "holdout", status: "held_out", created_at: "2026-12-03T10:00:00Z", sent_at: null, choice: null, reason: null },
+    // A failed send, and a row from outside the dates.
+    { session_id: 90, customer_key: "email:ivy@x.ie", calendar_id: 1, arm: "email", status: "failed", created_at: "2026-12-05T10:00:00Z", sent_at: "2026-12-05T10:00:01Z", choice: null, reason: null },
+    { session_id: 95, customer_key: "email:jo@x.ie", calendar_id: 1, arm: "email", status: "sent", created_at: "2026-10-01T10:00:00Z", sent_at: null, choice: null, reason: null },
+    // Malformed rows are skipped.
+    { session_id: 99, customer_key: "email:k@x.ie", arm: "maybe", status: "sent", created_at: "2026-12-05T10:00:00Z" },
+    null,
+  ];
+  const histories = buildHistories([
+    session(3, "email:ann@x.ie", "2026-12-01T10:00:00Z"),
+    session(70, "email:gus@x.ie", "2026-11-24T10:00:00Z", { calendarId: 2 }),
+    session(71, "email:gus@x.ie", "2026-12-12T10:00:00Z", { calendarId: 2, createdAt: at("2026-12-04T09:00:00Z") }),
+    session(80, "email:hal@x.ie", "2026-11-25T10:00:00Z"),
+    session(81, "email:hal@x.ie", "2027-01-08T10:00:00Z", { createdAt: at("2027-01-05T09:00:00Z") }),
+  ]);
+  const range = { from: "2026-11-11", to: "2026-12-10" };
+
+  it("reads the rows and describes each client's check-in", () => {
+    const records = parseCheckinRows(raw);
+    expect(records.map((r) => r.sessionId)).toEqual([3, 70, 80, 90, 95]);
+    expect(checkinView(records[0])).toEqual({ arm: "email", status: "sent", at: at("2026-12-08T10:00:05Z"), choice: "stop", reason: "timing" });
+    expect(checkinView(records[2])).toEqual({ arm: "holdout", status: "held_out", at: at("2026-12-03T10:00:00Z"), choice: null, reason: null });
+  });
+
+  it("compares the two groups for check-ins in the dates", () => {
+    const summary = checkinSummary({ records: parseCheckinRows(raw), histories, range, calendarId: null, now });
+    expect(summary).toEqual({
+      email: { clients: 2, booked: 1, rate: 0.5, waiting: 1 },
+      holdout: { clients: 1, booked: 0, rate: 0, waiting: 1 },
+      failed: 1,
+      choices: { book: 1, times: 0, stop: 1 },
+      reasons: { finished: 0, timing: 1, cost: 0, not_right_fit: 0, other: 0 },
+      outcomeDays: 30,
+    });
+  });
+
+  it("narrows to the therapist, and is null when nothing is in the dates", () => {
+    const records = parseCheckinRows(raw);
+    expect(checkinSummary({ records, histories, range, calendarId: 2, now })?.email).toEqual({ clients: 1, booked: 1, rate: 1, waiting: 0 });
+    expect(checkinSummary({ records, histories, range: { from: "2026-06-01", to: "2026-06-30" }, calendarId: null, now })).toBeNull();
   });
 });

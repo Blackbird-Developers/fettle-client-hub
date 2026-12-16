@@ -5,23 +5,30 @@
 import type { DateRange } from "../../supabase/functions/admin-analytics/logic.ts";
 import type {
   BundleState,
+  CheckinSummary,
+  NotBookedCheckin,
   NotBookedReport,
   NotBookedRow,
   NotBookedStatus,
 } from "../../supabase/functions/admin-analytics/notBooked.ts";
 import { csvCell, SERVICE_LABELS } from "./adminChurn";
+import { STOP_REASON_SHORT } from "./checkin";
 
 export type NotBookedClient = NotBookedRow & {
   name: string | null;
   email: string | null;
   phone: string | null;
   sessionType: string | null;
+  /** Their day-7 check-in; missing from responses before check-ins existed. */
+  checkin?: NotBookedCheckin | null;
 };
 
 export type NotBookedResponse = Omit<NotBookedReport, "rows"> & {
   generatedAt: string;
   data: { lastRefreshedAt: string; historyComplete: boolean };
   rows: NotBookedClient[];
+  /** The check-in groups compared; null or missing when there are none. */
+  checkins?: CheckinSummary | null;
 };
 
 export function isNotBookedResponse(
@@ -109,6 +116,23 @@ export const STATUS_LABELS: Record<NotBookedStatus, string> = {
   booked_late: "Booked later",
 };
 
+const shortDay = (ms: number) =>
+  new Date(ms).toLocaleDateString("en-IE", { day: "numeric", month: "short", timeZone: "Europe/Dublin" });
+
+/** One line for a client's day-7 check-in, or null when there wasn't one. */
+export function checkinLabel(checkin: NotBookedCheckin | null | undefined): string | null {
+  if (!checkin) return null;
+  if (checkin.arm === "holdout") return "No check-in (comparison group)";
+  if (checkin.status === "failed") return "Check-in didn't send";
+  if (checkin.status === "claimed") return "Check-in sending";
+  const sent = `Check-in emailed ${shortDay(checkin.at)}`;
+  if (checkin.choice === "book") return `${sent} · Opened booking`;
+  if (checkin.choice === "times") return `${sent} · Looked at times`;
+  if (checkin.choice === "stop")
+    return `${sent} · Stopping for now${checkin.reason ? `: ${STOP_REASON_SHORT[checkin.reason]}` : ""}`;
+  return sent;
+}
+
 export function notBookedCsv(rows: NotBookedClient[]): string {
   const header = [
     "Name",
@@ -123,6 +147,7 @@ export function notBookedCsv(rows: NotBookedClient[]): string {
     "Status",
     "Booked on",
     "Next session",
+    "Check-in",
   ];
   const iso = (ms: number | null) =>
     ms === null ? null : new Date(ms).toISOString().slice(0, 10);
@@ -142,6 +167,7 @@ export function notBookedCsv(rows: NotBookedClient[]): string {
         STATUS_LABELS[r.status],
         iso(r.bookedAt),
         iso(r.nextSessionAt),
+        checkinLabel(r.checkin),
       ]
         .map(csvCell)
         .join(","),
