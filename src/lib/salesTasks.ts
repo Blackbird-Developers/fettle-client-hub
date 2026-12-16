@@ -45,13 +45,29 @@ export const SECTION_LABELS: Record<SalesTaskKind, { title: string; description:
 /** How staff completed a task (the Complete pop-up). */
 export type CompletionOutcome = "completed" | "no_answer";
 
-/** "No answer · emailed and WhatsApped", for the history tab; null for older or auto-closed tasks. */
+const CLOSED_BY_CONTACT_LABELS: Record<string, string> = {
+  contacted: "Client contacted",
+  outcome: "Outcome recorded",
+  no_answer: "No answer logged",
+};
+
+/**
+ * "No answer · emailed and WhatsApped", for the history tab, or what staff
+ * did on another admin page that closed the task. Null when there's nothing
+ * to add to the task's state.
+ */
 export function completionLabel(
-  task: Pick<SalesTask, "completion_outcome" | "contacted_by_email" | "contacted_by_whatsapp">
+  task: Pick<SalesTask, "completion_outcome" | "contacted_by_email" | "contacted_by_whatsapp" | "closed_by_contact">
 ): string | null {
+  if (task.closed_by_contact) return CLOSED_BY_CONTACT_LABELS[task.closed_by_contact] ?? null;
   if (task.completion_outcome !== "no_answer") return null;
   const channels = [task.contacted_by_email && "emailed", task.contacted_by_whatsapp && "WhatsApped"].filter(Boolean);
   return channels.length ? `No answer · ${channels.join(" and ")}` : "No answer";
+}
+
+/** Done by staff: completed here, or closed because they contacted the client on another admin page. */
+export function doneByStaff(task: Pick<SalesTask, "status" | "closed_by_contact">): boolean {
+  return task.status === "completed" || (task.status === "auto_closed" && Boolean(task.closed_by_contact));
 }
 
 /** The first day of sales tasks (the feature went live), where "All time" starts. */

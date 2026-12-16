@@ -82,6 +82,7 @@ import {
   STATE_LABELS,
   carriedOverLabel,
   completionLabel,
+  doneByStaff,
   dueLabel,
   groupSections,
   groupTasks,
@@ -123,7 +124,8 @@ type KindFilter = "all" | SalesTaskKind;
  * Sales Tasks page: the daily call list, worked through in seven sections
  * (Progressions, Bundles, Follow-ups, No answers, Hot leads, Psychiatry,
  * Assessments). The sales-tasks function prepares it every morning;
- * unfinished tasks carry over until they're completed or the client books.
+ * unfinished tasks carry over until they're completed, the client books, or
+ * staff contact the client from any other admin page.
  */
 export function SalesTasks() {
   const tasks = useSalesTasks();
@@ -175,9 +177,9 @@ export function SalesTasks() {
     list.filter((task) => (kind === "all" || sectionFor(task) === kind) && matchesTaskSearch(task, search));
   const overdue = groups.today.filter((task) => task.due_on < today).length;
   const high = groups.today.filter((task) => task.priority === "high").length;
-  const completedToday = (finishedToday.data ?? []).filter((task) => task.status === "completed").length;
+  const completedToday = (finishedToday.data ?? []).filter(doneByStaff).length;
   const finished = history.data ?? [];
-  const byStaff = finished.filter((task) => task.status === "completed").length;
+  const byStaff = finished.filter(doneByStaff).length;
   const compareLabel = comparisonLabel(dates.compare);
   const finishedHint =
     countChangeHint(finished.length, previous.data?.length, compareLabel) ??
@@ -286,7 +288,7 @@ function RunBar({ run, today }: { run: { run_on: string; status: string; finishe
       const s = result.summary;
       toast({
         title: "List up to date",
-        description: `${s.created ?? 0} new, ${s.carriedOver ?? 0} carried over, ${s.autoClosed ?? 0} closed because the client booked.`,
+        description: `${s.created ?? 0} new, ${s.carriedOver ?? 0} carried over, ${s.autoClosed ?? 0} closed (booked or already contacted).`,
       });
     } catch (error) {
       toast({ title: "Couldn't prepare the list", description: followupErrorMessage(error), variant: "destructive" });
@@ -670,7 +672,7 @@ function TaskItem({ task, today, note }: { task: SalesTask; today: string; note:
 }
 
 const COMPLETE_OPTIONS: { id: "completed" | "follow_up" | "no_answer"; label: string; hint: string; icon: LucideIcon }[] = [
-  { id: "completed", label: "Completed", hint: "Done; close the task", icon: CheckCircle2 },
+  { id: "completed", label: "Completed", hint: "You've contacted them; shows on every other page too", icon: CheckCircle2 },
   { id: "follow_up", label: "Follow-up", hint: "Call again on a later date", icon: CalendarClock },
   { id: "no_answer", label: "No answer", hint: "Didn't pick up; you emailed or WhatsApped instead", icon: PhoneMissed },
 ];
@@ -956,7 +958,8 @@ function HistoryCard({
       <CardHeader>
         <CardTitle className="text-lg font-heading">Completed {formatDayRange(range)}</CardTitle>
         <CardDescription>
-          Done by staff, or closed automatically because the client booked. These never return to Today.
+          Done by staff, here or by contacting the client from another admin page, or closed because the client
+          booked. If that contact is undone, the task comes back.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -1028,8 +1031,9 @@ function PriorityNote() {
       no-answer sequence are called on its schedule, under No answers. Within a section, priority is a points score
       shown on each task: hot leads use the same score as the Hot leads page; the others score the stage or step
       reached, how long it's been and contact attempts so far. Each day overdue adds 10 points (up to 30). 70+ is
-      high, 45–69 medium, below 45 low. The list is prepared every morning and tasks close automatically once the
-      client books.
+      high, 45–69 medium, below 45 low. The list is prepared every morning. Tasks close by themselves once the
+      client books, or as soon as anyone marks them contacted or logs an outcome on another admin page; a call
+      planned for a later date only closes early if an outcome is logged.
     </p>
   );
 }

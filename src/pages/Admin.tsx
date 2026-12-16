@@ -30,6 +30,7 @@ import { NotBookedBack } from "@/components/admin/NotBookedBack";
 import { MemberInsurance } from "@/components/admin/MemberInsurance";
 import { Receipts } from "@/components/admin/Receipts";
 import { useIsAdmin, usePreloadAdminData } from "@/hooks/useAdmin";
+import { useContactSync } from "@/hooks/useContactSync";
 import {
   type AdminSectionId,
   parseProgressionRange,
@@ -81,6 +82,7 @@ export default function Admin() {
   const { section: sectionId, subsection: subsectionId } = useParams();
   const { data: isAdmin, isLoading } = useIsAdmin();
   usePreloadAdminData(isAdmin === true);
+  useContactSync();
 
   // Full-screen loader (no layout) so the sidebar never renders before we
   // know whether to show the admin or customer menu.

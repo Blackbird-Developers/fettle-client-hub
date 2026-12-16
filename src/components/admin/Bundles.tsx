@@ -15,6 +15,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { AlertTriangle, Mail, Package, Phone, Search } from "lucide-react";
 import { useBundles, useContactOutcomesAvailable, useCustomerFollowups } from "@/hooks/useAdmin";
 import { rowKey, useContactTab } from "@/hooks/useContactTab";
+import { followupsSince, wasContactedBefore } from "@/lib/contactSince";
 import { indexFollowups, isMissingTableError } from "@/lib/customerFollowups";
 import { daysAgoLabel, formatDate, formatDateTime, matchesSearch } from "@/lib/customerInsights";
 import { initialSearchFromUrl } from "@/lib/salesTasks";
@@ -57,7 +58,7 @@ const SEGMENT_STYLES: Record<BundleSegment, string> = {
 export function Bundles() {
   const { data, error, isLoading, isFetching, refetch } = useBundles();
   const followups = useCustomerFollowups();
-  const followupsByKey = useMemo(() => indexFollowups(followups.data ?? []), [followups.data]);
+  const savedFollowups = useMemo(() => indexFollowups(followups.data ?? []), [followups.data]);
   const followupsUnavailable = followups.isPending
     ? "Loading follow-ups…"
     : followups.isError
@@ -81,6 +82,11 @@ export function Bundles() {
   const today = localDay(new Date().toISOString());
 
   const allRows = useMemo(() => data?.bundles.rows ?? [], [data]);
+  // Only contact since their last session (or buying the bundle, if none yet).
+  const followupsByKey = useMemo(
+    () => followupsSince(allRows, rowKey, (row) => ({ at: row.lastSessionAt ?? row.purchasedAt }), savedFollowups),
+    [allRows, savedFollowups]
+  );
   const boughtIn = (range: DayRange) =>
     allRows.filter((row) => dayInRange(row.purchasedAt && localDay(row.purchasedAt), range));
   const periodRows = useMemo(
@@ -279,6 +285,7 @@ export function Bundles() {
                         customerKey={row.key}
                         customerName={row.name}
                         followup={followupsByKey.get(row.key)}
+                        contactedBefore={wasContactedBefore(savedFollowups.get(row.key), followupsByKey.get(row.key))}
                         unavailable={followupsUnavailable}
                         outcomesUnavailable={outcomesUnavailable}
                         acuityBooked={row.nextSessionAt !== null}

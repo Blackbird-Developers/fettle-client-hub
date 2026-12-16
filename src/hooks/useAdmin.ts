@@ -26,10 +26,18 @@ import {
   NOTE_MAX_LENGTH,
   applyFollowupPatch,
   indexFollowups,
+  isMissingFunctionError,
   isMissingTableError,
   replaceFollowup,
 } from "@/lib/customerFollowups";
 import { appendNote, runWithConcurrency } from "@/lib/bulkFollowups";
+import {
+  CONTACT_HISTORY_QUERY_KEY,
+  CONTACT_MUTATION_KEY,
+  FOLLOWUPS_QUERY_KEY,
+  NO_ANSWER_QUERY_KEY,
+  reloadContactAfterSave,
+} from "@/lib/contactSync";
 import {
   type AttemptMeta,
   type ContactAttempt,
@@ -39,9 +47,6 @@ import {
   countFollowUpsDue,
 } from "@/lib/contactOutcomes";
 
-const FOLLOWUPS_QUERY_KEY = ["customer-followups"];
-const CONTACT_HISTORY_QUERY_KEY = ["customer-contact-history"];
-const NO_ANSWER_QUERY_KEY = ["no-answer-sequences"];
 const HUB_FEEDBACK_QUERY_KEY = ["hub-feedback"];
 import type {
   AdoptionView,
@@ -1206,6 +1211,18 @@ async function saveFollowup(customerKey: string, patch: FollowupPatch) {
   return data;
 }
 
+// Contacted or not. `again`: they're already marked, but for something
+// earlier, so this saves a new time (a plain save only dates a change).
+async function saveContacted(customerKey: string, contacted: boolean, again = false) {
+  if (!contacted || !again) return saveFollowup(customerKey, { contacted });
+  const { data, error } = await supabase.rpc("mark_customer_contacted", { p_customer_key: customerKey });
+  if (!error) return data;
+  if (!isMissingFunctionError(error)) throw error;
+  // Database update not applied yet: take the old mark off, then mark again.
+  await saveFollowup(customerKey, { contacted: false });
+  return saveFollowup(customerKey, { contacted: true });
+}
+
 // Adds a bulk note below the customer's current note. Reads the latest note
 // first and only writes if it hasn't changed since, so a colleague's edit
 // made in the meantime is never overwritten (that customer fails instead).
@@ -1272,7 +1289,12 @@ async function recordOutcome(
 }
 
 export type BulkFollowupAction =
-  | { kind: "contacted"; contacted: boolean }
+  | {
+      kind: "contacted";
+      contacted: boolean;
+      /** Customers already marked, but for something earlier: saved with a new time. */
+      again?: (key: string) => boolean;
+    }
   | { kind: "appendNote"; text: string }
   | { kind: "outcome"; input: OutcomeInput };
 
@@ -1288,6 +1310,7 @@ export function useBulkUpdateFollowups() {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
 
   const mutation = useMutation({
+    mutationKey: CONTACT_MUTATION_KEY,
     mutationFn: async ({
       keys,
       action,
@@ -1304,7 +1327,7 @@ export function useBulkUpdateFollowups() {
       setProgress({ done: 0, total: keys.length });
       const save =
         action.kind === "contacted"
-          ? (key: string) => saveFollowup(key, { contacted: action.contacted })
+          ? (key: string) => saveContacted(key, action.contacted, action.again?.(key))
           : action.kind === "outcome"
             ? (key: string) => recordOutcome(key, nameOf?.(key) ?? null, action.input, metaOf?.(key))
             : (key: string) => appendFollowupNote(key, action.text, user?.email ?? null);
@@ -1323,8 +1346,7 @@ export function useBulkUpdateFollowups() {
     },
     onSettled: () => {
       setProgress(null);
-      void queryClient.invalidateQueries({ queryKey: CONTACT_HISTORY_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: NO_ANSWER_QUERY_KEY });
+      reloadContactAfterSave(queryClient);
     },
   });
 
@@ -1337,7 +1359,8 @@ export function useUpdateFollowup() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({
+    mutationKey: CONTACT_MUTATION_KEY,
+    mutationFn: ({
       customerKey,
       patch,
       contactedAgain,
@@ -1346,11 +1369,10 @@ export function useUpdateFollowup() {
       patch: FollowupPatch;
       /** Already marked contacted, but for an earlier session: save it as new. */
       contactedAgain?: boolean;
-    }) => {
-      // The database only stamps who and when if the mark changes, so take the old one off first.
-      if (contactedAgain) await saveFollowup(customerKey, { contacted: false });
-      return saveFollowup(customerKey, patch);
-    },
+    }) =>
+      "contacted" in patch
+        ? saveContacted(customerKey, patch.contacted, contactedAgain)
+        : saveFollowup(customerKey, patch),
     onMutate: async ({ customerKey, patch }) => {
       await queryClient.cancelQueries({ queryKey: FOLLOWUPS_QUERY_KEY });
       const previous = queryClient.getQueryData<CustomerFollowup[]>(FOLLOWUPS_QUERY_KEY);
@@ -1367,6 +1389,7 @@ export function useUpdateFollowup() {
         replaceFollowup(rows ?? [], saved)
       );
     },
+    onSettled: () => reloadContactAfterSave(queryClient),
   });
 }
 
@@ -1377,6 +1400,7 @@ export function useRecordOutcome() {
   const { user } = useAuth();
 
   return useMutation({
+    mutationKey: CONTACT_MUTATION_KEY,
     mutationFn: ({
       customerKey,
       customerName,
@@ -1404,11 +1428,7 @@ export function useRecordOutcome() {
         replaceFollowup(rows ?? [], saved)
       );
     },
-    onSettled: (_data, _error, { customerKey }) => {
-      void queryClient.invalidateQueries({ queryKey: [...CONTACT_HISTORY_QUERY_KEY, customerKey] });
-      void queryClient.invalidateQueries({ queryKey: RECENT_ATTEMPTS_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: NO_ANSWER_QUERY_KEY });
-    },
+    onSettled: () => reloadContactAfterSave(queryClient),
   });
 }
 
@@ -1494,6 +1514,7 @@ export function useCloseSequence() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: CONTACT_MUTATION_KEY,
     mutationFn: async ({ sequenceId, reason }: { sequenceId: string; reason: string }) => {
       const { data, error } = await supabase.rpc("close_no_answer_sequence", {
         p_sequence_id: sequenceId,
@@ -1502,7 +1523,7 @@ export function useCloseSequence() {
       if (error) throw error;
       return data;
     },
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: NO_ANSWER_QUERY_KEY }),
+    onSettled: () => reloadContactAfterSave(queryClient),
   });
 }
 
@@ -1511,6 +1532,7 @@ export function useRestartSequence() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: CONTACT_MUTATION_KEY,
     mutationFn: async ({
       customerKey,
       customerName,
@@ -1528,7 +1550,7 @@ export function useRestartSequence() {
       if (error) throw error;
       return data;
     },
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: NO_ANSWER_QUERY_KEY }),
+    onSettled: () => reloadContactAfterSave(queryClient),
   });
 }
 

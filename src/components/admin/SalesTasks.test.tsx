@@ -305,6 +305,32 @@ describe("SalesTasks", () => {
     expect(state.reopen).toHaveBeenCalledWith("done");
   });
 
+  it("counts tasks closed by contacting the client elsewhere as done by staff, and says what was done", async () => {
+    state.open = [];
+    state.history = [
+      salesTask({
+        id: "elsewhere",
+        status: "auto_closed",
+        completed_at: new Date().toISOString(),
+        completed_by_email: "courtney@fettle.ie",
+        closed_reason: "Marked as contacted",
+        closed_by_contact: "contacted",
+      }),
+      salesTask({ id: "booked", status: "auto_closed", completed_at: new Date().toISOString(), closed_reason: "Booked" }),
+    ];
+    const user = renderPage();
+    expect(screen.getByText("Completed today").previousSibling).toHaveTextContent("1");
+    expect(screen.getByText("Completed in this period").parentElement).toHaveTextContent(
+      "1 by staff · 1 closed when the client booked"
+    );
+    await user.click(screen.getByRole("tab", { name: "Completed" }));
+    expect(screen.getByText("Client contacted")).toBeInTheDocument();
+    expect(screen.getByText("Marked as contacted")).toBeInTheDocument();
+    expect(screen.getByText(/courtney@fettle.ie/)).toBeInTheDocument();
+    // Undone by unmarking the contact, not by reopening the task.
+    expect(screen.queryByRole("button", { name: /Reopen/ })).toBeNull();
+  });
+
   it("explains when the database update isn't deployed yet", () => {
     state.error = { code: "PGRST205", message: "missing" };
     renderPage();

@@ -61,16 +61,20 @@ export function indexFollowups(rows: CustomerFollowup[]): Map<string, CustomerFo
 }
 
 // Optimistic cache update: replaces (or adds) only the row for `customerKey`.
-// The server's trigger fills in the who/when columns on the real response.
+// The server's trigger fills in who, and the exact time, on the real response;
+// contacted is dated here too, as pages only count contact since a session.
 export function applyFollowupPatch(
   rows: CustomerFollowup[],
   customerKey: string,
-  patch: FollowupPatch
+  patch: FollowupPatch,
+  now: Date = new Date()
 ): CustomerFollowup[] {
   const existing = rows.find((row) => row.customer_key === customerKey);
   const base = existing ?? blankFollowup(customerKey);
   const next: CustomerFollowup =
-    "note" in patch ? { ...base, note: normalizeNote(patch.note) } : { ...base, ...patch };
+    "note" in patch
+      ? { ...base, note: normalizeNote(patch.note) }
+      : { ...base, ...patch, contacted_at: patch.contacted ? now.toISOString() : null, contacted_by_email: null };
   return existing
     ? rows.map((row) => (row.customer_key === customerKey ? next : row))
     : [...rows, next];
@@ -97,4 +101,10 @@ export function followupErrorMessage(error: unknown): string {
 export function isMissingTableError(error: unknown): boolean {
   const code = (error as { code?: unknown } | null)?.code;
   return code === "PGRST205" || code === "42P01";
+}
+
+// The same, for a database function: PostgREST's PGRST202, Postgres's 42883.
+export function isMissingFunctionError(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return code === "PGRST202" || code === "42883";
 }

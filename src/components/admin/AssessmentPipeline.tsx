@@ -11,6 +11,7 @@ import {
 import { useClinical, useFollowupsForPage } from "@/hooks/useAdmin";
 import { rowKey, useContactTab } from "@/hooks/useContactTab";
 import { type BadgeTone, uniqueCalendars } from "@/lib/clinicalDisplay";
+import { followupsSince, wasContactedBefore } from "@/lib/contactSince";
 import { indexFollowups } from "@/lib/customerFollowups";
 import { daysAgoLabel, formatDate, formatDateTime, matchesSearch } from "@/lib/customerInsights";
 import { initialSearchFromUrl } from "@/lib/salesTasks";
@@ -107,7 +108,12 @@ function NextStepCell({ row }: { row: AssessmentRow }) {
 export function AssessmentPipeline() {
   const { data, error, isLoading, isFetching, refetch } = useClinical();
   const { followups, unavailable, outcomesUnavailable, ready } = useFollowupsForPage();
-  const followupsByKey = useMemo(() => indexFollowups(followups ?? []), [followups]);
+  const savedFollowups = useMemo(() => indexFollowups(followups ?? []), [followups]);
+  // Only contact since their last assessment step.
+  const followupsByKey = useMemo(
+    () => followupsSince(data?.assessments.rows ?? [], rowKey, (row) => ({ at: row.lastAt }), savedFollowups),
+    [data, savedFollowups]
+  );
 
   const [tab, setTab] = useState<AssessmentStatus>("needs_booking");
   const [calendar, setCalendar] = useState("all");
@@ -263,6 +269,7 @@ export function AssessmentPipeline() {
                         customerKey={row.key}
                         customerName={row.name}
                         followup={followupsByKey.get(row.key)}
+                        contactedBefore={wasContactedBefore(savedFollowups.get(row.key), followupsByKey.get(row.key))}
                         unavailable={unavailable}
                         outcomesUnavailable={outcomesUnavailable}
                         acuityBooked={row.status === "booked"}

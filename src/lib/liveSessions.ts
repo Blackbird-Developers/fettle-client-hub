@@ -9,6 +9,7 @@ import {
   type LiveSessionsResponse,
   ENDED_HOURS,
 } from "../../supabase/functions/admin-live-sessions/logic.ts";
+import { contactedSince } from "./contactSince";
 import type { CustomerFollowup } from "./customerFollowups";
 
 export type { LiveSession, LiveSessionsResponse };
@@ -43,43 +44,6 @@ export function splitLiveSessions(sessions: readonly LiveSession[], now: number)
     inSession: sessions.filter((s) => s.startsAt <= now && s.endsAt > now).sort((a, b) => a.endsAt - b.endsAt),
     ended,
     upcoming: sessions.filter((s) => s.startsAt > now).sort((a, b) => a.startsAt - b.startsAt),
-  };
-}
-
-/** When staff last marked the client contacted or logged an outcome, if that was since `since`. */
-export function contactedSince(followup: CustomerFollowup | undefined, since: number): number | null {
-  if (!followup) return null;
-  const times = [
-    followup.contacted ? followup.contacted_at : null,
-    // A cleared outcome was logged by mistake, so it doesn't count.
-    followup.outcome ? followup.outcome_at : null,
-  ]
-    .map((iso) => (iso ? Date.parse(iso) : NaN))
-    .filter((ms) => ms >= since);
-  return times.length > 0 ? Math.max(...times) : null;
-}
-
-/**
- * The follow-up as this session's row should show it. "Contacted" or an
- * outcome from before the session was about an earlier one, so it's left off;
- * the note and the number of attempts stay.
- */
-export function followupForSession(
-  followup: CustomerFollowup | undefined,
-  since: number
-): CustomerFollowup | undefined {
-  if (!followup || contactedSince(followup, since) !== null) return followup;
-  return {
-    ...followup,
-    contacted: false,
-    contacted_at: null,
-    contacted_by_email: null,
-    outcome: null,
-    outcome_at: null,
-    outcome_by_email: null,
-    not_continuing_reasons: null,
-    not_continuing_other: null,
-    follow_up_due: null,
   };
 }
 

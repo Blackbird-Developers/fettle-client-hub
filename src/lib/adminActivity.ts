@@ -163,7 +163,9 @@ export function describeActivity(row: { action: string; details: unknown }): Act
       };
     }
     case "customer.contacted_changed":
-      return { summary: d.to === true ? "Marked as contacted" : "Unmarked as contacted", detail: null };
+      if (d.to !== true) return { summary: "Unmarked as contacted", detail: null };
+      // Already marked, for an earlier session or lead.
+      return { summary: d.from === true ? "Marked as contacted again" : "Marked as contacted", detail: null };
     case "customer.note_edited": {
       const note = text(d.to);
       return { summary: note ? "Edited the customer note" : "Cleared the customer note", detail: note };

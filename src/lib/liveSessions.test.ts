@@ -2,10 +2,8 @@ import { describe, expect, it } from "vitest";
 import { type CustomerFollowup, blankFollowup } from "./customerFollowups";
 import {
   type LiveSession,
-  contactedSince,
   durationText,
   endedRows,
-  followupForSession,
   liveStatus,
   liveStatusCounts,
   progressPercent,
@@ -13,6 +11,7 @@ import {
   sessionsEndedBetween,
   splitLiveSessions,
 } from "./liveSessions";
+import { contactedSince } from "./contactSince";
 
 const MIN = 60_000;
 const NOW = Date.parse("2026-12-16T12:00:00Z");
@@ -85,28 +84,6 @@ describe("contact since the session", () => {
   it("puts anyone with a next session under booked, contacted or not", () => {
     const booked = { ...s, nextAt: NOW + 1000 * MIN };
     expect(liveStatus(booked, followup(s, { contacted: true, contacted_at: iso(NOW) }))).toBe("booked");
-  });
-
-  it("hides an older outcome on the row but keeps the note and attempts", () => {
-    const old = followup(s, {
-      contacted: true,
-      contacted_at: iso(s.startsAt - 1000 * MIN),
-      outcome: "follow_up_later",
-      outcome_at: iso(s.startsAt - 1000 * MIN),
-      follow_up_due: "2026-12-30",
-      note: "Prefers mornings",
-      attempt_count: 2,
-    });
-    expect(followupForSession(old, s.startsAt)).toMatchObject({
-      contacted: false,
-      outcome: null,
-      follow_up_due: null,
-      note: "Prefers mornings",
-      attempt_count: 2,
-    });
-    const recent = { ...old, contacted_at: iso(NOW) };
-    expect(followupForSession(recent, s.startsAt)).toBe(recent);
-    expect(followupForSession(undefined, s.startsAt)).toBeUndefined();
   });
 });
 
