@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   type AcuityAppointment,
   type AcuityCertificate,
+  type AcuityProduct,
   appointmentSkipReason,
   bundleStage,
   claimKey,
@@ -10,6 +11,7 @@ import {
   findCertificate,
   isBookingAction,
   isValidAcuitySignature,
+  needsProduct,
   parseWebhookBody,
   therapistFor,
 } from "./logic";
@@ -116,6 +118,7 @@ describe("which email a bundle gets", () => {
       remaining: 0,
       packageName: "Couples 5 x 60 min",
       totalSessions: 5,
+      product: "hub",
     });
   });
 
@@ -130,19 +133,92 @@ describe("which email a bundle gets", () => {
     });
   });
 
-  it("leaves out single-session credits, coupons and unknown products", () => {
-    expect(bundleStage(cert({ productID: 123456 }))).toEqual({ skip: "not_a_bundle" });
-    expect(bundleStage(cert({ productID: null }))).toEqual({ skip: "not_a_bundle" });
+  it("leaves out coupons, gift money and products it can't size", () => {
     expect(bundleStage(cert({ type: "coupon" }))).toEqual({ skip: "not_a_bundle" });
     expect(bundleStage(cert({ type: "value", remainingCounts: null, remainingValue: 20 }))).toEqual({
       skip: "not_a_bundle",
     });
+    expect(bundleStage(cert({ productID: 123456 }))).toEqual({ skip: "unknown_size" });
+    expect(bundleStage(cert({ productID: null }))).toEqual({ skip: "unknown_size" });
   });
 
   it("claims one email per bundle per balance", () => {
     expect(claimKey(7001, 2)).toBe("bundle-email:7001:2");
     expect(claimKey(7001, 1)).not.toBe(claimKey(7001, 2));
     expect(claimKey(7001, 0)).not.toBe(claimKey(7002, 0));
+  });
+});
+
+describe("bundles outside the seven My Fettle sells", () => {
+  // Product names as they are in Fettle's Acuity account.
+  const other = (name: string, over: Partial<AcuityCertificate> = {}): AcuityCertificate =>
+    cert({ productID: 2292248, name, type: "minutes", remainingCounts: null, remainingMinutes: 100, ...over });
+  const product = (over: Partial<AcuityProduct> = {}): AcuityProduct => ({ id: 2292248, kind: "package", ...over });
+
+  it("count, sized from the name, with a plain name in the email", () => {
+    expect(bundleStage(other("Legacy Therapy Bundle - 9 sessions"))).toEqual({
+      stage: "low",
+      remaining: 2,
+      packageName: "9 Session Bundle",
+      totalSessions: 9,
+      product: "other",
+    });
+    expect(bundleStage(other("Bundle 6 x 50min Individual Appointment Sessions  (Legacy)", { remainingMinutes: 0 })))
+      .toMatchObject({ stage: "used_up", totalSessions: 6, packageName: "6 Session Bundle" });
+  });
+
+  it("are sized from Acuity's product when the name doesn't say", () => {
+    expect(bundleStage(other("End of Month Offer "), product({ minutes: 300 }))).toMatchObject({
+      stage: "low",
+      totalSessions: 6,
+    });
+    expect(bundleStage(other("First Steps Bundle - November 2026", { remainingMinutes: 0 }), product({ minutes: 200 })))
+      .toMatchObject({ stage: "used_up", totalSessions: 4, packageName: "4 Session Bundle" });
+    expect(
+      bundleStage(
+        other("Some Programme", { type: "appointments", remainingMinutes: null, remainingCounts: { 11: 1 } }),
+        product({ appointmentTypeCounts: { 11: 6, 12: 6 } }),
+      ),
+    ).toMatchObject({ stage: "low", remaining: 1, totalSessions: 6 });
+  });
+
+  it("count 60-minute sessions for couples and youth bundles", () => {
+    const couples = other("Couple's Therapy Bundle 5 x 60min Zoom Sessions", { remainingMinutes: 60 });
+    expect(bundleStage(couples, product({ minutes: 300 }))).toMatchObject({
+      stage: "low",
+      remaining: 1,
+      packageName: "Couples 5 Session Bundle",
+    });
+    // The product's minutes settle it when the name doesn't say: 450 ÷ 9 = 50.
+    expect(bundleStage(other("Youth Therapy 9x Bundle", { remainingMinutes: 100 }), product({ minutes: 450 })))
+      .toMatchObject({ stage: "low", remaining: 2, packageName: "Youth 9 Session Bundle" });
+  });
+
+  it("leave out monthly and weekly plans", () => {
+    expect(bundleStage(other("Fettle+ - 4 Sessions Per Month"))).toEqual({ skip: "plan" });
+    expect(bundleStage(other("Mastery Program (Monthly)"))).toEqual({ skip: "plan" });
+    expect(bundleStage(other("Fettle Reset Package (9 Therapy Bundle)"), product({ kind: "subscription" }))).toEqual({
+      skip: "plan",
+    });
+  });
+
+  it("leave out single sessions and the insurance plan", () => {
+    expect(bundleStage(other("Single Couples session"))).toEqual({ skip: "single_session" });
+    expect(bundleStage(other("Individual Session Gift Certificate"), product({ minutes: 50 }))).toEqual({
+      skip: "single_session",
+    });
+    expect(bundleStage(other("5x Sessions ( Insurance plan )"))).toEqual({ skip: "insurance_plan" });
+    expect(bundleStage(other("Legacy 5x Sessions ( Insurance plan )"))).toEqual({ skip: "insurance_plan" });
+  });
+
+  it("leave out a product whose size can't be told", () => {
+    expect(bundleStage(other("Intro + First Session"), product({ minutes: 120 }))).toEqual({ skip: "unknown_size" });
+  });
+
+  it("look up the product only for these", () => {
+    expect(needsProduct(cert())).toBe(false);
+    expect(needsProduct(other("End of Month Offer"))).toBe(true);
+    expect(needsProduct(other("End of Month Offer", { type: "value" }))).toBe(false);
   });
 });
 

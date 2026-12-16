@@ -7,6 +7,7 @@ import { creditsDepletedEmail } from "../send-credits-depleted/templates.ts";
 import {
   type AcuityAppointment,
   type AcuityCertificate,
+  type AcuityProduct,
   CLAIM_TTL_SECONDS,
   appointmentSkipReason,
   bundleStage,
@@ -15,6 +16,7 @@ import {
   findCertificate,
   isBookingAction,
   isValidAcuitySignature,
+  needsProduct,
   parseWebhookBody,
   therapistFor,
 } from "./logic.ts";
@@ -30,8 +32,14 @@ import {
 // same email the hub sends, with a My Fettle part: manage the bundle there,
 // or make a free account with the same email address.
 //
+// Every bundle of 2 or more sessions counts, the seven My Fettle sells and
+// Fettle's other Acuity bundles (First Steps, Continuing Care, legacy and
+// offer bundles), sized from the name or Acuity's product.
+//
 // Skipped: My Fettle bookings (book-with-package's note is on them; the hub
-// sends its own), bookings without a code, single-session credits, coupons.
+// sends its own), bookings without a code, monthly or weekly plans (Fettle+),
+// single sessions, the insurance plan, coupons, gift money, and products
+// whose size can't be told.
 // One email per bundle per balance (booking_claims), so a retried webhook or
 // a session cancelled and booked again doesn't send twice.
 //
@@ -128,6 +136,21 @@ async function certificateFor(env: Env, appt: AcuityAppointment): Promise<Acuity
   return check.ok && check.data && typeof check.data.id === "number" ? check.data : null;
 }
 
+// Acuity's product list, to size bundles outside the seven My Fettle sells.
+// Kept for a few minutes: a run of bookings needs one fetch, not one each.
+const PRODUCTS_TTL_MS = 10 * 60 * 1000;
+let productsCache: { at: number; byId: Map<number, AcuityProduct> } | null = null;
+
+async function productFor(env: Env, productID: number | null | undefined): Promise<AcuityProduct | null> {
+  if (!productID) return null;
+  if (!productsCache || Date.now() - productsCache.at > PRODUCTS_TTL_MS) {
+    const list = await acuity<AcuityProduct[]>(env, "/products");
+    if (!list.ok || !Array.isArray(list.data)) return null;
+    productsCache = { at: Date.now(), byId: new Map(list.data.map((p) => [Number(p.id), p])) };
+  }
+  return productsCache.byId.get(Number(productID)) ?? null;
+}
+
 type Admin = SupabaseClient;
 
 async function hasPortalAccount(admin: Admin, email: string): Promise<boolean> {
@@ -171,6 +194,7 @@ type Outcome =
     certificateId: number;
     stage: "low" | "used_up";
     remaining: number;
+    product: "hub" | "other";
     hasAccount: boolean;
   };
 
@@ -187,13 +211,21 @@ async function handleBooking(env: Env, appointmentId: number, mode: "webhook" | 
   const cert = await certificateFor(env, appt);
   if (!cert) return { result: "skipped", reason: "certificate_not_found", appointmentId };
 
-  const stage = bundleStage(cert);
+  const product = needsProduct(cert) ? await productFor(env, cert.productID) : null;
+  const stage = bundleStage(cert, product);
   if ("skip" in stage) return { result: "skipped", reason: stage.skip, appointmentId, certificateId: cert.id };
 
   const admin = createClient(env.supabaseUrl, env.serviceKey, { auth: { persistSession: false } });
   const email = (appt.email ?? "").trim();
   const hasAccount = await hasPortalAccount(admin, email);
-  const base = { appointmentId, certificateId: cert.id, stage: stage.stage, remaining: stage.remaining, hasAccount };
+  const base = {
+    appointmentId,
+    certificateId: cert.id,
+    stage: stage.stage,
+    remaining: stage.remaining,
+    product: stage.product,
+    hasAccount,
+  };
 
   if (mode === "check") return { result: "would_send", ...base };
   if (!env.live) return { result: "dry_run", ...base };

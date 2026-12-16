@@ -9,6 +9,7 @@ import {
   remainingCredits,
 } from "../admin-bundles/logic.ts";
 import { isCareTeamCalendar, normalizeEmail } from "../admin-customer-insights/logic.ts";
+import { sessionsInBundle } from "../admin-receipts/logic.ts";
 
 export type { AcuityCertificate };
 
@@ -69,24 +70,114 @@ export function findCertificate(
 /** Fewest sessions left that still gets the "running low" email, as the hub sends it. */
 export const LOW_AT_OR_BELOW = 2;
 
-export type BundleStage =
-  | { stage: "low" | "used_up"; remaining: number; packageName: string; totalSessions: number }
-  | { skip: "not_a_bundle" | "plenty_left" };
+/** The fields of Acuity's GET /products this function reads. */
+export interface AcuityProduct {
+  id: number;
+  name?: string | null;
+  /** "package" (bought once) or "subscription" (a monthly or weekly plan). */
+  kind?: string | null;
+  /** Total minutes in a minute-based package. */
+  minutes?: number | string | null;
+  /** Sessions per appointment type in a count-based package. */
+  appointmentTypeCounts?: Record<string, number> | null;
+}
+
+/** Why a certificate gets no bundle email, from its product. */
+export type NotABundle = "not_a_bundle" | "plan" | "single_session" | "insurance_plan" | "unknown_size";
+
+/** Fettle+ and other monthly or weekly plans: they renew, so "buy your next bundle" doesn't fit. */
+const PLAN_NAME = /fettle\s*\+|per\s+(?:month|week)|monthly|weekly|subscription|membership|pr\/mth/i;
+/** The insurance plan: its clients claim through their insurer, not by buying a bundle. */
+const INSURANCE_NAME = /insurance/i;
+/** Sizes past this are a misread name, not a bundle. */
+const MAX_SESSIONS = 30;
+
+/** Minutes in one session of a product, from its name: "60min", couples or youth 60, else 50. */
+function guessMinutesPerSession(title: string): number {
+  const said = Number(title.match(/(\d+)\s*min/i)?.[1]);
+  if (said >= 20 && said <= 120) return said;
+  return /couple|youth|teen/i.test(title) ? 60 : 50;
+}
+
+/** A plain name for the email, as the hub names its own bundles: "6 Session Bundle". */
+function plainBundleName(title: string, sessions: number): string {
+  const prefix = /couple/i.test(title) ? "Couples " : /youth|teen/i.test(title) ? "Youth " : "";
+  return `${prefix}${sessions} Session Bundle`;
+}
+
+export interface BundleShape {
+  /** "hub" = one of the seven bundles My Fettle sells; "other" = any other Acuity bundle. */
+  product: "hub" | "other";
+  name: string;
+  sessions: number;
+  /** Minutes per session for a minute-based bundle outside the seven; null to use the shared rule. */
+  minutesPerSession: number | null;
+}
+
+/** Whether bundleShape needs the product from Acuity's /products to size this certificate. */
+export function needsProduct(cert: AcuityCertificate): boolean {
+  return Boolean(cert.productID) && !BUNDLE_PRODUCTS[String(cert.productID)] && isSessionBundle(cert);
+}
 
 /**
- * Which email a bundle's balance calls for. Only Fettle's seven session
- * bundles count: single-session credits, coupons and gift money don't.
+ * What a certificate's product is as a bundle (its size, and the name the
+ * email uses), or why it gets no email. Every bundle of two or more sessions
+ * counts. Monthly or weekly plans, single sessions, the insurance plan,
+ * coupons, gift money and products whose size can't be told don't.
  */
-export function bundleStage(cert: AcuityCertificate): BundleStage {
-  const product = cert.productID ? BUNDLE_PRODUCTS[String(cert.productID)] : undefined;
-  if (!product || !isSessionBundle(cert)) return { skip: "not_a_bundle" };
-  const remaining = remainingCredits(cert);
+export function bundleShape(
+  cert: AcuityCertificate,
+  product?: AcuityProduct | null,
+): BundleShape | { skip: NotABundle } {
+  if (!isSessionBundle(cert)) return { skip: "not_a_bundle" };
+  const known = cert.productID ? BUNDLE_PRODUCTS[String(cert.productID)] : undefined;
+  if (known) return { product: "hub", name: known.name, sessions: known.sessions, minutesPerSession: null };
+
+  const title = [cert.name, product?.name].map((s) => (s ?? "").trim()).find(Boolean) ?? "";
+  if (String(product?.kind ?? "").toLowerCase() === "subscription" || PLAN_NAME.test(title)) return { skip: "plan" };
+  if (INSURANCE_NAME.test(title)) return { skip: "insurance_plan" };
+
+  const minutes = Number(product?.minutes);
+  const hasMinutes = Number.isFinite(minutes) && minutes > 0;
+  const guess = guessMinutesPerSession(title);
+  let sessions = sessionsInBundle(title);
+  if (sessions === null && hasMinutes && minutes % guess === 0) sessions = minutes / guess;
+  if (sessions === null && product?.appointmentTypeCounts) {
+    const counts = Object.values(product.appointmentTypeCounts).map(Number).filter((n) => Number.isFinite(n) && n > 0);
+    if (counts.length > 0) sessions = Math.max(...counts);
+  }
+  if (sessions === 1) return { skip: "single_session" };
+  if (sessions === null || sessions < 2 || sessions > MAX_SESSIONS) return { skip: "unknown_size" };
+
+  const perSession = hasMinutes && minutes % sessions === 0 ? minutes / sessions : guess;
+  return { product: "other", name: plainBundleName(title, sessions), sessions, minutesPerSession: perSession };
+}
+
+export type BundleStage =
+  | {
+    stage: "low" | "used_up";
+    remaining: number;
+    packageName: string;
+    totalSessions: number;
+    product: "hub" | "other";
+  }
+  | { skip: NotABundle | "plenty_left" };
+
+/** Which email a bundle's balance calls for, or why it gets none. */
+export function bundleStage(cert: AcuityCertificate, product?: AcuityProduct | null): BundleStage {
+  const shape = bundleShape(cert, product);
+  if ("skip" in shape) return shape;
+  const minutesLeft = Number(cert.remainingMinutes ?? 0);
+  const remaining = shape.minutesPerSession && String(cert.type ?? "").toLowerCase() === "minutes"
+    ? (Number.isFinite(minutesLeft) ? Math.max(0, Math.floor(minutesLeft / shape.minutesPerSession)) : 0)
+    : remainingCredits(cert);
   if (remaining > LOW_AT_OR_BELOW) return { skip: "plenty_left" };
   return {
     stage: remaining === 0 ? "used_up" : "low",
     remaining,
-    packageName: product.name,
-    totalSessions: product.sessions,
+    packageName: shape.name,
+    totalSessions: shape.sessions,
+    product: shape.product,
   };
 }
 
