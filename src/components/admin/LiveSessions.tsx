@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, BellRing, CalendarCheck, Clock, Phone, Radio, RefreshCw } from "lucide-react";
+import { AlertCircle, BellRing, CalendarCheck, Clock, Phone, Radio, RefreshCw, X } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,10 +26,12 @@ import {
   endedRows,
   liveStatusCounts,
   nextBookedBySession,
+  nextBookedStepId,
   progressPercent,
   sessionLabel,
   splitLiveSessions,
 } from "@/lib/liveSessions";
+import { cn } from "@/lib/utils";
 import type { WhatsAppContext } from "@/lib/whatsapp";
 
 const TIME_ZONE = "Europe/Dublin";
@@ -120,11 +122,23 @@ function DesktopAlertsButton() {
 export function LiveSessionsBody({ data, now }: { data: LiveSessionsResponse; now: number }) {
   const { followups, unavailable, outcomesUnavailable, ready } = useFollowupsForPage();
   const [status, setStatus] = useState<LiveStatus>("to_contact");
+  const [step, setStep] = useState<string | null>(null);
   const byKey = useMemo(() => indexFollowups(followups ?? []), [followups]);
   const { inSession, ended, upcoming } = splitLiveSessions(data.sessions, now);
   const counts = liveStatusCounts(ended, byKey);
-  const rows = endedRows(ended, byKey, status, now);
+  const steps = nextBookedBySession(ended);
+  // A box picked from "Next one booked, by session" narrows the list and its
+  // tab counts; the tiles above always count everyone.
+  const activeStep = steps.find((x) => x.id === step && x.clients > 0) ?? null;
+  const shown = activeStep ? ended.filter((s) => nextBookedStepId(s) === activeStep.id) : ended;
+  const tabCounts = activeStep ? liveStatusCounts(shown, byKey) : counts;
+  const rows = endedRows(shown, byKey, status, now);
   const count = (n: number) => (ready ? String(n) : "–");
+  // The tiles count everyone, so clicking one shows everyone again.
+  const showEveryone = (next: LiveStatus) => {
+    setStatus(next);
+    setStep(null);
+  };
 
   return (
     <>
@@ -148,26 +162,30 @@ export function LiveSessionsBody({ data, now }: { data: LiveSessionsResponse; no
           label="To contact"
           value={count(counts.to_contact)}
           detail={`Ended in the last ${ENDED_HOURS} hours, nothing booked next`}
-          onClick={() => setStatus("to_contact")}
+          onClick={() => showEveryone("to_contact")}
           actionLabel="Show these clients"
         />
         <MetricTile
           label="Contacted"
           value={count(counts.contacted)}
           detail="Since their session, still nothing booked"
-          onClick={() => setStatus("contacted")}
+          onClick={() => showEveryone("contacted")}
           actionLabel="Show these clients"
         />
         <MetricTile
           label="Next one booked"
           value={count(counts.booked)}
           detail={`Of ${ended.length} clients whose session ended`}
-          onClick={() => setStatus("booked")}
+          onClick={() => showEveryone("booked")}
           actionLabel="Show these clients"
         />
       </div>
 
-      <NextBookedBySession steps={nextBookedBySession(ended)} />
+      <NextBookedBySession
+        steps={steps}
+        selected={activeStep?.id ?? null}
+        onSelect={(id) => setStep((current) => (current === id ? null : id))}
+      />
 
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <Card className="border-border/50">
@@ -190,15 +208,29 @@ export function LiveSessionsBody({ data, now }: { data: LiveSessionsResponse; no
             >
               {LIVE_STATUSES.map((s) => (
                 <ToggleGroupItem key={s.id} value={s.id} className="h-8 px-3 text-xs">
-                  {s.label} ({count(counts[s.id])})
+                  {s.label} ({count(tabCounts[s.id])})
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
+            {activeStep && (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="text-muted-foreground">Only showing</span>
+                <Badge variant="secondary" className="font-normal">
+                  {activeStep.label}
+                </Badge>
+                <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setStep(null)}>
+                  <X className="mr-1 h-3.5 w-3.5" aria-hidden />
+                  Show everyone
+                </Button>
+              </div>
+            )}
           </CardHeader>
           <CardContent>
             {rows.length === 0 ? (
               <p className="rounded-lg bg-muted/40 p-6 text-center text-sm text-muted-foreground">
-                {LIVE_STATUSES.find((s) => s.id === status)?.empty}
+                {activeStep
+                  ? `No clients from ${activeStep.label} here. Try another tab, or show everyone.`
+                  : LIVE_STATUSES.find((s) => s.id === status)?.empty}
               </p>
             ) : (
               <ul className="divide-y divide-border/60" aria-label="Clients whose session ended">
@@ -337,7 +369,15 @@ export function LiveSessionsBody({ data, now }: { data: LiveSessionsResponse; no
 }
 
 /** Of the clients whose session ended, how many have the next one booked, by the session they just had. */
-function NextBookedBySession({ steps }: { steps: NextBookedStep[] }) {
+function NextBookedBySession({
+  steps,
+  selected,
+  onSelect,
+}: {
+  steps: NextBookedStep[];
+  selected: string | null;
+  onSelect: (id: string) => void;
+}) {
   return (
     <Card className="border-border/50">
       <CardHeader className="pb-3">
@@ -346,34 +386,48 @@ function NextBookedBySession({ steps }: { steps: NextBookedStep[] }) {
           Next one booked, by session
         </CardTitle>
         <CardDescription>
-          Clients whose session ended in the last {ENDED_HOURS} hours, by the session they just had.
+          Clients whose session ended in the last {ENDED_HOURS} hours, by the session they just had. Pick one to see
+          those clients in the list below.
         </CardDescription>
       </CardHeader>
       <CardContent>
         <ul
-          className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-5"
+          className="-mx-2 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 lg:grid-cols-5"
           aria-label="Next one booked, by session"
         >
-          {steps.map((step) => (
-            <li key={step.id} className="min-w-0">
-              <p className="text-xs text-muted-foreground">{step.label}</p>
-              {step.clients === 0 ? (
-                <p className="mt-1 text-sm text-muted-foreground">No one</p>
-              ) : (
-                <>
+          {steps.map((step) => {
+            const label = <p className="text-xs text-muted-foreground">{step.label}</p>;
+            if (step.clients === 0) {
+              return (
+                <li key={step.id} className="min-w-0 px-2 py-2">
+                  {label}
+                  <p className="mt-1 text-sm text-muted-foreground">No one</p>
+                </li>
+              );
+            }
+            const pressed = selected === step.id;
+            return (
+              <li key={step.id} className="min-w-0">
+                <button
+                  type="button"
+                  onClick={() => onSelect(step.id)}
+                  aria-pressed={pressed}
+                  aria-label={`${step.label.replace("→", "to")}: ${step.booked} of ${step.clients} booked`}
+                  className={cn(
+                    "w-full rounded-lg border px-2 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    pressed ? "border-primary bg-primary/5" : "border-transparent"
+                  )}
+                >
+                  {label}
                   <p className="mt-0.5 text-sm text-foreground">
                     <span className="font-heading text-xl font-bold tabular-nums">{step.booked}</span> of{" "}
                     {step.clients} booked
                   </p>
-                  <Progress
-                    value={(step.booked / step.clients) * 100}
-                    className="mt-2 h-1.5"
-                    aria-label={`${step.label.replace("→", "to")}: ${step.booked} of ${step.clients} booked`}
-                  />
-                </>
-              )}
-            </li>
-          ))}
+                  <Progress value={(step.booked / step.clients) * 100} className="mt-2 h-1.5" aria-hidden />
+                </button>
+              </li>
+            );
+          })}
         </ul>
       </CardContent>
     </Card>
