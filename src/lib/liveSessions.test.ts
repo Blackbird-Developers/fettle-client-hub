@@ -6,6 +6,7 @@ import {
   endedRows,
   liveStatus,
   liveStatusCounts,
+  nextBookedBySession,
   progressPercent,
   sessionLabel,
   sessionsEndedBetween,
@@ -96,6 +97,49 @@ describe("endedRows", () => {
     expect(endedRows([s], byKey, "contacted", NOW + MIN)).toEqual([s]);
     // The count moves straight away.
     expect(liveStatusCounts([s], byKey)).toEqual({ to_contact: 0, contacted: 1, booked: 0 });
+  });
+});
+
+describe("nextBookedBySession", () => {
+  const booked = { nextAt: NOW + 7 * 24 * 60 * MIN };
+
+  it("splits next bookings by the session each client just had", () => {
+    const steps = nextBookedBySession([
+      session(1, 5, { sessionNumber: 1, ...booked }),
+      session(2, 6, { sessionNumber: 1 }),
+      session(3, 7, { sessionNumber: 1 }),
+      session(4, 8, { sessionNumber: 2, ...booked }),
+      session(5, 9, { sessionNumber: 5, ...booked }),
+      session(6, 10, { sessionNumber: 14 }),
+    ]);
+    expect(steps.map((s) => [s.label, s.booked, s.clients])).toEqual([
+      ["Session 1 → 2", 1, 3],
+      ["Session 2 → 3", 1, 1],
+      ["Session 3 → 4", 0, 0],
+      ["Session 4 → 5", 0, 0],
+      ["Session 5 or later → next", 1, 2],
+    ]);
+  });
+
+  it("adds other kinds of session only when someone had one", () => {
+    const steps = nextBookedBySession([
+      session(1, 5, { kind: "intro", sessionNumber: null, ...booked }),
+      session(2, 6, { kind: "assessment", sessionNumber: null }),
+      session(3, 7, { sessionNumber: null }),
+    ]);
+    expect(steps.slice(5).map((s) => [s.label, s.booked, s.clients])).toEqual([
+      ["Introductory call → next", 1, 1],
+      ["Assessment → next", 0, 1],
+      ["Therapy, session number not known", 0, 1],
+    ]);
+    expect(steps.slice(0, 5).every((s) => s.clients === 0)).toBe(true);
+  });
+
+  it("adds up to the Next one booked tile", () => {
+    const ended = [session(1, 5, { sessionNumber: 1, ...booked }), session(2, 6, { sessionNumber: 3 })];
+    const steps = nextBookedBySession(ended);
+    expect(steps.reduce((n, s) => n + s.clients, 0)).toBe(ended.length);
+    expect(steps.reduce((n, s) => n + s.booked, 0)).toBe(liveStatusCounts(ended, new Map()).booked);
   });
 });
 

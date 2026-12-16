@@ -110,6 +110,18 @@ describe("LiveSessionsBody", () => {
     expect(screen.getByText("actions, contacted before")).toBeTruthy();
   });
 
+  it("splits Next one booked by the session each client just had", () => {
+    body([ended, booked, session(6, "Fi Flynn", -30, { sessionNumber: 1, nextAt: NOW + 10_000 * MIN }), live]);
+    const steps = within(screen.getByRole("list", { name: "Next one booked, by session" }));
+    const first = within(steps.getByText("Session 1 → 2").closest("li") as HTMLElement);
+    expect(first.getByText("1")).toBeTruthy();
+    expect(first.getByText(/of\s+2 booked/)).toBeTruthy();
+    const third = within(steps.getByText("Session 3 → 4").closest("li") as HTMLElement);
+    expect(third.getByText(/of\s+1 booked/)).toBeTruthy();
+    expect(within(steps.getByText("Session 2 → 3").closest("li") as HTMLElement).getByText("No one")).toBeTruthy();
+    expect(steps.getByRole("progressbar", { name: "Session 1 to 2: 1 of 2 booked" })).toBeTruthy();
+  });
+
   it("dates a session that ended yesterday", () => {
     body([session(5, "Ed Egan", -16 * 60)]);
     expect(screen.getByText(/at Tue, 15 Dec, 20:00/)).toBeTruthy();

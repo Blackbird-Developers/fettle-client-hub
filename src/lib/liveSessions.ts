@@ -85,6 +85,46 @@ export function liveStatusCounts(
   return counts;
 }
 
+/** From this session on, therapy clients are counted together. */
+export const LAST_STEP = 5;
+
+export interface NextBookedStep {
+  id: string;
+  /** "Session 1 → 2", "Session 5 or later → next", "Assessment → next". */
+  label: string;
+  /** Clients whose session of this kind ended. */
+  clients: number;
+  /** Of those, how many have their next session booked. */
+  booked: number;
+}
+
+/**
+ * "Next one booked" split by the session each client just had: of the clients
+ * whose first session ended, how many have their second booked, and so on.
+ * Therapy steps 1 to LAST_STEP always show; the rest only when someone's in them.
+ */
+export function nextBookedBySession(ended: readonly LiveSession[]): NextBookedStep[] {
+  const steps: NextBookedStep[] = [];
+  for (let n = 1; n < LAST_STEP; n++) steps.push({ id: `session-${n}`, label: `Session ${n} → ${n + 1}`, clients: 0, booked: 0 });
+  steps.push({ id: `session-${LAST_STEP}`, label: `Session ${LAST_STEP} or later → next`, clients: 0, booked: 0 });
+  steps.push({ id: "intro", label: "Introductory call → next", clients: 0, booked: 0 });
+  steps.push({ id: "assessment", label: "Assessment → next", clients: 0, booked: 0 });
+  steps.push({ id: "therapy-unknown", label: "Therapy, session number not known", clients: 0, booked: 0 });
+
+  const stepOf = (s: LiveSession) => {
+    if (s.kind !== "therapy") return s.kind;
+    if (s.sessionNumber === null) return "therapy-unknown";
+    return `session-${Math.min(Math.max(1, s.sessionNumber), LAST_STEP)}`;
+  };
+  for (const s of ended) {
+    const step = steps.find((x) => x.id === stepOf(s));
+    if (!step) continue;
+    step.clients++;
+    if (s.nextAt !== null) step.booked++;
+  }
+  return steps.filter((step, i) => i < LAST_STEP || step.clients > 0);
+}
+
 /** Sessions that ended after `from` and up to `now`, recently enough to alert about. */
 export function sessionsEndedBetween(sessions: readonly LiveSession[], from: number, now: number): LiveSession[] {
   return sessions.filter((s) => s.endsAt > Math.max(from, now - ALERT_WITHIN_MS) && s.endsAt <= now);
