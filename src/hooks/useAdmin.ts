@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { keepPreviousData, queryOptions, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -15,6 +15,8 @@ import type { ChurnCustomersResponse, ChurnResponse } from "@/lib/adminChurn";
 import type { CohortsResponse } from "@/lib/adminCohorts";
 import type { LtvResponse } from "@/lib/adminLtv";
 import type { NotBookedResponse } from "@/lib/adminNotBooked";
+import { type LiveSessionsResponse, liveStatusCounts, splitLiveSessions } from "@/lib/liveSessions";
+import { useNow } from "@/hooks/useNow";
 import { type ReceiptsResponse, type SendResponse, withSendResults } from "@/lib/adminReceipts";
 import type { TherapistStatsResponse } from "@/lib/adminTherapistStats";
 import type { PeriodsResponse } from "@/lib/adminWorklists";
@@ -23,6 +25,7 @@ import {
   type FollowupPatch,
   NOTE_MAX_LENGTH,
   applyFollowupPatch,
+  indexFollowups,
   isMissingTableError,
   replaceFollowup,
 } from "@/lib/customerFollowups";
@@ -1009,6 +1012,50 @@ export function useAnalyticsCustomers(query: string | null) {
   });
 }
 
+const LIVE_SESSIONS_QUERY_KEY = ["admin-live-sessions"];
+/** How often the live feed asks again, and after an error. */
+const LIVE_REFRESH_MS = 1000 * 60;
+const LIVE_RETRY_MS = 1000 * 60 * 5;
+
+// Sessions happening now, starting soon or ended in the last day, straight
+// from Acuity. Keeps refreshing while the tab is in the background, so the
+// alert still comes while staff work in another window.
+export function useLiveSessions() {
+  const { data: isAdmin } = useIsAdmin();
+  return useQuery<LiveSessionsResponse, ApiError>({
+    queryKey: LIVE_SESSIONS_QUERY_KEY,
+    queryFn: () => fetchAdminFunction("admin-live-sessions"),
+    enabled: isAdmin === true,
+    staleTime: LIVE_REFRESH_MS / 2,
+    refetchInterval: (query) => (query.state.error ? LIVE_RETRY_MS : LIVE_REFRESH_MS),
+    refetchIntervalInBackground: true,
+    retry: 1,
+  });
+}
+
+/** Reads the follow-ups again, to pick up what colleagues have logged. */
+export function useReloadFollowups() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    () => queryClient.invalidateQueries({ queryKey: FOLLOWUPS_QUERY_KEY }),
+    [queryClient]
+  );
+}
+
+/** Clients whose session ended in the last day, with nothing booked next and no contact since (sidebar count). */
+export function useLiveToContactCount(): number {
+  const { data } = useLiveSessions();
+  const { data: followups } = useCustomerFollowups();
+  const now = useNow(data ? 30_000 : null);
+  return useMemo(
+    () =>
+      data && followups
+        ? liveStatusCounts(splitLiveSessions(data.sessions, now).ended, indexFollowups(followups)).to_contact
+        : 0,
+    [data, followups, now]
+  );
+}
+
 // Follow-ups and contact outcomes for a page's Contact column, with why
 // they're disabled when they can't load.
 export function useFollowupsForPage() {
@@ -1290,8 +1337,20 @@ export function useUpdateFollowup() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ customerKey, patch }: { customerKey: string; patch: FollowupPatch }) =>
-      saveFollowup(customerKey, patch),
+    mutationFn: async ({
+      customerKey,
+      patch,
+      contactedAgain,
+    }: {
+      customerKey: string;
+      patch: FollowupPatch;
+      /** Already marked contacted, but for an earlier session: save it as new. */
+      contactedAgain?: boolean;
+    }) => {
+      // The database only stamps who and when if the mark changes, so take the old one off first.
+      if (contactedAgain) await saveFollowup(customerKey, { contacted: false });
+      return saveFollowup(customerKey, patch);
+    },
     onMutate: async ({ customerKey, patch }) => {
       await queryClient.cancelQueries({ queryKey: FOLLOWUPS_QUERY_KEY });
       const previous = queryClient.getQueryData<CustomerFollowup[]>(FOLLOWUPS_QUERY_KEY);

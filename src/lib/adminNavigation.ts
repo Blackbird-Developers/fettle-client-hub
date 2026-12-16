@@ -18,6 +18,7 @@ import {
   Phone,
   PhoneCall,
   PhoneMissed,
+  Radio,
   ReceiptEuro,
   Repeat,
   Settings,
@@ -35,6 +36,7 @@ import { PROGRESSION_RANGES } from "../../supabase/functions/admin-customer-insi
 // ADMIN_NAV_TOP or ADMIN_NAV_GROUPS below.
 export type AdminSectionId =
   | "overview"
+  | "live"
   | "churn"
   | "therapists"
   | "not-booked"
@@ -151,6 +153,14 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     href: "/admin",
     icon: LayoutDashboard,
     description: "Business metrics across sessions, packages and retention.",
+  },
+  {
+    id: "live",
+    name: "Live sessions",
+    href: "/admin/live",
+    icon: Radio,
+    description:
+      "Sessions happening now, and clients to contact as theirs ends with nothing booked next.",
   },
   {
     id: "churn",
@@ -363,7 +373,7 @@ export function resolveAdminRoute(
 // (Churn, Email, Progression) show as one link; their pages have tabs.
 
 /** Always shown at the top of the admin sidebar. */
-export const ADMIN_NAV_TOP: AdminSectionId[] = ["overview", "inbox", "availability"];
+export const ADMIN_NAV_TOP: AdminSectionId[] = ["overview", "live", "inbox", "availability"];
 
 export type AdminNavGroupId = "calls" | "reports" | "admin";
 

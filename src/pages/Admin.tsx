@@ -15,6 +15,8 @@ import { HotLeads } from "@/components/admin/HotLeads";
 import { ChatAlerts } from "@/components/admin/inbox/ChatAlerts";
 import { Inbox } from "@/components/admin/inbox/Inbox";
 import { HubEmails } from "@/components/admin/HubEmails";
+import { LiveSessionAlerts } from "@/components/admin/LiveSessionAlerts";
+import { LiveSessions } from "@/components/admin/LiveSessions";
 import { KlaviyoPerformance } from "@/components/admin/KlaviyoPerformance";
 import { NoAnswer } from "@/components/admin/NoAnswer";
 import { NotificationsPage } from "@/components/admin/NotificationsPage";
@@ -40,6 +42,7 @@ import { Loader2 } from "lucide-react";
 // already checked it's valid). Keyed by it, so each child page starts fresh.
 const SECTION_CONTENT: Record<AdminSectionId, (props: { subsectionId?: string }) => JSX.Element> = {
   overview: AdminDashboard,
+  live: LiveSessions,
   churn: ({ subsectionId }) => (
     <ChurnSection page={subsectionId === "cohorts" || subsectionId === "ltv" ? subsectionId : "overview"} />
   ),
@@ -104,6 +107,8 @@ export default function Admin() {
     <DashboardLayout>
       {/* Live chat alerts on every admin page, not just the Inbox. */}
       <ChatAlerts onInbox={section.id === "inbox"} />
+      {/* Likewise when a session ends with nothing booked next. */}
+      <LiveSessionAlerts onLivePage={section.id === "live"} />
       <div className="space-y-6 w-full">
         <div className="flex items-start justify-between gap-4">
           <div>

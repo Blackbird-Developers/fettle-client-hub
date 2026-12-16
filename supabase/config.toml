@@ -113,6 +113,9 @@ verify_jwt = false
 [functions.admin-receipts]
 verify_jwt = false
 
+[functions.admin-live-sessions]
+verify_jwt = false
+
 [functions.admin-klaviyo]
 verify_jwt = false
 

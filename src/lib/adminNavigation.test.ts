@@ -113,8 +113,8 @@ describe("admin sidebar layout", () => {
     expect(placed).not.toContain("notifications");
   });
 
-  it("shows Overview, Inbox and Availability, then Call lists, Reports and Admin", () => {
-    expect(ADMIN_NAV_TOP).toEqual(["overview", "inbox", "availability"]);
+  it("shows Overview, Live sessions, Inbox and Availability, then Call lists, Reports and Admin", () => {
+    expect(ADMIN_NAV_TOP).toEqual(["overview", "live", "inbox", "availability"]);
     expect(ADMIN_NAV_GROUPS.map((group) => [group.name, group.sectionIds])).toEqual([
       ["Call lists", ["sales-tasks", "leads", "no-answer", "followups", "not-booked", "psychiatry", "assessments"]],
       ["Reports", ["churn", "progression", "therapists", "bundles", "insurance", "adoption", "email"]],
