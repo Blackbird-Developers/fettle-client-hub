@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   useFollowUpsDueCount,
+  useLiveToContactCount,
   useIsAdmin,
   useNewFeedbackCount,
   useNoAnswerDueCount,
@@ -225,6 +226,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const newFeedback = useNewFeedbackCount();
   const salesTasksDue = useSalesTasksDueCount();
   const unreadChats = useChatUnreadCount();
+  const liveToContact = useLiveToContactCount();
 
   const handleSignOut = async () => {
     await signOut();
@@ -235,9 +237,11 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
     ? `${profile.first_name} ${profile.last_name || ""}`.trim()
     : profile?.email || "User";
 
-  // Live chats with an unread visitor message; Sales tasks, Follow-ups and
+  // Clients to contact after a session that ended in the last day; live chats
+  // with an unread visitor message; Sales tasks, Follow-ups and
   // No answer attempts due today or earlier; unread feedback.
   const adminBadges: AdminBadges = {
+    live: liveToContact,
     inbox: unreadChats,
     "sales-tasks": salesTasksDue,
     followups: followUpsDue,

@@ -80,6 +80,7 @@ export function FollowupActions({
   customerPhone,
   source,
   whatsapp,
+  contactedBefore = false,
 }: {
   customerKey: string;
   customerName: string | null;
@@ -94,6 +95,11 @@ export function FollowupActions({
   source?: AttemptSource;
   /** Which WhatsApp message to start from; worked out from `source` when not given. */
   whatsapp?: WhatsAppContext;
+  /**
+   * They're marked contacted, but for an earlier session, so `followup` shows
+   * them as not contacted. Marking them again then saves a new time.
+   */
+  contactedBefore?: boolean;
 }) {
   const { toast } = useToast();
   const contactMutation = useUpdateFollowup();
@@ -113,7 +119,7 @@ export function FollowupActions({
   const toggleContacted = () => {
     if (contactMutation.isPending) return;
     contactMutation.mutate(
-      { customerKey, patch: { contacted: !contacted } },
+      { customerKey, patch: { contacted: !contacted }, contactedAgain: contactedBefore && !contacted },
       {
         onSuccess: (saved) =>
           toast({

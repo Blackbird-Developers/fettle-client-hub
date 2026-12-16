@@ -8,7 +8,7 @@ import { Sidebar } from "./Sidebar";
 
 const state = vi.hoisted(() => ({
   isAdmin: true,
-  counts: { chats: 0, sales: 0, followUps: 0, noAnswer: 0, feedback: 0 },
+  counts: { live: 0, chats: 0, sales: 0, followUps: 0, noAnswer: 0, feedback: 0 },
 }));
 
 vi.mock("@/contexts/AuthContext", () => ({
@@ -21,6 +21,7 @@ vi.mock("@/contexts/AuthContext", () => ({
 vi.mock("@/hooks/useAdmin", () => ({
   useIsAdmin: () => ({ data: state.isAdmin }),
   useFollowUpsDueCount: () => state.counts.followUps,
+  useLiveToContactCount: () => state.counts.live,
   useNoAnswerDueCount: () => state.counts.noAnswer,
   useNewFeedbackCount: () => state.counts.feedback,
 }));
@@ -41,13 +42,14 @@ const group = (name: string) => screen.getByRole("button", { name: new RegExp(`^
 beforeEach(() => {
   localStorage.clear();
   state.isAdmin = true;
-  state.counts = { chats: 0, sales: 0, followUps: 0, noAnswer: 0, feedback: 0 };
+  state.counts = { live: 0, chats: 0, sales: 0, followUps: 0, noAnswer: 0, feedback: 0 };
 });
 
 describe("admin sidebar", () => {
-  it("shows three links and three folded groups instead of every page", () => {
+  it("shows four links and three folded groups instead of every page", () => {
     renderSidebar();
     expect(link("Overview")).not.toBeNull();
+    expect(link("Live sessions")).not.toBeNull();
     expect(link("Inbox")).not.toBeNull();
     expect(link("Availability")).not.toBeNull();
     for (const name of ["Call lists", "Reports", "Admin"]) {
@@ -56,12 +58,13 @@ describe("admin sidebar", () => {
     expect(link("Hot leads")).toBeNull();
     expect(link("Churn")).toBeNull();
     expect(link("Team")).toBeNull();
-    expect(screen.getAllByRole("link")).toHaveLength(3);
+    expect(screen.getAllByRole("link")).toHaveLength(4);
   });
 
   it("adds up the counts on a folded group, and shows each one when open", async () => {
-    state.counts = { chats: 2, sales: 5, followUps: 3, noAnswer: 4, feedback: 1 };
+    state.counts = { live: 6, chats: 2, sales: 5, followUps: 3, noAnswer: 4, feedback: 1 };
     renderSidebar();
+    expect(link("Live sessions")).toHaveTextContent("6");
     expect(link("Inbox")).toHaveTextContent("2");
     expect(group("Call lists")).toHaveTextContent("12");
     expect(group("Admin")).toHaveTextContent("1");

@@ -210,16 +210,16 @@ export function desktopAlertsState(): NotificationPermission | "unsupported" {
   return typeof Notification === "undefined" ? "unsupported" : Notification.permission;
 }
 
-function showDesktopAlert(title: string, body: string, conversationId: string) {
+/** A desktop notification, if allowed. Clicking it opens `href` in the hub (null: just brings the tab forward). */
+export function showDesktopAlert(title: string, body: string, tag: string, href: string | null) {
   if (desktopAlertsState() !== "granted") return;
   try {
-    const notification = new Notification(title, { body, tag: `fettle-chat-${conversationId}` });
+    const notification = new Notification(title, { body, tag });
     notification.onclick = () => {
       window.focus();
       notification.close();
-      // Open that chat, unless this was only the test notification.
-      if (conversationId !== "test") {
-        window.history.pushState({}, "", `/admin/inbox?c=${conversationId}`);
+      if (href !== null) {
+        window.history.pushState({}, "", href);
         window.dispatchEvent(new PopStateEvent("popstate"));
       }
     };
@@ -231,7 +231,7 @@ function showDesktopAlert(title: string, body: string, conversationId: string) {
 /** Shows a sample notification and plays the sound, so staff can check alerts reach them. */
 export function testDesktopAlert() {
   playChatSound();
-  showDesktopAlert("Fettle chat", "Desktop notifications are working.", "test");
+  showDesktopAlert("Fettle chat", "Desktop notifications are working.", "fettle-chat-test", null);
 }
 
 /** The conversation open in the Inbox, read from the URL (?c=…). */
@@ -280,7 +280,8 @@ export function useChatRealtime(
           showDesktopAlert(
             conversation ? `${visitorLabel(conversation)} · Fettle chat` : "New Fettle chat message",
             message.body.slice(0, 140),
-            message.conversation_id
+            `fettle-chat-${message.conversation_id}`,
+            `/admin/inbox?c=${message.conversation_id}`
           );
           callback.current?.(conversation, message);
         }
