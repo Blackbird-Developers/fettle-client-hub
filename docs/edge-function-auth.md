@@ -55,6 +55,7 @@ Functions the app calls also check `x-app-version` (`_shared/appVersion.ts`). Th
 | `send-booking-confirmation`, `send-credit-used-confirmation`, `send-credits-depleted`, `send-package-confirmation` | Service role | Called by other functions. They used to be open email relays. |
 | `stripe-webhook` | Signature (Stripe) | Calls the confirm functions with the service-role key. |
 | `resend-webhook` | Signature (Svix, `RESEND_WEBHOOK_SECRET`) | |
+| `acuity-bundle-webhook` | Signature (Acuity, `X-Acuity-Signature` keyed with `ACUITY_API_KEY`), or Cron secret / Service role for `status`, `register` and `check` | Acuity calls it for every new booking. Emails bundle holders when a booking leaves their bundle at 2, 1 or 0 sessions. Off unless `BUNDLE_EMAILS_LIVE` is `true`. |
 | `email-unsubscribe` | Signature (signed link token) | Opened by people who aren't signed in. |
 | `send-password-reset` | Public | It has to work for people who aren't signed in. GoTrue only accepts a `redirectTo` that is on the Auth redirect allow-list. |
 | `chat-reply-emails` | Cron secret or Service role | Run every 5 minutes by the chat-reply-emails workflow. Emails visitors staff replies they haven't seen. See `LIVE_CHAT.md`. |

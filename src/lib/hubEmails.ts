@@ -214,12 +214,24 @@ export const HUB_EMAILS: HubEmail[] = [
     audience: "client",
     status: "live",
     subjectPattern: "Only {n} Session(s) Remaining in Your Package",
-    trigger: "A bundle booking leaves 1 or 2 sessions. Sent as well as the booking confirmation.",
+    trigger:
+      "A booking leaves a bundle with 1 or 2 sessions, wherever it was booked: in My Fettle, on the website, on Acuity's page or by the team in Acuity.",
     from: FROM,
-    sentBy: "book-with-package",
+    sentBy: "book-with-package (My Fettle bookings), acuity-bundle-webhook (all other bookings)",
     templatePath: "supabase/functions/book-with-package/templates.ts",
     record: COUNTED,
-    render: () => lowCreditEmail({ firstName: SAMPLE.firstName, packageName: SAMPLE.bundle, remainingSessions: 2 }),
+    notes: [
+      "Shown for a client without a My Fettle account: it invites them to make one with the same email address and gives their bundle code. Clients with an account get a \"Manage my bundle\" button instead.",
+      "Sent once per bundle for each balance (2 left, then 1 left).",
+    ],
+    render: () =>
+      lowCreditEmail({
+        firstName: SAMPLE.firstName,
+        packageName: SAMPLE.bundle,
+        remainingSessions: 2,
+        hasAccount: false,
+        bundleCode: SAMPLE.code,
+      }),
   },
   {
     id: "bundle_used_up",
@@ -228,13 +240,23 @@ export const HUB_EMAILS: HubEmail[] = [
     audience: "client",
     status: "live",
     subjectPattern: "You've completed your session package! 🎉",
-    trigger: "A bundle booking uses the last session. Sent as well as the booking confirmation.",
+    trigger:
+      "A booking uses a bundle's last session, wherever it was booked: in My Fettle, on the website, on Acuity's page or by the team in Acuity.",
     from: FROM,
-    sentBy: "send-credits-depleted (called by book-with-package)",
+    sentBy: "send-credits-depleted (called by book-with-package), acuity-bundle-webhook (all other bookings)",
     templatePath: "supabase/functions/send-credits-depleted/templates.ts",
     record: COUNTED,
+    notes: [
+      "Names the therapist of that last session, to offer to continue with them.",
+      "Shown for a client with a My Fettle account. Clients without one are invited to make one with the same email address.",
+    ],
     render: () =>
-      creditsDepletedEmail({ firstName: SAMPLE.firstName, packageName: SAMPLE.bundle, totalSessionsCompleted: 5 }),
+      creditsDepletedEmail({
+        firstName: SAMPLE.firstName,
+        packageName: SAMPLE.bundle,
+        totalSessionsCompleted: 5,
+        therapistName: SAMPLE.therapist,
+      }),
   },
   {
     id: "payment_reminder",

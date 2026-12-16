@@ -7,6 +7,7 @@ import { sendPushToUser, sessionLink } from "../_shared/push.ts";
 import { formatSessionWhen } from "../_shared/bookingConfirmationEmail.ts";
 import { lowCreditEmail } from "./templates.ts";
 import { sendHubEmail } from "../_shared/hubEmail.ts";
+import { isCareTeamCalendar } from "../admin-customer-insights/logic.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -231,7 +232,8 @@ async function sendCreditsDepletedEmail(
   email: string,
   firstName: string,
   packageName: string,
-  totalSessionsCompleted: number
+  totalSessionsCompleted: number,
+  therapistName: string | null
 ) {
   try {
     const response = await fetch(`${supabaseUrl}/functions/v1/send-credits-depleted`, {
@@ -245,6 +247,7 @@ async function sendCreditsDepletedEmail(
         firstName,
         packageName,
         totalSessionsCompleted,
+        therapistName,
       }),
     });
 
@@ -590,7 +593,9 @@ serve(async (req) => {
         email,
         firstName,
         userPackage.package_name,
-        userPackage.total_sessions
+        userPackage.total_sessions,
+        // To offer to continue with the same therapist; never a care team calendar.
+        isCareTeamCalendar(appointment.calendarID) ? null : (appointment.calendar ?? null)
       );
     }
 
