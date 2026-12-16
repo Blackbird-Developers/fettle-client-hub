@@ -208,3 +208,6 @@ verify_jwt = false
 
 [functions.admin-hub-emails]
 verify_jwt = false
+
+[functions.acuity-bundle-webhook]
+verify_jwt = false

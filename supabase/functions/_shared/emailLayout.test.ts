@@ -71,6 +71,49 @@ describe("the bundle emails", () => {
     const { html } = creditsDepletedEmail({ firstName: "Al", packageName: "5 Session Bundle", totalSessionsCompleted: 5 });
     expect(html).not.toMatch(/never expire|save up to/i);
   });
+
+  const low = (over: Partial<Parameters<typeof lowCreditEmail>[0]> = {}) =>
+    lowCreditEmail({ firstName: "Al", packageName: "5 Session Bundle", remainingSessions: 2, ...over }).html;
+  const usedUp = (over: Partial<Parameters<typeof creditsDepletedEmail>[0]> = {}) =>
+    creditsDepletedEmail({ firstName: "Al", packageName: "5 Session Bundle", totalSessionsCompleted: 5, ...over }).html;
+
+  it("send a client with a My Fettle account there to manage and top up their bundle", () => {
+    expect(low()).toContain("Manage my bundle</a>");
+    expect(low()).toContain('href="https://my.fettle.ie/dashboard"');
+    expect(low()).toContain('href="https://my.fettle.ie/packages"');
+    expect(low()).not.toContain("Create my free account");
+    expect(usedUp()).toContain("Buy my next bundle</a>");
+    expect(usedUp()).not.toContain("Create my free account");
+  });
+
+  it("invite a client without an account to make one with the same email address", () => {
+    for (const html of [low({ hasAccount: false }), usedUp({ hasAccount: false })]) {
+      expect(html).toContain("Create a free My Fettle account with this email address");
+      expect(html).toContain("Create my free account</a>");
+      expect(html).toContain('href="https://my.fettle.ie/signup"');
+      expect(html).not.toContain("Manage my bundle");
+    }
+  });
+
+  it("give the bundle code only when it's known, escaped, and never once it's used up", () => {
+    expect(low()).not.toContain("Bundle code");
+    const coded = low({ hasAccount: false, bundleCode: " ab<12> " });
+    expect(coded).toContain("AB&lt;12&gt;");
+    expect(coded).not.toContain("AB<12>");
+    expect(coded).toContain("add it with your bundle code");
+    expect(usedUp({ hasAccount: false })).not.toContain("bundle code");
+  });
+
+  it("offer to continue with the same therapist when there is one", () => {
+    expect(usedUp({ therapistName: "Sam & Co" })).toContain("keep going with Sam &amp; Co");
+    expect(usedUp()).toContain("If you&rsquo;d like to continue");
+  });
+
+  it("use no em dashes", () => {
+    for (const html of [low(), low({ hasAccount: false, bundleCode: "X" }), usedUp(), usedUp({ hasAccount: false })]) {
+      expect(html).not.toMatch(/\u2014|&mdash;/);
+    }
+  });
 });
 
 describe("the payment reminder", () => {

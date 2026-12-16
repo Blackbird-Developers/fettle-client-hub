@@ -23,6 +23,8 @@ interface CreditsDepletedRequest {
   firstName: string;
   packageName: string;
   totalSessionsCompleted: number;
+  /** The last session's therapist, to offer to continue with them (optional). */
+  therapistName?: string | null;
 }
 
 serve(async (req) => {
@@ -48,13 +50,14 @@ serve(async (req) => {
     const body: CreditsDepletedRequest = await req.json();
 
     const { email, firstName, packageName, totalSessionsCompleted } = body;
+    const therapistName = typeof body.therapistName === "string" ? body.therapistName : null;
 
     logStep("Sending credits depleted email", { totalSessionsCompleted });
 
     const sent = await sendHubEmail(resendApiKey, "bundle_used_up", {
       from: "Fettle <noreply@notifications.fettle.ie>",
       to: [email],
-      ...creditsDepletedEmail({ firstName, packageName, totalSessionsCompleted }),
+      ...creditsDepletedEmail({ firstName, packageName, totalSessionsCompleted, therapistName }),
     });
 
     if (sent.ok) logStep("Credits depleted email sent successfully");
