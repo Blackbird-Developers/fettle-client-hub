@@ -119,7 +119,40 @@ describe("LiveSessionsBody", () => {
     const third = within(steps.getByText("Session 3 → 4").closest("li") as HTMLElement);
     expect(third.getByText(/of\s+1 booked/)).toBeTruthy();
     expect(within(steps.getByText("Session 2 → 3").closest("li") as HTMLElement).getByText("No one")).toBeTruthy();
-    expect(steps.getByRole("progressbar", { name: "Session 1 to 2: 1 of 2 booked" })).toBeTruthy();
+    expect(steps.getByRole("button", { name: "Session 1 to 2: 1 of 2 booked" })).toBeTruthy();
+    expect(steps.queryByRole("button", { name: /Session 2 to 3/ })).toBeNull();
+  });
+
+  it("shows only a box's clients when it's picked, until it's picked again or a tile is clicked", () => {
+    const third = session(7, "Gus Grey", -40);
+    body([ended, booked, third]);
+    const list = () => within(screen.getByRole("list", { name: "Clients whose session ended" }));
+    const box = screen.getByRole("button", { name: "Session 1 to 2: 0 of 1 booked" });
+    expect(list().getByText("Gus Grey")).toBeTruthy();
+
+    fireEvent.click(box);
+    expect(box).toHaveAttribute("aria-pressed", "true");
+    expect(list().getByText("Ann Archer")).toBeTruthy();
+    expect(list().queryByText("Gus Grey")).toBeNull();
+    expect(screen.getByText("Only showing")).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "To contact (1)" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Next one booked (0)" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Next one booked (0)" }));
+    expect(screen.getByText("No clients from Session 1 → 2 here. Try another tab, or show everyone.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show everyone" }));
+    expect(screen.getByText("Bo Byrne")).toBeTruthy();
+    expect(screen.queryByText("Only showing")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Session 3 to 4: 1 of 2 booked" }));
+    expect(screen.getByText("Bo Byrne")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Session 3 to 4: 1 of 2 booked" }));
+    expect(screen.queryByText("Only showing")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Session 1 to 2: 0 of 1 booked" }));
+    fireEvent.click(screen.getByRole("button", { name: /To contact.*Show these clients/ }));
+    expect(screen.queryByText("Only showing")).toBeNull();
+    expect(list().getByText("Gus Grey")).toBeTruthy();
   });
 
   it("dates a session that ended yesterday", () => {

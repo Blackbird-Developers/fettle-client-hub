@@ -98,6 +98,13 @@ export interface NextBookedStep {
   booked: number;
 }
 
+/** Which "Next one booked, by session" box a session counts in. */
+export function nextBookedStepId(s: LiveSession): string {
+  if (s.kind !== "therapy") return s.kind;
+  if (s.sessionNumber === null) return "therapy-unknown";
+  return `session-${Math.min(Math.max(1, s.sessionNumber), LAST_STEP)}`;
+}
+
 /**
  * "Next one booked" split by the session each client just had: of the clients
  * whose first session ended, how many have their second booked, and so on.
@@ -111,13 +118,8 @@ export function nextBookedBySession(ended: readonly LiveSession[]): NextBookedSt
   steps.push({ id: "assessment", label: "Assessment → next", clients: 0, booked: 0 });
   steps.push({ id: "therapy-unknown", label: "Therapy, session number not known", clients: 0, booked: 0 });
 
-  const stepOf = (s: LiveSession) => {
-    if (s.kind !== "therapy") return s.kind;
-    if (s.sessionNumber === null) return "therapy-unknown";
-    return `session-${Math.min(Math.max(1, s.sessionNumber), LAST_STEP)}`;
-  };
   for (const s of ended) {
-    const step = steps.find((x) => x.id === stepOf(s));
+    const step = steps.find((x) => x.id === nextBookedStepId(s));
     if (!step) continue;
     step.clients++;
     if (s.nextAt !== null) step.booked++;

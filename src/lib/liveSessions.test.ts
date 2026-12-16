@@ -7,6 +7,7 @@ import {
   liveStatus,
   liveStatusCounts,
   nextBookedBySession,
+  nextBookedStepId,
   progressPercent,
   sessionLabel,
   sessionsEndedBetween,
@@ -133,6 +134,18 @@ describe("nextBookedBySession", () => {
       ["Therapy, session number not known", 0, 1],
     ]);
     expect(steps.slice(0, 5).every((s) => s.clients === 0)).toBe(true);
+  });
+
+  it("puts each session in one box", () => {
+    expect(
+      [
+        session(1, 5, { sessionNumber: 1 }),
+        session(2, 5, { sessionNumber: 4 }),
+        session(3, 5, { sessionNumber: 30 }),
+        session(4, 5, { sessionNumber: null }),
+        session(5, 5, { kind: "intro", sessionNumber: null }),
+      ].map(nextBookedStepId)
+    ).toEqual(["session-1", "session-4", "session-5", "therapy-unknown", "intro"]);
   });
 
   it("adds up to the Next one booked tile", () => {
