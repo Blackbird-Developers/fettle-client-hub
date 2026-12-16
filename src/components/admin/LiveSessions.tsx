@@ -19,11 +19,13 @@ import {
   type LiveSession,
   type LiveSessionsResponse,
   type LiveStatus,
+  type NextBookedStep,
   ENDED_HOURS,
   LIVE_STATUSES,
   durationText,
   endedRows,
   liveStatusCounts,
+  nextBookedBySession,
   progressPercent,
   sessionLabel,
   splitLiveSessions,
@@ -164,6 +166,8 @@ export function LiveSessionsBody({ data, now }: { data: LiveSessionsResponse; no
           actionLabel="Show these clients"
         />
       </div>
+
+      <NextBookedBySession steps={nextBookedBySession(ended)} />
 
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <Card className="border-border/50">
@@ -329,6 +333,50 @@ export function LiveSessionsBody({ data, now }: { data: LiveSessionsResponse; no
         </div>
       </div>
     </>
+  );
+}
+
+/** Of the clients whose session ended, how many have the next one booked, by the session they just had. */
+function NextBookedBySession({ steps }: { steps: NextBookedStep[] }) {
+  return (
+    <Card className="border-border/50">
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <CalendarCheck className="h-4 w-4 text-primary" aria-hidden />
+          Next one booked, by session
+        </CardTitle>
+        <CardDescription>
+          Clients whose session ended in the last {ENDED_HOURS} hours, by the session they just had.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ul
+          className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-5"
+          aria-label="Next one booked, by session"
+        >
+          {steps.map((step) => (
+            <li key={step.id} className="min-w-0">
+              <p className="text-xs text-muted-foreground">{step.label}</p>
+              {step.clients === 0 ? (
+                <p className="mt-1 text-sm text-muted-foreground">No one</p>
+              ) : (
+                <>
+                  <p className="mt-0.5 text-sm text-foreground">
+                    <span className="font-heading text-xl font-bold tabular-nums">{step.booked}</span> of{" "}
+                    {step.clients} booked
+                  </p>
+                  <Progress
+                    value={(step.booked / step.clients) * 100}
+                    className="mt-2 h-1.5"
+                    aria-label={`${step.label.replace("→", "to")}: ${step.booked} of ${step.clients} booked`}
+                  />
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
   );
 }
 
