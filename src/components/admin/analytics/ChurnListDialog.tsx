@@ -21,6 +21,7 @@ import {
   churnListTitle,
   filterChurnCustomers,
 } from "@/lib/adminChurn";
+import { followupsSince, wasContactedBefore } from "@/lib/contactSince";
 import { indexFollowups } from "@/lib/customerFollowups";
 import { type DateRange, dublinDate } from "../../../../supabase/functions/admin-analytics/logic.ts";
 
@@ -48,7 +49,12 @@ function downloadCsv(filename: string, csv: string) {
 export function ChurnListDialog({ request, onClose }: { request: ChurnListRequest | null; onClose: () => void }) {
   const { data, error, isPending, refetch } = useChurnCustomers(request ? churnCustomersQuery(request.range) : null);
   const { followups, unavailable, outcomesUnavailable, ready } = useFollowupsForPage();
-  const byKey = useMemo(() => indexFollowups(followups ?? []), [followups]);
+  const savedByKey = useMemo(() => indexFollowups(followups ?? []), [followups]);
+  // Only contact since their last session.
+  const byKey = useMemo(
+    () => followupsSince(data?.customers ?? [], customerKeyOf, (c) => ({ at: c.lastSessionAt }), savedByKey),
+    [data, savedByKey]
+  );
   const listed = useMemo(
     () => (request && data ? filterChurnCustomers(data.customers, request.filter) : []),
     [request, data]
@@ -153,6 +159,7 @@ export function ChurnListDialog({ request, onClose }: { request: ChurnListReques
                               customerKey={c.customerKey}
                               customerName={c.name}
                               followup={byKey.get(c.customerKey)}
+                              contactedBefore={wasContactedBefore(savedByKey.get(c.customerKey), byKey.get(c.customerKey))}
                               unavailable={unavailable}
                               outcomesUnavailable={outcomesUnavailable}
                               acuityBooked={c.nextSessionAt !== null && Date.parse(c.nextSessionAt) > Date.now()}

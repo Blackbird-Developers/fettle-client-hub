@@ -11,6 +11,7 @@ import {
 import { useClinical, useFollowupsForPage } from "@/hooks/useAdmin";
 import { rowKey, useContactTab } from "@/hooks/useContactTab";
 import { type BadgeTone, uniqueCalendars } from "@/lib/clinicalDisplay";
+import { followupsSince, wasContactedBefore } from "@/lib/contactSince";
 import { indexFollowups } from "@/lib/customerFollowups";
 import { daysAgoLabel, formatDate, formatDateTime, matchesSearch } from "@/lib/customerInsights";
 import { initialSearchFromUrl } from "@/lib/salesTasks";
@@ -39,6 +40,7 @@ import {
   StatusBadge,
   TabToggle,
 } from "./ClinicalShared";
+import { dublinDate } from "../../../supabase/functions/sales-tasks/logic.ts";
 
 type Tab = "due" | "not_due" | "booked" | "upcoming";
 
@@ -112,7 +114,19 @@ function StatusCell({ row }: { row: PsychiatryRow }) {
 export function PsychiatryFollowUps() {
   const { data, error, isLoading, isFetching, refetch } = useClinical();
   const { followups, unavailable, outcomesUnavailable, ready } = useFollowupsForPage();
-  const followupsByKey = useMemo(() => indexFollowups(followups ?? []), [followups]);
+  const savedFollowups = useMemo(() => indexFollowups(followups ?? []), [followups]);
+  // Only outcomes since their last appointment, and "contacted" from the day
+  // the follow-up call is due: a chat the week before isn't that call.
+  const followupsByKey = useMemo(
+    () =>
+      followupsSince(
+        data?.psychiatry.rows ?? [],
+        rowKey,
+        (row) => ({ at: row.lastAt, callFrom: row.contactOn && `${dublinDate(Date.parse(row.contactOn))}T00:00:00Z` }),
+        savedFollowups
+      ),
+    [data, savedFollowups]
+  );
 
   const [tab, setTab] = useState<Tab>("due");
   const [calendar, setCalendar] = useState("all");
@@ -266,6 +280,7 @@ export function PsychiatryFollowUps() {
                         customerKey={row.key}
                         customerName={row.name}
                         followup={followupsByKey.get(row.key)}
+                        contactedBefore={wasContactedBefore(savedFollowups.get(row.key), followupsByKey.get(row.key))}
                         unavailable={unavailable}
                         outcomesUnavailable={outcomesUnavailable}
                         acuityBooked={row.status === "booked"}

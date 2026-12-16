@@ -49,6 +49,9 @@ describe("describeActivity", () => {
 
   it("describes the other actions", () => {
     expect(describeActivity(row("customer.contacted_changed", { from: false, to: true })).summary).toBe("Marked as contacted");
+    expect(describeActivity(row("customer.contacted_changed", { from: true, to: true })).summary).toBe(
+      "Marked as contacted again"
+    );
     expect(describeActivity(row("customer.note_edited", { to: "Hello" })).detail).toBe("Hello");
     expect(describeActivity(row("sequence.closed", { reason: "Asked not to call" }))).toEqual({
       summary: "Closed the no-answer sequence",

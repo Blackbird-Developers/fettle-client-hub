@@ -2,9 +2,10 @@
 import "@/test/setupDom";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { ClinicalResponse } from "@/hooks/useAdmin";
+import { blankFollowup } from "@/lib/customerFollowups";
 import {
   type AcuityAppointment,
   DAY_MS,
@@ -19,7 +20,11 @@ import { PsychiatryFollowUps } from "./PsychiatryFollowUps";
 
 // The data hook gets a response built by the real edge-function logic from
 // fixed Acuity appointments; the Contact column has its own tests.
-const state = vi.hoisted(() => ({ data: null as unknown as ClinicalResponse, periods: undefined as unknown }));
+const state = vi.hoisted(() => ({
+  data: null as unknown as ClinicalResponse,
+  periods: undefined as unknown,
+  followups: [] as unknown[],
+}));
 
 vi.mock("@/hooks/useAdmin", () => ({
   useClinical: () => ({
@@ -29,7 +34,7 @@ vi.mock("@/hooks/useAdmin", () => ({
     isFetching: false,
     refetch: vi.fn(),
   }),
-  useFollowupsForPage: () => ({ followups: [], unavailable: null, outcomesUnavailable: null }),
+  useFollowupsForPage: () => ({ followups: state.followups, unavailable: null, outcomesUnavailable: null, ready: true }),
   useWorklistPeriods: () => ({ data: state.periods, isPending: state.periods === undefined, error: null }),
 }));
 
@@ -137,6 +142,36 @@ describe("Psychiatry page", () => {
     await pickLast30WithCompare();
     expect(tableNames()).toEqual(["Due Test"]);
     expect(screen.getByText("Psychiatry appointments").parentElement!).toHaveTextContent("+3 (+100%) vs previous period");
+  });
+});
+
+describe("contact since the appointment", () => {
+  const contacted = (name: string, daysAgo: number) => ({
+    ...blankFollowup(`email:${name.toLowerCase()}@example.com`),
+    contacted: true,
+    contacted_at: new Date(NOW - daysAgo * DAY_MS).toISOString(),
+  });
+  afterEach(() => {
+    state.followups = [];
+  });
+
+  it("counts a psychiatry call only from the day it's due", () => {
+    load([
+      appt("Early", -25, "Psychiatry Medication Appointment"),
+      appt("Called", -25, "Psychiatry Medication Appointment"),
+    ]);
+    state.followups = [contacted("Early", 20), contacted("Called", 1)];
+    renderWithTooltips(<PsychiatryFollowUps />);
+    expect(tableNames()).toEqual(["Early Test"]);
+    expect(screen.getByRole("radio", { name: "Contacted, no outcome (1)" })).toBeInTheDocument();
+  });
+
+  it("counts contact for an assessment only since the last step", () => {
+    const type = "OCD Assessment - Consultation + Screening";
+    load([appt("Old", -5, type, "Dr Byrne"), appt("New", -5, type, "Dr Byrne")]);
+    state.followups = [contacted("Old", 30), contacted("New", 1)];
+    renderWithTooltips(<AssessmentPipeline />);
+    expect(tableNames()).toEqual(["Old Test"]);
   });
 });
 

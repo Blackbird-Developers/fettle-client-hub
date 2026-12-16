@@ -24,6 +24,7 @@ import {
   FOLLOW_UP_AFTER_DAYS,
   NOT_CONTINUING_REASONS,
   contactFromKey,
+  contactedSinceDue,
   describeReasons,
   followUpLater,
   followUpTiming,
@@ -107,7 +108,12 @@ export function FollowUpsReport() {
   };
 
   const rows = followups.data ?? [];
-  const later = followUpLater(rows).map(toCustomer);
+  // Those already contacted since they fell due go last.
+  const laterRows = followUpLater(rows);
+  const later = [
+    ...laterRows.filter((row) => !contactedSinceDue(row)),
+    ...laterRows.filter(contactedSinceDue),
+  ].map(toCustomer);
   const today = localDay(new Date().toISOString());
   const notContinuingRows = rows.filter((row) => row.outcome === "not_continuing");
   const firstDay = notContinuingRows.reduce((first, row) => {
@@ -125,7 +131,8 @@ export function FollowUpsReport() {
     .map(toCustomer);
 
   const timingOf = (c: ReportCustomer) => followUpTiming(c.followup.follow_up_due!);
-  const dueNow = later.filter((c) => ["overdue", "today"].includes(timingOf(c).kind));
+  const isDue = (c: ReportCustomer) => ["overdue", "today"].includes(timingOf(c).kind);
+  const dueNow = later.filter((c) => isDue(c) && !contactedSinceDue(c.followup));
   const dueWeek = later.filter((c) => timingOf(c).kind === "soon");
 
   const shownLater = (
@@ -170,12 +177,18 @@ export function FollowUpsReport() {
     );
   }
 
+  // Once the follow-up is due, "contacted" has to be from since then: the
+  // mark from when they said "later" isn't the call back.
+  const callDue = (c: ReportCustomer) =>
+    c.followup.outcome === "follow_up_later" && c.followup.contacted && isDue(c) && !contactedSinceDue(c.followup);
+
   const actionsCell = (c: ReportCustomer) => (
     <FollowupActions
       whatsapp="continue_later"
       customerKey={c.key}
       customerName={c.name}
-      followup={c.followup}
+      followup={callDue(c) ? { ...c.followup, contacted: false, contacted_at: null } : c.followup}
+      contactedBefore={callDue(c)}
       unavailable={null}
       outcomesUnavailable={outcomesUnavailable}
       acuityBooked={c.nextSessionStatus !== null && c.nextSessionStatus !== "none"}
@@ -242,8 +255,8 @@ export function FollowUpsReport() {
                 </CardTitle>
                 <CardDescription>
                   Customers to contact again {FOLLOW_UP_AFTER_DAYS} days after they said they'd
-                  continue later, most overdue first. Recording any other outcome takes them off
-                  this list.
+                  continue later, most overdue first. Marking them as contacted takes them off "To
+                  call now"; recording any other outcome takes them off this list.
                 </CardDescription>
               </div>
               <ToggleGroup
@@ -304,9 +317,15 @@ export function FollowUpsReport() {
                           </TableCell>
                           <TableCell className="whitespace-nowrap">
                             <p>{formatDate(c.followup.follow_up_due)}</p>
-                            <p className={`text-xs font-medium ${TIMING_STYLES[timing.kind]}`}>
-                              {followUpTimingLabel(timing)}
-                            </p>
+                            {contactedSinceDue(c.followup) ? (
+                              <p className="text-xs font-medium text-green-700">
+                                Contacted {formatDate(c.followup.contacted_at)}
+                              </p>
+                            ) : (
+                              <p className={`text-xs font-medium ${TIMING_STYLES[timing.kind]}`}>
+                                {followUpTimingLabel(timing)}
+                              </p>
+                            )}
                           </TableCell>
                           <TableCell>
                             <NoteSnippet note={c.followup.note} />

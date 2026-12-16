@@ -164,6 +164,21 @@ describe("Follow-ups report", () => {
     expect(screen.queryByText("Cy Cole")).toBeNull();
   });
 
+  it("takes someone contacted since they fell due off To call now, but keeps them listed", async () => {
+    seed("email:ann@x.ie", {
+      outcome: "follow_up_later",
+      follow_up_due: day(-3),
+      customer_name: "Ann Archer",
+      contacted: true,
+      contacted_at: new Date().toISOString(),
+    });
+    const { user } = renderWith(<FollowUpsReport />);
+    expect(within(rowOf("Ann Archer")).getByText(/^Contacted \d/)).toBeInTheDocument();
+    expect(screen.getAllByRole("row").at(-1)).toBe(rowOf("Ann Archer"));
+    await user.click(screen.getByRole("radio", { name: "To call now (0)" }));
+    expect(screen.queryByText("Ann Archer")).toBeNull();
+  });
+
   it("takes a customer off the list once another outcome is recorded", async () => {
     const { user } = renderWith(<FollowUpsReport />);
     await user.click(within(rowOf("Ann Archer")).getByRole("button", { name: "More actions for Ann Archer" }));

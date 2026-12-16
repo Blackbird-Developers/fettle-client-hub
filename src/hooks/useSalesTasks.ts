@@ -10,16 +10,16 @@ import {
   todayInIreland,
 } from "@/lib/salesTasks";
 import { type DayRange, localDayBounds } from "@/lib/datePresets";
+import {
+  CONTACT_MUTATION_KEY,
+  SALES_TASKS_QUERY_KEY as TASKS_KEY,
+  reloadContactAfterSave,
+} from "@/lib/contactSync";
 
 // Data for the admin Sales Tasks page. Tasks are read straight from the
 // database (admin-only RLS); every change goes through a database function
 // that checks the admin role and logs the change for reporting.
 
-const TASKS_KEY = ["sales-tasks"];
-const FOLLOWUPS_KEY = ["customer-followups"];
-// Same keys as useAdmin, so the other admin pages pick up a No answer logged here.
-const NO_ANSWER_KEY = ["no-answer-sequences"];
-const CONTACT_HISTORY_KEY = ["customer-contact-history"];
 type DbError = { code?: string; message: string };
 
 const noRetryIfMissing = (failureCount: number, error: DbError) =>
@@ -168,12 +168,14 @@ export interface CompleteTaskInput {
   whatsapped?: boolean;
 }
 
-// A No answer is also logged as a contact attempt by the database function,
-// so the customer's no-answer sequence and follow-up summary move on too.
+// The database function also saves it to the customer's contact record:
+// Completed marks them contacted, and a No answer is logged as an attempt,
+// so their no-answer sequence moves on. The other admin pages show either.
 export function useCompleteSalesTask() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: CONTACT_MUTATION_KEY,
     mutationFn: async ({ taskId, outcome, emailed = false, whatsapped = false }: CompleteTaskInput) => {
       const { data, error } = await supabase.rpc("complete_sales_task", {
         p_task_id: taskId,
@@ -195,27 +197,22 @@ export function useCompleteSalesTask() {
     onError: (_error, _input, context) => {
       queryClient.setQueryData([...TASKS_KEY, "open"], context?.previous);
     },
-    onSettled: (_data, _error, input) => {
-      void queryClient.invalidateQueries({ queryKey: TASKS_KEY });
-      if (input.outcome === "no_answer") {
-        void queryClient.invalidateQueries({ queryKey: FOLLOWUPS_KEY });
-        void queryClient.invalidateQueries({ queryKey: NO_ANSWER_KEY });
-        void queryClient.invalidateQueries({ queryKey: CONTACT_HISTORY_KEY });
-      }
-    },
+    onSettled: () => reloadContactAfterSave(queryClient),
   });
 }
 
+// Also takes off the contacted mark that completing the task made.
 export function useReopenSalesTask() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: CONTACT_MUTATION_KEY,
     mutationFn: async (taskId: string) => {
       const { data, error } = await supabase.rpc("reopen_sales_task", { p_task_id: taskId });
       if (error) throw error;
       return data;
     },
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: TASKS_KEY }),
+    onSettled: () => reloadContactAfterSave(queryClient),
   });
 }
 
@@ -223,6 +220,7 @@ export function useSetSalesTaskDue() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: CONTACT_MUTATION_KEY,
     mutationFn: async ({ taskId, dueOn }: { taskId: string; dueOn: string }) => {
       const { data, error } = await supabase.rpc("set_sales_task_due", {
         p_task_id: taskId,
@@ -231,7 +229,7 @@ export function useSetSalesTaskDue() {
       if (error) throw error;
       return data;
     },
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: TASKS_KEY }),
+    onSettled: () => reloadContactAfterSave(queryClient),
   });
 }
 
@@ -241,6 +239,7 @@ export function useUpdateSalesTaskNote() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: CONTACT_MUTATION_KEY,
     mutationFn: async ({ taskId, note }: { taskId: string; note: string }) => {
       const { data, error } = await supabase.rpc("update_sales_task_note", {
         p_task_id: taskId,
@@ -249,6 +248,6 @@ export function useUpdateSalesTaskNote() {
       if (error) throw error;
       return data;
     },
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: FOLLOWUPS_KEY }),
+    onSettled: () => reloadContactAfterSave(queryClient),
   });
 }

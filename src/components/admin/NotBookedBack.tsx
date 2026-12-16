@@ -60,6 +60,7 @@ import {
   notBookedToSearch,
   readNotBookedSettings,
 } from "@/lib/adminNotBooked";
+import { followupsSince, wasContactedBefore } from "@/lib/contactSince";
 import { indexFollowups } from "@/lib/customerFollowups";
 
 const ALL = "all";
@@ -264,7 +265,21 @@ export function NotBookedBody({
 }) {
   const { followups, unavailable, outcomesUnavailable, ready } =
     useFollowupsForPage();
-  const byKey = useMemo(() => indexFollowups(followups ?? []), [followups]);
+  const savedByKey = useMemo(
+    () => indexFollowups(followups ?? []),
+    [followups],
+  );
+  // Only contact since the session they haven't booked after.
+  const byKey = useMemo(
+    () =>
+      followupsSince(
+        data.rows,
+        clientKey,
+        (r) => ({ at: r.sessionAt }),
+        savedByKey,
+      ),
+    [data.rows, savedByKey],
+  );
   const t = data.totals;
   const shown: NotBookedClient[] = useMemo(
     () =>
@@ -437,6 +452,10 @@ export function NotBookedBody({
                           customerKey={r.customerKey}
                           customerName={r.name}
                           followup={byKey.get(r.customerKey)}
+                          contactedBefore={wasContactedBefore(
+                            savedByKey.get(r.customerKey),
+                            byKey.get(r.customerKey),
+                          )}
                           unavailable={unavailable}
                           outcomesUnavailable={outcomesUnavailable}
                           acuityBooked={

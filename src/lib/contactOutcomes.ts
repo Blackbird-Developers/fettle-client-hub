@@ -145,6 +145,8 @@ export function applyOutcome(
   const next: CustomerFollowup = {
     ...base,
     contacted: base.contacted || reached,
+    // Dated only when the mark is new, as the database does.
+    ...(reached && !base.contacted && { contacted_at: at, contacted_by_email: author }),
     outcome: cleared ? null : input.outcome,
     outcome_at: cleared ? null : at,
     outcome_by_email: cleared ? null : author,
@@ -193,10 +195,21 @@ export function followUpLater(rows: readonly CustomerFollowup[]): CustomerFollow
     .sort((a, b) => a.follow_up_due!.localeCompare(b.follow_up_due!));
 }
 
-/** Customers to call again now: "Continue later" due today or earlier. */
+/**
+ * "Continue later" customers staff have contacted since the follow-up fell
+ * due: the call is made, so they're no longer due one.
+ */
+export function contactedSinceDue(
+  row: Pick<CustomerFollowup, "contacted" | "contacted_at" | "follow_up_due">
+): boolean {
+  if (!row.contacted || !row.contacted_at || !row.follow_up_due) return false;
+  return format(parseISO(row.contacted_at), "yyyy-MM-dd") >= row.follow_up_due;
+}
+
+/** Customers to call again now: "Continue later" due today or earlier, and not contacted since. */
 export function countFollowUpsDue(rows: readonly CustomerFollowup[], today: Date = new Date()): number {
   const todayIso = format(today, "yyyy-MM-dd");
-  return followUpLater(rows).filter((row) => row.follow_up_due! <= todayIso).length;
+  return followUpLater(rows).filter((row) => row.follow_up_due! <= todayIso && !contactedSinceDue(row)).length;
 }
 
 /**

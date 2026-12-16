@@ -11,7 +11,11 @@ vi.mock("@/hooks/useAdmin", () => ({
   useAdminNotBooked: vi.fn(),
   useFollowupsForPage: () => ({ followups: mocks.followups, unavailable: null, outcomesUnavailable: null, ready: true }),
 }));
-vi.mock("@/components/admin/FollowupActions", () => ({ FollowupActions: () => <span>actions</span> }));
+vi.mock("@/components/admin/FollowupActions", () => ({
+  FollowupActions: ({ customerName, contactedBefore }: { customerName: string; contactedBefore?: boolean }) => (
+    <span>{contactedBefore ? `${customerName} contacted before` : "actions"}</span>
+  ),
+}));
 
 afterEach(() => {
   cleanup();
@@ -55,7 +59,7 @@ describe("NotBookedBody", () => {
   });
 
   it("shows the not contacted first, with a tab per status", () => {
-    mocks.followups = [{ ...blankFollowup("email:bo@x.ie"), outcome: "follow_up_later" }];
+    mocks.followups = [{ ...blankFollowup("email:bo@x.ie"), outcome: "follow_up_later", outcome_at: "2026-12-03T10:00:00Z" }];
     render(<NotBookedBody data={data} show="not_booked" onShow={() => {}} />);
     expect(screen.getByRole("radio", { name: "Not contacted (1)" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByText("Ann Byrne")).toBeTruthy();
@@ -67,5 +71,18 @@ describe("NotBookedBody", () => {
 
     fireEvent.click(screen.getByRole("radio", { name: "Booked (0)" }));
     expect(screen.getByText('No one here is marked "Booked".')).toBeTruthy();
+  });
+
+  it("only counts contact since the session they haven't booked after", () => {
+    const contacted = (key: string, contacted_at: string) => ({ ...blankFollowup(key), contacted: true, contacted_at });
+    mocks.followups = [
+      contacted("email:ann@x.ie", "2026-11-20T10:00:00Z"),
+      contacted("email:bo@x.ie", "2026-12-03T10:00:00Z"),
+    ];
+    render(<NotBookedBody data={data} show="not_booked" onShow={() => {}} />);
+    expect(screen.getByRole("radio", { name: "Not contacted (1)" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByText("Ann Byrne contacted before")).toBeTruthy();
+    expect(screen.queryByText("Bo Ryan")).toBeNull();
+    expect(screen.getByRole("radio", { name: "Contacted, no outcome (1)" })).toBeTruthy();
   });
 });

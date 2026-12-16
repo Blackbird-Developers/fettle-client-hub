@@ -177,12 +177,15 @@ export function compareTasks<
   );
 }
 
+/** The same label as scoreLead's, so it can be taken off a client who has been contacted. */
+const NOT_CONTACTED_LABEL = "Not contacted yet";
+
 // Shared by assessment and psychiatry tasks (hot leads use scoreLead's own).
 function attemptsPart(contact: LeadContact | undefined): ScorePart {
   const attempts = contact?.attempts ?? 0;
   const points = attempts === 0 ? 15 : attempts <= 2 ? 10 : attempts <= 4 ? 5 : 0;
   return {
-    label: attempts === 0 ? "Not contacted yet" : `${attempts} attempt${attempts === 1 ? "" : "s"} since`,
+    label: attempts === 0 ? NOT_CONTACTED_LABEL : `${attempts} attempt${attempts === 1 ? "" : "s"} since`,
     points,
   };
 }
@@ -649,12 +652,16 @@ export function bundleTaskCandidates(
 
 // --- Follow-ups ------------------------------------------------------------
 
-/** customer_followups, as much as the follow-up tasks need. */
+/** customer_followups, as much as the tasks need. */
 export interface FollowupRow {
   customer_key: string;
   customer_name: string | null;
+  contacted: boolean;
+  contacted_at: string | null;
+  contacted_by_email: string | null;
   outcome: string | null;
   outcome_at: string | null;
+  outcome_by_email: string | null;
   follow_up_due: string | null;
 }
 
@@ -799,6 +806,105 @@ export function mergeCandidateSets(...sets: CandidateSet[]): CandidateSet {
   };
 }
 
+// --- Clients already contacted ---------------------------------------------
+
+/** What closed a task: staff marked the client contacted, or logged an outcome. */
+export interface ContactClosure {
+  source: "contacted" | "outcome";
+  reason: string;
+  byEmail: string | null;
+}
+
+/**
+ * Whether the client's contact record covers a task, whichever admin page it
+ * was saved on. Contact only counts since the event behind the task. A task
+ * staff moved to a later date, and a psychiatry follow-up call, only count a
+ * plain "contacted" from the day they're due, so a planned call is never lost.
+ *
+ * The database closes tasks by the same rules as soon as a contact is saved
+ * (sync_sales_tasks_with_contact, 20261216120000): change both together.
+ */
+export function contactClosure(
+  followup: FollowupRow | undefined,
+  task: { kind: SalesTaskKind; triggerAt: string; dueOn: string; originalDueOn: string; reopenedAt: string | null }
+): ContactClosure | null {
+  if (!followup) return null;
+  const since = Math.max(Date.parse(task.triggerAt), task.reopenedAt ? Date.parse(task.reopenedAt) : 0);
+
+  const outcome = closingOutcome(followup, new Date(since).toISOString());
+  if (outcome) return { source: "outcome", reason: outcome, byEmail: followup.outcome_by_email };
+
+  if (!followup.contacted || !followup.contacted_at) return null;
+  const contactedAt = Date.parse(followup.contacted_at);
+  if (contactedAt < since) return null;
+  const fromDueDate = task.kind === "psychiatry" || task.dueOn > task.originalDueOn;
+  if (fromDueDate && dublinDate(contactedAt) < task.dueOn) return null;
+  return { source: "contacted", reason: "Marked as contacted", byEmail: followup.contacted_by_email };
+}
+
+/**
+ * Takes clients who have already been contacted off the list: no new task for
+ * them, and an open one closes. Runs before arrangeCandidates, so a task that
+ * is dealt with doesn't keep the client out of a later section.
+ */
+export function settleContacted(
+  set: CandidateSet,
+  pending: readonly SavedTask[],
+  followups: ReadonlyMap<string, FollowupRow>
+): CandidateSet & { closures: Map<string, ContactClosure> } {
+  const pendingBySlot = new Map(pending.map((task) => [taskSlot(task.kind, task.customer_key), task]));
+  const resolutions: Resolutions = new Map(set.resolutions);
+  const closures = new Map<string, ContactClosure>();
+  const candidates: TaskCandidate[] = [];
+  const seen = new Set<string>();
+  const close = (slot: string, closure: ContactClosure) => {
+    resolutions.set(slot, closure.reason);
+    closures.set(slot, closure);
+  };
+
+  for (const candidate of set.candidates) {
+    const slot = taskSlot(candidate.kind, candidate.customerKey);
+    const saved = pendingBySlot.get(slot);
+    const followup = followups.get(candidate.customerKey);
+    seen.add(slot);
+    const closure = contactClosure(followup, {
+      kind: candidate.kind,
+      triggerAt: candidate.triggerAt,
+      dueOn: saved?.due_on ?? candidate.dueOn,
+      originalDueOn: saved?.original_due_on ?? candidate.dueOn,
+      reopenedAt: saved?.reopened_at ?? null,
+    });
+    if (closure) {
+      close(slot, closure);
+      continue;
+    }
+    // Contacted since, with the call planned for later: don't say they weren't.
+    const contacted =
+      followup?.contacted === true &&
+      followup.contacted_at !== null &&
+      Date.parse(followup.contacted_at) >= Date.parse(candidate.triggerAt);
+    candidates.push(
+      contacted
+        ? { ...candidate, baseParts: candidate.baseParts.filter((part) => part.label !== NOT_CONTACTED_LABEL) }
+        : candidate
+    );
+  }
+
+  // Open tasks whose client has dropped out of the source view.
+  for (const [slot, task] of pendingBySlot) {
+    if (seen.has(slot) || resolutions.has(slot)) continue;
+    const closure = contactClosure(followups.get(task.customer_key), {
+      kind: task.kind,
+      triggerAt: task.trigger_at,
+      dueOn: task.due_on,
+      originalDueOn: task.original_due_on,
+      reopenedAt: task.reopened_at,
+    });
+    if (closure) close(slot, closure);
+  }
+  return { candidates, resolutions, closures };
+}
+
 const SECTION_RANK = new Map(SECTION_ORDER.map((kind, index) => [kind, index]));
 
 /**
@@ -852,7 +958,10 @@ export interface SavedTask {
   kind: SalesTaskKind;
   status: SalesTaskStatus;
   trigger_at: string;
+  original_due_on: string;
   due_on: string;
+  /** When staff last reopened it; contact from before then doesn't count. */
+  reopened_at: string | null;
   priority: SalesPriority;
   score: number;
   carried_over_count: number;
@@ -914,6 +1023,8 @@ export interface DailyPlan {
 export interface PlanInput {
   candidates: readonly TaskCandidate[];
   resolutions: Resolutions;
+  /** Which of the resolutions are a contact by staff (settleContacted). */
+  closures?: ReadonlyMap<string, ContactClosure>;
   /** Every pending task, plus any task (any status) whose dedupe_key a candidate uses. */
   saved: readonly SavedTask[];
   now: number;
@@ -953,7 +1064,7 @@ function snapshot(candidate: TaskCandidate, score: TaskScore) {
   };
 }
 
-export function planDailyRun({ candidates, resolutions, saved, now, newId }: PlanInput): DailyPlan {
+export function planDailyRun({ candidates, resolutions, closures, saved, now, newId }: PlanInput): DailyPlan {
   const today = dublinDate(now);
   const nowIso = new Date(now).toISOString();
   const takenKeys = new Set(saved.map((task) => task.dedupe_key));
@@ -977,12 +1088,15 @@ export function planDailyRun({ candidates, resolutions, saved, now, newId }: Pla
     // The source says it's dealt with — unless a newer event (a candidate)
     // needs action again.
     if (resolution && !candidate) {
+      const contact = closures?.get(slot);
       plan.updates.push({
         id: task.id,
         patch: {
           status: "auto_closed",
           completed_at: nowIso,
           closed_reason: resolution,
+          // So undoing the contact brings the task back, and it shows who made it.
+          ...(contact && { closed_by_contact: contact.source, completed_by_email: contact.byEmail }),
           priority_at_completion: task.priority,
           score_at_completion: task.score,
           updated_at: nowIso,

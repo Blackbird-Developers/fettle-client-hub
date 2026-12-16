@@ -7,12 +7,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { blankFollowup } from "@/lib/customerFollowups";
 import { useLiveToContactCount, useUpdateFollowup } from "./useAdmin";
 
-const db = vi.hoisted(() => ({ followups: [] as unknown[], saves: [] as unknown[], isAdmin: true }));
+const db = vi.hoisted(() => ({ followups: [] as unknown[], saves: [] as unknown[], isAdmin: true, rpcError: null as { code: string } | null }));
 
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "admin-1" } }) }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
-    rpc: async () => ({ data: db.isAdmin, error: null }),
+    rpc: async (name: string, args?: unknown) => {
+      if (name !== "mark_customer_contacted") return { data: db.isAdmin, error: null };
+      if (db.rpcError) return { data: null, error: db.rpcError };
+      db.saves.push({ name, args });
+      return { data: { customer_key: "email:a@example.com", contacted: true }, error: null };
+    },
     auth: { getSession: async () => ({ data: { session: { access_token: "token" } } }) },
     from: () => ({
       select: async () => ({ data: db.followups, error: null }),
@@ -40,7 +45,7 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 beforeEach(() => {
-  Object.assign(db, { followups: [], saves: [], isAdmin: true });
+  Object.assign(db, { followups: [], saves: [], isAdmin: true, rpcError: null });
   vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => {
@@ -79,7 +84,14 @@ describe("useUpdateFollowup", () => {
     return db.saves;
   };
 
-  it("takes off an earlier session's mark first, so the new one is dated", async () => {
+  it("saves a new time when they were already marked for an earlier session", async () => {
+    expect(await save(true)).toEqual([
+      { name: "mark_customer_contacted", args: { p_customer_key: "email:a@example.com" } },
+    ]);
+  });
+
+  it("takes the old mark off first if the database update isn't applied yet", async () => {
+    db.rpcError = { code: "PGRST202" };
     expect(await save(true)).toEqual([
       { customer_key: "email:a@example.com", contacted: false },
       { customer_key: "email:a@example.com", contacted: true },
@@ -88,5 +100,22 @@ describe("useUpdateFollowup", () => {
 
   it("saves once otherwise", async () => {
     expect(await save()).toEqual([{ customer_key: "email:a@example.com", contacted: true }]);
+  });
+
+  it("reloads the sales tasks and the no-answer list too", async () => {
+    const client = new QueryClient();
+    const reloaded = vi.spyOn(client, "invalidateQueries");
+    const { result } = renderHook(() => useUpdateFollowup(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    await act(() => result.current.mutateAsync({ customerKey: "email:a@example.com", patch: { contacted: true } }));
+    expect(reloaded.mock.calls.map(([filters]) => filters?.queryKey?.[0]).sort()).toEqual([
+      "customer-contact-history",
+      "customer-followups",
+      "no-answer-sequences",
+      "sales-tasks",
+    ]);
   });
 });

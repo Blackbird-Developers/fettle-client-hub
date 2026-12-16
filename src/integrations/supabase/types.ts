@@ -802,6 +802,7 @@ export type Database = {
       sales_tasks: {
         Row: {
           carried_over_count: number
+          closed_by_contact: string | null
           closed_reason: string | null
           completed_at: string | null
           completed_by: string | null
@@ -829,6 +830,7 @@ export type Database = {
           priority_at_creation: string
           priority_reasons: Json
           reason: string
+          reopened_at: string | null
           score: number
           score_at_completion: number | null
           score_at_creation: number
@@ -840,6 +842,7 @@ export type Database = {
         }
         Insert: {
           carried_over_count?: number
+          closed_by_contact?: string | null
           closed_reason?: string | null
           completed_at?: string | null
           completed_by?: string | null
@@ -867,6 +870,7 @@ export type Database = {
           priority_at_creation?: string
           priority_reasons?: Json
           reason?: string
+          reopened_at?: string | null
           score?: number
           score_at_completion?: number | null
           score_at_creation?: number
@@ -878,6 +882,7 @@ export type Database = {
         }
         Update: {
           carried_over_count?: number
+          closed_by_contact?: string | null
           closed_reason?: string | null
           completed_at?: string | null
           completed_by?: string | null
@@ -905,6 +910,7 @@ export type Database = {
           priority_at_creation?: string
           priority_reasons?: Json
           reason?: string
+          reopened_at?: string | null
           score?: number
           score_at_completion?: number | null
           score_at_creation?: number
@@ -1224,6 +1230,10 @@ export type Database = {
       has_role: {
         Args: { check_role: string }
         Returns: boolean
+      }
+      mark_customer_contacted: {
+        Args: { p_customer_key: string; p_customer_name?: string }
+        Returns: Database["public"]["Tables"]["customer_followups"]["Row"]
       }
       record_oauth_signup: {
         Args: { p_consent: Json; p_referral_code?: string | null }

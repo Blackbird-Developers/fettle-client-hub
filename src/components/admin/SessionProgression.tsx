@@ -24,6 +24,7 @@ import { rowKey, useContactTab } from "@/hooks/useContactTab";
 import { ContactTabs } from "./ContactTabs";
 import { contactEmptyMessage } from "@/lib/contactOutcomes";
 import { headerCheckboxState, pruneSelection, toggleAllVisible, toggleSelected } from "@/lib/bulkFollowups";
+import { followupsSince, wasContactedBefore } from "@/lib/contactSince";
 import { indexFollowups, isMissingTableError } from "@/lib/customerFollowups";
 import { todayInDublin } from "@/lib/adminAnalytics";
 import { addDays, presetRange } from "@/lib/datePresets";
@@ -109,7 +110,7 @@ const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export function SessionProgression({ fromSession }: { fromSession: number }) {
   const { data, error, isLoading, isFetching, refetch } = useCustomerInsights();
   const followups = useCustomerFollowups();
-  const followupsByKey = useMemo(() => indexFollowups(followups.data ?? []), [followups.data]);
+  const savedFollowups = useMemo(() => indexFollowups(followups.data ?? []), [followups.data]);
   // Why the Actions buttons are disabled, if they are.
   const followupsUnavailable = followups.isPending
     ? "Loading follow-ups…"
@@ -155,6 +156,12 @@ export function SessionProgression({ fromSession }: { fromSession: number }) {
       return day >= dateRange.range.from && day <= dateRange.range.to;
     });
   }, [view, today, dateRange.range.from, dateRange.range.to]);
+
+  // Only contact since the session each row is about.
+  const followupsByKey = useMemo(
+    () => followupsSince(view?.rows ?? [], rowKey, (row) => ({ at: row.fromSessionAt }), savedFollowups),
+    [view, savedFollowups]
+  );
 
   const searched = useMemo(() => {
     const compare = COMPARATORS[sort.key];
@@ -412,6 +419,7 @@ export function SessionProgression({ fromSession }: { fromSession: number }) {
                         customerKey={row.key}
                         customerName={row.name}
                         followup={followupsByKey.get(row.key)}
+                        contactedBefore={wasContactedBefore(savedFollowups.get(row.key), followupsByKey.get(row.key))}
                         unavailable={followupsUnavailable}
                         outcomesUnavailable={outcomesUnavailable}
                         acuityBooked={row.nextSessionStatus !== "none"}
@@ -438,6 +446,7 @@ export function SessionProgression({ fromSession }: { fromSession: number }) {
           selectedKeys={selectedKeys}
           visibleCount={rows.length}
           followupsByKey={followupsByKey}
+          contactedBefore={(key) => wasContactedBefore(savedFollowups.get(key), followupsByKey.get(key))}
           nameByKey={nameByKey}
           phoneByKey={phoneByKey}
           source="progression"

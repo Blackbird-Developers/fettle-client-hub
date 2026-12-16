@@ -13,6 +13,7 @@ import { MetricTile } from "@/components/admin/analytics/parts";
 import { useFollowupsForPage, useLiveSessions, useReloadFollowups } from "@/hooks/useAdmin";
 import { desktopAlertsState } from "@/hooks/useChatInbox";
 import { useNow } from "@/hooks/useNow";
+import { followupSince, wasContactedBefore } from "@/lib/contactSince";
 import { indexFollowups } from "@/lib/customerFollowups";
 import {
   type LiveSession,
@@ -22,7 +23,6 @@ import {
   LIVE_STATUSES,
   durationText,
   endedRows,
-  followupForSession,
   liveStatusCounts,
   progressPercent,
   sessionLabel,
@@ -200,7 +200,7 @@ export function LiveSessionsBody({ data, now }: { data: LiveSessionsResponse; no
               <ul className="divide-y divide-border/60" aria-label="Clients whose session ended">
                 {rows.map((s) => {
                   const raw = byKey.get(s.customerKey);
-                  const followup = followupForSession(raw, s.startsAt);
+                  const followup = followupSince(raw, s.startsAt);
                   return (
                     <li
                       key={s.id}
@@ -249,7 +249,7 @@ export function LiveSessionsBody({ data, now }: { data: LiveSessionsResponse; no
                             acuityBooked={s.nextAt !== null}
                             customerPhone={s.phone}
                             whatsapp={whatsappContext(s)}
-                            contactedBefore={raw?.contacted === true && followup !== raw}
+                            contactedBefore={wasContactedBefore(raw, followup)}
                           />
                         </div>
                       </div>

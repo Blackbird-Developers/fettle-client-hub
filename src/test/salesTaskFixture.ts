@@ -41,6 +41,8 @@ export function salesTask(overrides: Partial<SalesTask> = {}): SalesTask {
     score_at_completion: null,
     seconds_to_complete: null,
     closed_reason: null,
+    closed_by_contact: null,
+    reopened_at: null,
     updated_at: "2026-10-16T05:30:00Z",
     ...overrides,
   };

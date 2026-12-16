@@ -96,8 +96,9 @@ export function FollowupActions({
   /** Which WhatsApp message to start from; worked out from `source` when not given. */
   whatsapp?: WhatsAppContext;
   /**
-   * They're marked contacted, but for an earlier session, so `followup` shows
-   * them as not contacted. Marking them again then saves a new time.
+   * They're marked contacted, but for something earlier than this page is
+   * about, so `followup` shows them as not contacted (see contactSince).
+   * Marking them again then saves a new time.
    */
   contactedBefore?: boolean;
 }) {

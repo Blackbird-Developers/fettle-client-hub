@@ -25,6 +25,7 @@ import {
   priorityFor,
   psychiatryCandidates,
   scoreTask,
+  settleContacted,
 } from "./logic.ts";
 
 const DAY = 86_400_000;
@@ -128,7 +129,9 @@ function saveInserts(plan: ReturnType<typeof planDailyRun>): SavedTask[] {
     kind: row.kind,
     status: "pending",
     trigger_at: row.trigger_at,
+    original_due_on: row.original_due_on,
     due_on: row.due_on,
+    reopened_at: null,
     priority: row.priority,
     score: row.score,
     carried_over_count: 0,
@@ -366,8 +369,12 @@ function followupRow(overrides: Partial<FollowupRow> = {}): FollowupRow {
   return {
     customer_key: "email:liam@example.com",
     customer_name: "Liam Nolan",
+    contacted: false,
+    contacted_at: null,
+    contacted_by_email: null,
     outcome: "follow_up_later",
     outcome_at: "2026-09-16T10:00:00Z",
+    outcome_by_email: null,
     follow_up_due: TODAY,
     ...overrides,
   };
@@ -577,6 +584,87 @@ describe("no-answer tasks", () => {
     expect(resolutions.get("no_answer|email:eoin@example.com")).toBe("Attempt logged; attempt 4 due 20 Oct");
     expect(resolutions.get("no_answer|email:b@example.com")).toBe("Booked");
     expect(resolutions.has("no_answer|email:c@example.com")).toBe(false);
+  });
+});
+
+describe("clients already contacted", () => {
+  const KEY = "email:liam@example.com";
+  const SESSION = "2026-10-08T10:00:00.000Z";
+  const none = { outcome: null, outcome_at: null, follow_up_due: null };
+  const contacted = (at: string) =>
+    followupRow({ ...none, contacted: true, contacted_at: at, contacted_by_email: "staff@example.com" });
+  const task = (overrides: Partial<TaskCandidate> = {}) =>
+    candidate({ kind: "progression", customerKey: KEY, triggerAt: SESSION, dueOn: "2026-10-15", ...overrides });
+  const open = (from: TaskCandidate, overrides: Partial<SavedTask> = {}): SavedTask => ({
+    ...saveInserts(planDailyRun({ candidates: [from], resolutions: new Map(), saved: [], now: NOW - DAY, newId }))[0],
+    ...overrides,
+  });
+  const settle = (candidates: TaskCandidate[], pending: SavedTask[], row: FollowupRow) =>
+    settleContacted({ candidates, resolutions: new Map() }, pending, new Map([[KEY, row]]));
+
+  it("closes the open task when staff marked them contacted since the session, and says who", () => {
+    const c = task();
+    const saved = open(c);
+    const { candidates, resolutions, closures } = settle([c], [saved], contacted("2026-10-15T15:00:00Z"));
+    expect(candidates).toEqual([]);
+    const plan = planDailyRun({ candidates, resolutions, closures, saved: [saved], now: NOW, newId });
+    expect(plan.summary).toMatchObject({ autoClosed: 1, created: 0, pending: 0 });
+    expect(plan.updates[0].patch).toMatchObject({
+      status: "auto_closed",
+      closed_reason: "Marked as contacted",
+      closed_by_contact: "contacted",
+      completed_by_email: "staff@example.com",
+    });
+  });
+
+  it("makes no task for someone contacted before the list was prepared", () => {
+    const { candidates, resolutions, closures } = settle([task()], [], contacted("2026-10-09T09:00:00Z"));
+    expect(planDailyRun({ candidates, resolutions, closures, saved: [], now: NOW, newId }).inserts).toEqual([]);
+  });
+
+  it("keeps the task when the contact was about an earlier session", () => {
+    expect(settle([task()], [], contacted("2026-10-07T09:00:00Z")).candidates).toHaveLength(1);
+  });
+
+  it("keeps a call staff moved to a later date until that day, without saying they weren't contacted", () => {
+    const c = task({ baseParts: [{ label: "Not contacted yet", points: 15 }, { label: "Grade B", points: 45 }] });
+    const later = open(c, { due_on: "2026-10-20" });
+    const kept = settle([c], [later], contacted("2026-10-15T15:00:00Z"));
+    expect(kept.candidates[0].baseParts).toEqual([{ label: "Grade B", points: 45 }]);
+    expect(settle([c], [later], contacted("2026-10-20T07:00:00Z")).candidates).toEqual([]);
+  });
+
+  it("counts contact for a psychiatry call only once it's due", () => {
+    const c = task({ kind: "psychiatry", triggerAt: "2026-09-24T10:00:00.000Z", dueOn: "2026-10-15" });
+    expect(settle([c], [], contacted("2026-10-01T09:00:00Z")).candidates).toHaveLength(1);
+    expect(settle([c], [], contacted("2026-10-15T09:00:00Z")).candidates).toEqual([]);
+  });
+
+  it("closes psychiatry and assessment tasks on an outcome, as the other kinds do", () => {
+    const row = followupRow({ outcome: "not_continuing", outcome_at: "2026-10-14T09:00:00Z", follow_up_due: null });
+    for (const kind of ["psychiatry", "assessment"] as const) {
+      const { resolutions, closures } = settle([task({ kind })], [], row);
+      expect(resolutions.get(`${kind}|${KEY}`)).toBe("Not continuing recorded by staff");
+      expect(closures.get(`${kind}|${KEY}`)?.source).toBe("outcome");
+    }
+  });
+
+  it("doesn't close a task staff reopened because of contact from before", () => {
+    const c = task();
+    const reopened = open(c, { reopened_at: "2026-10-15T16:00:00Z" });
+    expect(settle([c], [reopened], contacted("2026-10-15T15:00:00Z")).candidates).toHaveLength(1);
+    expect(settle([c], [reopened], contacted("2026-10-15T17:00:00Z")).candidates).toEqual([]);
+  });
+
+  it("closes an open task whose client has dropped out of the source", () => {
+    const { closures } = settle([], [open(task())], contacted("2026-10-15T15:00:00Z"));
+    expect(closures.get(`progression|${KEY}`)?.reason).toBe("Marked as contacted");
+  });
+
+  it("doesn't let a task that's dealt with keep them out of a later section", () => {
+    const psychiatry = task({ kind: "psychiatry", triggerAt: "2026-09-24T10:00:00.000Z", dueOn: TODAY });
+    const settled = settle([task(), psychiatry], [], contacted("2026-10-15T15:00:00Z"));
+    expect(arrangeCandidates(settled, new Set()).candidates.map((c) => c.kind)).toEqual(["psychiatry"]);
   });
 });
 

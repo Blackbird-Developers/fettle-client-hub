@@ -22,6 +22,7 @@ vi.mock("@/components/admin/SalesTasks", () => ({ SalesTasks: () => <p>Sales tas
 vi.mock("@/components/admin/AdminNotificationsBell", () => ({ AdminNotificationsBell: () => null }));
 // Opens a Realtime connection; not what this test is about.
 vi.mock("@/components/admin/inbox/ChatAlerts", () => ({ ChatAlerts: () => null }));
+vi.mock("@/hooks/useContactSync", () => ({ useContactSync: () => undefined }));
 // Polls the live sessions; tested with the page itself.
 vi.mock("@/components/admin/LiveSessionAlerts", () => ({ LiveSessionAlerts: () => null }));
 

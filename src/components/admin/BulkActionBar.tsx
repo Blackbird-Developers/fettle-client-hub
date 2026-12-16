@@ -77,6 +77,7 @@ export function BulkActionBar({
   selectedKeys,
   visibleCount,
   followupsByKey,
+  contactedBefore,
   nameByKey,
   unavailable,
   outcomesUnavailable,
@@ -89,6 +90,8 @@ export function BulkActionBar({
   selectedKeys: string[];
   visibleCount: number;
   followupsByKey: Map<string, CustomerFollowup>;
+  /** Marked contacted, but for something earlier than this page is about (see FollowupActions). */
+  contactedBefore?: (key: string) => boolean;
   nameByKey: Map<string, string | null>;
   unavailable: string | null;
   outcomesUnavailable: string | null;
@@ -153,7 +156,7 @@ export function BulkActionBar({
       toast({ title: `All ${customersLabel(count)} are already marked as contacted` });
       return;
     }
-    void runBulk(notContactedKeys, { kind: "contacted", contacted: true }, "Marked as contacted:");
+    void runBulk(notContactedKeys, { kind: "contacted", contacted: true, again: contactedBefore }, "Marked as contacted:");
   };
 
   const markNotContacted = () => {

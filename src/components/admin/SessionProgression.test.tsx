@@ -209,7 +209,17 @@ vi.mock("@/integrations/supabase/client", async () => {
 
   return {
     supabase: {
-      rpc: async () => ({ data: true, error: null }),
+      rpc: async (name: string, args?: { p_customer_key: string }) => {
+        if (name !== "mark_customer_contacted") return { data: true, error: null };
+        const key = args!.p_customer_key;
+        db.rows.set(key, {
+          ...(db.rows.get(key) ?? blank(key)),
+          contacted: true,
+          contacted_at: "2026-10-08T10:00:00Z",
+          contacted_by_email: "ben@fettle.ie",
+        });
+        return { data: db.rows.get(key), error: null };
+      },
       from: (table: string) => new Query(table),
       auth: { getSession: async () => ({ data: { session: null } }) },
     },
@@ -264,6 +274,9 @@ function followup(name: string, overrides: Partial<CustomerFollowup> = {}) {
   db.rows.set(keyOf(name), {
     ...blankFollowup(keyOf(name)),
     updated_at: "2026-10-07T09:00:00Z",
+    // After the session on 1 Oct, as the database dates them.
+    ...(overrides.contacted && { contacted_at: "2026-10-07T09:00:00Z" }),
+    ...(overrides.outcome && { outcome_at: "2026-10-07T09:00:00Z" }),
     ...overrides,
   });
 }
@@ -464,6 +477,27 @@ describe("bulk contacted status", () => {
     expect(db.rows.get(keyOf("Bo Byrne"))?.contacted_by_email).toBe("alex@fettle.ie");
     expect(within(tableRow("Ann Archer")).getByText("Contacted")).toBeInTheDocument();
     expect(within(tableRow("Di Doyle")).getByText("Not contacted")).toBeInTheDocument();
+  });
+
+  it("shows someone contacted before this session as not contacted, and dates it when marked again", async () => {
+    followup("Ann Archer", {
+      contacted: true,
+      contacted_at: "2026-09-20T10:00:00Z",
+      contacted_by_email: "alex@fettle.ie",
+      outcome: "no_answer",
+      outcome_at: "2026-09-19T10:00:00Z",
+    });
+    const { user } = renderPage();
+    expect(contactTab(/^Not contacted \(4\)/)).toHaveAttribute("aria-checked", "true");
+    await user.click(rowCheckbox("Ann Archer"));
+    await bulkMenu(user, /Mark contacted/);
+
+    expect(await screen.findByText("Marked as contacted: 1 customer")).toBeInTheDocument();
+    expect(db.rows.get(keyOf("Ann Archer"))).toMatchObject({
+      contacted_at: "2026-10-08T10:00:00Z",
+      contacted_by_email: "ben@fettle.ie",
+    });
+    expect(within(tableRow("Ann Archer")).getByText("Contacted")).toBeInTheDocument();
   });
 
   it("asks before marking customers as not contacted", async () => {

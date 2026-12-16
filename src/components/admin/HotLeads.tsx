@@ -24,7 +24,8 @@ import {
   useRecentContactAttempts,
 } from "@/hooks/useAdmin";
 import { headerCheckboxState, pruneSelection, toggleAllVisible, toggleSelected } from "@/lib/bulkFollowups";
-import { type CustomerFollowup, indexFollowups, isMissingTableError } from "@/lib/customerFollowups";
+import { followupsSince, wasContactedBefore } from "@/lib/contactSince";
+import { indexFollowups, isMissingTableError } from "@/lib/customerFollowups";
 import { useContactTab } from "@/hooks/useContactTab";
 import { daysAgoLabel, formatDate, formatDateTime, matchesSearch } from "@/lib/customerInsights";
 import { initialSearchFromUrl } from "@/lib/salesTasks";
@@ -249,21 +250,10 @@ export function HotLeads() {
 
   // Contact status for this lead: anything recorded before the lead was
   // about an earlier enquiry, so it doesn't count here.
-  const leadFollowups = useMemo(() => {
-    const map = new Map<string, CustomerFollowup>();
-    for (const lead of scored) {
-      const followup = followupsByKey.get(lead.row.key);
-      if (!followup) continue;
-      const since = Date.parse(lead.row.leadAt);
-      const before = (at: string | null) => at !== null && Date.parse(at) < since;
-      map.set(lead.row.key, {
-        ...followup,
-        outcome: before(followup.outcome_at) ? null : followup.outcome,
-        contacted: followup.contacted && !before(followup.contacted_at),
-      });
-    }
-    return map;
-  }, [scored, followupsByKey]);
+  const leadFollowups = useMemo(
+    () => followupsSince(scored, leadKey, (lead) => ({ at: lead.row.leadAt }), followupsByKey),
+    [scored, followupsByKey]
+  );
   // Contact tabs on the lists staff work through.
   const contactable = tab === "open" || tab === "call_rebooked";
   const contact = useContactTab(tabLeads, leadKey, leadFollowups, !followups.isPending);
@@ -527,7 +517,8 @@ export function HotLeads() {
                       <FollowupActions
                         customerKey={row.key}
                         customerName={row.name}
-                        followup={followupsByKey.get(row.key)}
+                        followup={leadFollowups.get(row.key)}
+                        contactedBefore={wasContactedBefore(followupsByKey.get(row.key), leadFollowups.get(row.key))}
                         unavailable={followupsUnavailable}
                         outcomesUnavailable={outcomesUnavailable}
                         acuityBooked={row.status === "converted"}
@@ -553,7 +544,8 @@ export function HotLeads() {
         <BulkActionBar
           selectedKeys={selectedKeys}
           visibleCount={leads.length}
-          followupsByKey={followupsByKey}
+          followupsByKey={leadFollowups}
+          contactedBefore={(key) => wasContactedBefore(followupsByKey.get(key), leadFollowups.get(key))}
           nameByKey={nameByKey}
           phoneByKey={phoneByKey}
           source="hot_lead"

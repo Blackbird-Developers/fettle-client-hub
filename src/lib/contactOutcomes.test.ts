@@ -4,6 +4,7 @@ import {
   applyOutcome,
   attemptInsert,
   contactFromKey,
+  contactedSinceDue,
   countFollowUpsDue,
   describeReasons,
   followUpDueDate,
@@ -181,6 +182,17 @@ describe("follow-up timing", () => {
       "email:a@x.ie",
     ]);
     expect(countFollowUpsDue(rows, NOW)).toBe(2);
+  });
+
+  it("doesn't count one contacted since it fell due", () => {
+    const due = { outcome: "follow_up_later", follow_up_due: "2026-10-05", contacted: true };
+    const rows = [
+      // Contacted when they said "later", not since.
+      followup("email:a@x.ie", { ...due, contacted_at: "2026-09-05T10:00:00Z" }),
+      followup("email:b@x.ie", { ...due, contacted_at: "2026-10-05T10:00:00Z" }),
+    ];
+    expect(rows.map(contactedSinceDue)).toEqual([false, true]);
+    expect(countFollowUpsDue(rows, NOW)).toBe(1);
   });
 });
 

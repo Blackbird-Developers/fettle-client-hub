@@ -68,6 +68,7 @@ import {
   planDailyRun,
   progressionTaskCandidates,
   psychiatryCandidates,
+  settleContacted,
 } from "./logic.ts";
 
 const corsHeaders = {
@@ -93,7 +94,7 @@ const ATTEMPTS_DAYS = LOOKBACK_DAYS + 30;
 /** A run still "running" after this long is treated as crashed. */
 const STALE_RUN_MS = 10 * 60_000;
 const SAVED_COLUMNS =
-  "id, dedupe_key, customer_key, kind, status, trigger_at, due_on, priority, score, carried_over_count, last_carried_on, created_on";
+  "id, dedupe_key, customer_key, kind, status, trigger_at, original_due_on, due_on, reopened_at, priority, score, carried_over_count, last_carried_on, created_on";
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -251,7 +252,9 @@ serve(async (req) => {
           db
             .from("customer_followups")
             // Every row: one whose outcome was cleared closes its follow-up task.
-            .select("customer_key, customer_name, outcome, outcome_at, follow_up_due")
+            .select(
+              "customer_key, customer_name, contacted, contacted_at, contacted_by_email, outcome, outcome_at, outcome_by_email, follow_up_due"
+            )
             .order("customer_key")
             .range(from, to),
         "follow-ups"
@@ -332,8 +335,12 @@ serve(async (req) => {
     const inNoAnswerSequence = new Set(
       sequences.filter((row) => row.status === "active").map((row) => row.customer_key)
     );
-    // Each customer once, in their first section; hot leads only Courtney's.
-    const { candidates, resolutions } = arrangeCandidates(
+    const pending = await readAll<SavedTask>(
+      (from, to) => db.from("sales_tasks").select(SAVED_COLUMNS).eq("status", "pending").order("id").range(from, to),
+      "pending tasks"
+    );
+    // Clients staff have already contacted, on any admin page, come off first.
+    const settled = settleContacted(
       mergeCandidateSets(
         progressionTaskCandidates(stages, attempts, followups, now),
         bundleTaskCandidates(bundleRows, attempts, followups, now),
@@ -343,15 +350,14 @@ serve(async (req) => {
         psychiatryCandidates(buildPsychiatryView(customers, now).rows, attempts, now),
         assessmentCandidates(buildAssessmentView(customers, now).rows, attempts, now)
       ),
-      inNoAnswerSequence
+      pending,
+      followups
     );
+    // Each customer once, in their first section; hot leads only Courtney's.
+    const { candidates, resolutions } = arrangeCandidates(settled, inNoAnswerSequence);
 
     // 5. Saved tasks: every pending one, plus any that already used a
     //    candidate's event (so finished tasks aren't recreated).
-    const pending = await readAll<SavedTask>(
-      (from, to) => db.from("sales_tasks").select(SAVED_COLUMNS).eq("status", "pending").order("id").range(from, to),
-      "pending tasks"
-    );
     const byId = new Map(pending.map((task) => [task.id, task]));
     for (const keys of chunk(candidateKeys(candidates), 100)) {
       const { data, error } = await db.from("sales_tasks").select(SAVED_COLUMNS).in("dedupe_key", keys);
@@ -363,6 +369,7 @@ serve(async (req) => {
     const plan = planDailyRun({
       candidates,
       resolutions,
+      closures: settled.closures,
       saved: [...byId.values()],
       now,
       newId: () => crypto.randomUUID(),
