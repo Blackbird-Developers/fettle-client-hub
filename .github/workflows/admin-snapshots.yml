@@ -8,6 +8,10 @@
 #
 # The acuity-appointments job then updates the acuity_appointments copy that
 # the admin Overview analytics read from (see sync-acuity-appointments.mjs).
+# GitHub runs this schedule late or not at all, so pg_cron also runs that
+# copy's quick "refresh" step every 30 minutes through the day
+# (supabase/migrations/20261217150000_schedule_acuity_copy_refresh.sql);
+# the history, "who booked it" and booking-source steps stay here.
 name: Admin snapshots
 
 on:
