@@ -15,6 +15,7 @@ import { HotLeads } from "@/components/admin/HotLeads";
 import { ChatAlerts } from "@/components/admin/inbox/ChatAlerts";
 import { Inbox } from "@/components/admin/inbox/Inbox";
 import { HubEmails } from "@/components/admin/HubEmails";
+import { EmailDeliveryCheck } from "@/components/admin/EmailDeliveryCheck";
 import { LiveSessionAlerts } from "@/components/admin/LiveSessionAlerts";
 import { LiveSessions } from "@/components/admin/LiveSessions";
 import { KlaviyoPerformance } from "@/components/admin/KlaviyoPerformance";
@@ -62,6 +63,8 @@ const SECTION_CONTENT: Record<AdminSectionId, (props: { subsectionId?: string })
   email: ({ subsectionId }) =>
     subsectionId === "hub" ? (
       <HubEmails />
+    ) : subsectionId === "delivery" ? (
+      <EmailDeliveryCheck />
     ) : (
       <KlaviyoPerformance page={subsectionId === "campaigns" ? "campaigns" : "flows"} />
     ),

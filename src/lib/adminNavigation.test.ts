@@ -36,10 +36,11 @@ describe("progression navigation", () => {
     expect(ADMIN_SECTIONS.filter((s) => s.children).map((s) => s.id)).toEqual(["churn", "email", "progression"]);
   });
 
-  it("opens Email on Hub emails, with Klaviyo flows and campaigns beside it", () => {
+  it("opens Email on Hub emails, with the delivery check and Klaviyo flows and campaigns beside it", () => {
     expect(resolveAdminRoute("email", undefined)).toEqual({ redirect: "/admin/email/hub" });
     expect(ADMIN_SECTIONS.find((s) => s.id === "email")?.children?.map((c) => [c.id, c.name])).toEqual([
       ["hub", "Hub emails"],
+      ["delivery", "Delivery check"],
       ["flows", "Klaviyo flows"],
       ["campaigns", "Klaviyo campaigns"],
     ]);

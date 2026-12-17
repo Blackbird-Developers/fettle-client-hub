@@ -149,6 +149,7 @@ describe("hub email tracking", () => {
     const allowed = new Set([
       "portal-adoption-emails",
       "unpaid-session-reminders", // its [TEST] template send only
+      "email-delivery-check", // its test email to Resend's test inbox, and staff alerts
       "send-booking-confirmation",
       "send-package-confirmation",
       "send-monthly-credit-summary",
