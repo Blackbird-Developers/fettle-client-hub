@@ -1,7 +1,7 @@
 // The delivery check's two emails. Neither goes to a client:
 //   - the test email goes to Resend's test inbox (delivered@resend.dev),
 //     which accepts it and reports it delivered without anyone receiving it
-//   - the alert goes to the staff addresses in ALERT_TO when a check fails
+//   - the alert goes to DEFAULT_ALERT_TO (logic.ts) when a scheduled check fails
 // Pure: no Deno or network imports.
 
 import { buttonBlock, emailLayout, escapeHtml, signOff, textBlock } from "../_shared/emailLayout.ts";

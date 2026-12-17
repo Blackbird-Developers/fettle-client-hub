@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useEmailDeliveryChecks, useRunDeliveryCheck } from "@/hooks/useEmailDeliveryCheck";
 import {
+  ALERT_RECIPIENTS,
   CHECK_LABELS,
   type CheckResult,
   type CheckStatus,
@@ -29,6 +30,7 @@ const dublin = new Intl.DateTimeFormat("en-IE", {
   minute: "2-digit",
 });
 const when = (iso: string) => dublin.format(new Date(iso));
+const ALERT_LIST = ALERT_RECIPIENTS.join(" and ");
 
 const STATUS_STYLE: Record<CheckStatus, { icon: typeof CheckCircle2; text: string; bg: string }> = {
   pass: { icon: CheckCircle2, text: "text-emerald-700", bg: "bg-emerald-50 border-emerald-200" },
@@ -173,7 +175,8 @@ export function EmailDeliveryCheck() {
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
         Every morning at 10:30 UTC the hub checks that the emails it sent in the last 24 hours were delivered, that its
-        email jobs ran, and that Resend is sending. Klaviyo and Acuity send their own emails, which this doesn't cover.
+        email jobs ran, and that Resend is sending. If it finds a problem, it emails {ALERT_LIST}. Klaviyo and Acuity send
+        their own emails, which this doesn't cover.
       </p>
 
       {run.isError && (

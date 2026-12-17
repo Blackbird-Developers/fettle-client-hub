@@ -7,6 +7,7 @@ import {
   checkTestSend,
   cronFiresBetween,
   cronMatches,
+  DEFAULT_ALERT_TO,
   EMAIL_JOBS,
   inviteType,
   needsLookup,
@@ -279,6 +280,10 @@ describe("sendsWindow", () => {
 });
 
 describe("alertRecipients", () => {
+  it("sends alerts to Art by default", () => {
+    expect(alertRecipients(DEFAULT_ALERT_TO.join(","))).toEqual(["art@blackbird.marketing"]);
+  });
+
   it("keeps valid addresses only", () => {
     expect(alertRecipients(undefined)).toEqual([]);
     expect(alertRecipients("")).toEqual([]);

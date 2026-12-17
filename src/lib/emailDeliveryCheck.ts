@@ -4,6 +4,7 @@
 
 import {
   CHECK_ORDER,
+  DEFAULT_ALERT_TO,
   type CheckId,
   type CheckProblem,
   type CheckResult,
@@ -13,6 +14,9 @@ import {
 import { findHubEmail } from "./hubEmails";
 
 export type { CheckId, CheckProblem, CheckResult, CheckStatus };
+
+/** Who the check emails when a scheduled run finds a problem. */
+export const ALERT_RECIPIENTS: readonly string[] = DEFAULT_ALERT_TO;
 
 export interface DeliveryCheckRun {
   id: string;
