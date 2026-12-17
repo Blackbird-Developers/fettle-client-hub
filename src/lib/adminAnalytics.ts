@@ -34,10 +34,12 @@ import {
   COMPARE_PRESETS,
   type ComparePresetId,
   type DatePresetId,
+  type DateRangeValue,
   clampToMin,
   compareRange as comparePresetRange,
   presetRange as presetDays,
 } from "./datePresets";
+import type { DatePickerLimits } from "./adminSharedDates";
 
 // ---------------------------------------------------------------------------
 // Responses
@@ -280,17 +282,24 @@ function setFilters(search: URLSearchParams, filters: SessionFilters) {
   if (filters.calendarId !== null) search.set("calendar", String(filters.calendarId));
 }
 
-/** The URL query for the settings, leaving out defaults. */
-export function boardSettingsToSearch(settings: BoardSettings): URLSearchParams {
-  const search = new URLSearchParams();
-  if (settings.board !== "progression") search.set("board", settings.board);
-  if (settings.preset !== DEFAULT_PRESET) search.set("range", settings.preset);
-  if (settings.preset === "custom") {
-    search.set("from", settings.range.from);
-    search.set("to", settings.range.to);
+/** The URL keys that hold the dates and comparison. */
+export const BOARD_DATE_KEYS = ["range", "from", "to", "compare", "cfrom", "cto"] as const;
+
+/** Comparisons can reach back before TRACKING_START: the copy holds every appointment. */
+export const BOARD_COMPARE_MIN = "2010-01-01";
+
+/** What the Overview's and Churn's date pickers allow, for the shared report dates. */
+export function boardDateLimits(today: string): DatePickerLimits {
+  return { today, min: TRACKING_START, presets: OVERVIEW_PRESETS, clampPresets: true };
+}
+
+/** Writes the dates and comparison as URL keys, leaving out defaults. */
+function setDateSearch(search: URLSearchParams, { preset, range, compare }: Pick<BoardSettings, "preset" | "range" | "compare">) {
+  if (preset !== DEFAULT_PRESET) search.set("range", preset);
+  if (preset === "custom") {
+    search.set("from", range.from);
+    search.set("to", range.to);
   }
-  if (settings.groupByChosen) search.set("group", settings.groupBy);
-  const { compare } = settings;
   if (!compare) search.set("compare", "off");
   else if (compare.preset === "previousYear") search.set("compare", "year");
   else if (compare.preset !== DEFAULT_COMPARE_PRESET) search.set("compare", compare.preset);
@@ -298,6 +307,25 @@ export function boardSettingsToSearch(settings: BoardSettings): URLSearchParams 
     search.set("cfrom", compare.range.from);
     search.set("cto", compare.range.to);
   }
+}
+
+/**
+ * The URL with the report pages' shared dates filled in, when it has no dates
+ * of its own. Dates in the URL (a shared link) win.
+ */
+export function withSharedDates(search: URLSearchParams, shared: DateRangeValue | null): URLSearchParams {
+  if (!shared || BOARD_DATE_KEYS.some((key) => search.has(key))) return search;
+  const next = new URLSearchParams(search);
+  setDateSearch(next, shared);
+  return next;
+}
+
+/** The URL query for the settings, leaving out defaults. */
+export function boardSettingsToSearch(settings: BoardSettings): URLSearchParams {
+  const search = new URLSearchParams();
+  if (settings.board !== "progression") search.set("board", settings.board);
+  setDateSearch(search, settings);
+  if (settings.groupByChosen) search.set("group", settings.groupBy);
   if (settings.windowDays !== DEFAULT_CONVERSION_WINDOW) search.set("window", String(settings.windowDays));
   if (settings.basis !== "session") search.set("basis", settings.basis);
   if (settings.returning !== "all") search.set("returning", settings.returning);

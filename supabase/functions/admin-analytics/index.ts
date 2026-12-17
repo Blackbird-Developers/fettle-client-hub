@@ -279,7 +279,7 @@ serve(async (req) => {
 
     const search = new URL(req.url).searchParams;
 
-    // Comparison figures for the operational Session Nâ€“N+1 Progression pages.
+    // Comparison figures for the operational Session N–N+1 Progression pages.
     // These use the saved full history, so comparing with last year never
     // expands the live Acuity request made by admin-customer-insights.
     if (search.get("action") === "progression-period") {

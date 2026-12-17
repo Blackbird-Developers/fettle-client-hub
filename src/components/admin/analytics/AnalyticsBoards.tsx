@@ -16,7 +16,9 @@ import {
   type BoardSettings,
   BOARDS,
   CATEGORY_LABELS,
+  BOARD_COMPARE_MIN,
   OVERVIEW_PRESETS,
+  boardDateLimits,
   comparisonLabel,
   describeFilters,
   analyticsQuery,
@@ -25,7 +27,9 @@ import {
   formatRange,
   readBoardSettings,
   todayInDublin,
+  withSharedDates,
 } from "@/lib/adminAnalytics";
+import { useSharedAdminDates } from "@/hooks/useSharedAdminDates";
 import {
   type SessionCategory,
   SESSION_CATEGORIES,
@@ -56,8 +60,6 @@ const SETTINGS_KEYS = [
   "calendar",
 ];
 const ALL = "all";
-/** Comparisons can reach back before TRACKING_START: the copy holds every appointment. */
-const COMPARE_MIN = "2010-01-01";
 
 function formatUpdated(iso: string): string {
   return new Date(iso).toLocaleString("en-IE", {
@@ -89,7 +91,12 @@ function BoardsSkeleton() {
 export function AnalyticsBoards() {
   const [searchParams, setSearchParams] = useSearchParams();
   const today = todayInDublin();
-  const settings = useMemo(() => readBoardSettings(searchParams, today), [searchParams, today]);
+  // With no dates in the URL, the dates last picked on a report page.
+  const [sharedDates, shareDates] = useSharedAdminDates(boardDateLimits(today));
+  const settings = useMemo(
+    () => readBoardSettings(withSharedDates(searchParams, sharedDates), today),
+    [searchParams, sharedDates, today]
+  );
   // The funnel tab has its own data and filters; only the date range is shared.
   const isFunnel = settings.board === "funnel";
   // The marketing tab has its own data too, and shares the range, grouping
@@ -144,10 +151,13 @@ export function AnalyticsBoards() {
             <DateRangePicker
               id="analytics-dates"
               value={pickerValue}
-              onChange={(value) => update({ preset: value.preset, range: value.range, compare: value.compare })}
+              onChange={(value) => {
+                shareDates(value);
+                update({ preset: value.preset, range: value.range, compare: value.compare });
+              }}
               today={today}
               min={TRACKING_START}
-              compareMin={COMPARE_MIN}
+              compareMin={BOARD_COMPARE_MIN}
               presets={OVERVIEW_PRESETS}
               clampPresets
             />
