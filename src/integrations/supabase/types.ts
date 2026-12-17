@@ -352,6 +352,39 @@ export type Database = {
         }
         Relationships: []
       }
+      email_delivery_checks: {
+        Row: {
+          alerted: boolean
+          checks: Json
+          id: string
+          ran_at: string
+          status: string
+          trigger: string
+          window_from: string
+          window_to: string
+        }
+        Insert: {
+          alerted?: boolean
+          checks: Json
+          id?: string
+          ran_at?: string
+          status: string
+          trigger: string
+          window_from: string
+          window_to: string
+        }
+        Update: {
+          alerted?: boolean
+          checks?: Json
+          id?: string
+          ran_at?: string
+          status?: string
+          trigger?: string
+          window_from?: string
+          window_to?: string
+        }
+        Relationships: []
+      }
       email_sends: {
         Row: {
           bounced_at: string | null

@@ -222,3 +222,8 @@ verify_jwt = false
 # random token in the email's link is the key.
 [functions.checkin-response]
 verify_jwt = false
+
+# Daily email delivery check: invoked by pg_cron at 10:30 UTC (x-cron-secret
+# or the service-role key), or by an admin's "Run check now".
+[functions.email-delivery-check]
+verify_jwt = false

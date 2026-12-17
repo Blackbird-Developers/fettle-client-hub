@@ -132,6 +132,13 @@ const EMAIL_SUBSECTIONS: AdminSubsection[] = [
       "Every email the hub sends itself: who gets it, how it does (opens, clicks and what people did after) and what it says, shown with made-up sample data.",
   },
   {
+    id: "delivery",
+    name: "Delivery check",
+    href: "/admin/email/delivery",
+    description:
+      "A check every morning that the hub's emails were delivered, the email jobs ran and Resend is sending. Run it again any time.",
+  },
+  {
     id: "flows",
     name: "Klaviyo flows",
     href: "/admin/email/flows",
