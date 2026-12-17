@@ -1,6 +1,9 @@
 // admin-hub-emails — staff only. POST { action: "import" } brings Resend's
 // last 30 days of sent hub emails into hub_email_sends (see logic.ts), so
 // Admin > Email > Hub emails has figures from before sends were recorded.
+// POST { action: "switches" } says which emails' on/off settings are on
+// (switches.ts), as true or false only, so the page shows each email's real
+// state.
 //
 // Safe to run again: emails already recorded are left as they are. It works
 // through Resend's list for up to TIME_BUDGET_MS; if there's more, the answer
@@ -14,6 +17,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import { getCaller, unauthorized } from "../_shared/auth.ts";
 import { emptyTally, IMPORT_DAYS, type ResendListedEmail, rowsFromPage } from "./logic.ts";
+import { readEmailSwitches } from "./switches.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -79,6 +83,10 @@ serve(async (req) => {
     if (roleError || !isAdmin) return json({ error: "Forbidden: Admin access required" }, 403);
 
     const body = await req.json().catch(() => null);
+    if (body?.action === "switches") {
+      // Which emails' on/off settings are on: true or false only, never a value.
+      return json({ switches: readEmailSwitches((name) => Deno.env.get(name)) });
+    }
     if (body?.action !== "import") return json({ error: "Unknown action" }, 400);
     const after = typeof body.after === "string" && /^[A-Za-z0-9-]{1,100}$/.test(body.after) ? body.after : null;
 
