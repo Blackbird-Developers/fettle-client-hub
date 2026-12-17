@@ -23,6 +23,8 @@ export const ACTIVITY_ACTIONS = [
   { id: "sequence.closed", label: "No-answer sequence closed" },
   { id: "sequence.restarted", label: "No-answer sequence restarted" },
   { id: "feedback.status_changed", label: "Feedback status changed" },
+  { id: "review.status_changed", label: "Review status changed" },
+  { id: "review.client_viewed", label: "Review client shown" },
   { id: "team.admin_added", label: "Admin added" },
   { id: "team.admin_removed", label: "Admin removed" },
 ] as const;
@@ -179,6 +181,17 @@ export function describeActivity(row: { action: string; details: unknown }): Act
       const from = d.from ? FEEDBACK_STATUS_LABELS[String(d.from)] ?? String(d.from) : null;
       return { summary: `Marked feedback as ${to}${from ? ` (was ${from})` : ""}`, detail: null };
     }
+    // Reviews are logged with the therapist, never the client.
+    case "review.status_changed": {
+      const to = FEEDBACK_STATUS_LABELS[String(d.to)] ?? String(d.to ?? "");
+      const from = d.from ? FEEDBACK_STATUS_LABELS[String(d.from)] ?? String(d.from) : null;
+      return {
+        summary: `Marked a review of ${text(d.therapist) ?? "a therapist"} as ${to}${from ? ` (was ${from})` : ""}`,
+        detail: null,
+      };
+    }
+    case "review.client_viewed":
+      return { summary: `Looked up who wrote a review of ${text(d.therapist) ?? "a therapist"}`, detail: null };
     case "team.admin_added":
       return { summary: `Gave admin access to ${text(d.email) ?? "a user"}`, detail: null };
     case "team.admin_removed":

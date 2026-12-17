@@ -25,6 +25,7 @@ import {
   useNewFeedbackCount,
   useNoAnswerDueCount,
 } from "@/hooks/useAdmin";
+import { useNewTherapistReviewCount } from "@/hooks/useAdminTherapistReviews";
 import {
   ADMIN_NAV_GROUPS,
   ADMIN_NAV_TOP,
@@ -224,6 +225,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const followUpsDue = useFollowUpsDueCount();
   const noAnswerDue = useNoAnswerDueCount();
   const newFeedback = useNewFeedbackCount();
+  const newReviews = useNewTherapistReviewCount();
   const salesTasksDue = useSalesTasksDueCount();
   const unreadChats = useChatUnreadCount();
   const liveToContact = useLiveToContactCount();
@@ -239,7 +241,8 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
   // Clients to contact after a session that ended in the last day; live chats
   // with an unread visitor message; Sales tasks, Follow-ups and
-  // No answer attempts due today or earlier; unread feedback.
+  // No answer attempts due today or earlier; unread feedback and
+  // therapist reviews.
   const adminBadges: AdminBadges = {
     live: liveToContact,
     inbox: unreadChats,
@@ -247,6 +250,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
     followups: followUpsDue,
     "no-answer": noAnswerDue,
     feedback: newFeedback,
+    reviews: newReviews,
   };
 
   const navigation = user ? authenticatedNavigation : publicNavigation;

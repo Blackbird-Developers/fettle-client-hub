@@ -22,6 +22,7 @@ import {
   ReceiptEuro,
   Repeat,
   Settings,
+  Star,
   Stethoscope,
   CalendarX,
   UserMinus,
@@ -56,6 +57,7 @@ export type AdminSectionId =
   | "progression"
   | "followups"
   | "feedback"
+  | "reviews"
   | "activity"
   | "team"
   | "therapist-access"
@@ -311,6 +313,13 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     description: "Feedback clients have sent from the hub, by category, with a status for each.",
   },
   {
+    id: "reviews",
+    name: "Reviews",
+    href: "/admin/reviews",
+    icon: Star,
+    description: "What clients said about their therapist after a session. Therapists don't see these.",
+  },
+  {
     id: "activity",
     name: "Activity log",
     href: "/admin/activity",
@@ -408,7 +417,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     id: "admin",
     name: "Admin",
     icon: Settings,
-    sectionIds: ["receipts", "feedback", "therapist-pay", "team", "therapist-access", "activity"],
+    sectionIds: ["receipts", "feedback", "reviews", "therapist-pay", "team", "therapist-access", "activity"],
   },
 ];
 

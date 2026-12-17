@@ -26,6 +26,7 @@ import { PsychiatryFollowUps } from "@/components/admin/PsychiatryFollowUps";
 import { SalesTasks } from "@/components/admin/SalesTasks";
 import { SessionProgression } from "@/components/admin/SessionProgression";
 import { TherapistPay } from "@/components/admin/TherapistPay";
+import { TherapistReviews } from "@/components/admin/TherapistReviews";
 import { TherapistStats } from "@/components/admin/TherapistStats";
 import { NotBookedBack } from "@/components/admin/NotBookedBack";
 import { MemberInsurance } from "@/components/admin/MemberInsurance";
@@ -75,6 +76,7 @@ const SECTION_CONTENT: Record<AdminSectionId, (props: { subsectionId?: string })
   ),
   followups: FollowUpsReport,
   feedback: Feedback,
+  reviews: TherapistReviews,
   activity: ActivityLog,
   team: AdminInvite,
   "therapist-access": TherapistAccess,

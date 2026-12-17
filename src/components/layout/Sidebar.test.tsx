@@ -8,7 +8,7 @@ import { Sidebar } from "./Sidebar";
 
 const state = vi.hoisted(() => ({
   isAdmin: true,
-  counts: { live: 0, chats: 0, sales: 0, followUps: 0, noAnswer: 0, feedback: 0 },
+  counts: { live: 0, chats: 0, sales: 0, followUps: 0, noAnswer: 0, feedback: 0, reviews: 0 },
 }));
 
 vi.mock("@/contexts/AuthContext", () => ({
@@ -25,6 +25,7 @@ vi.mock("@/hooks/useAdmin", () => ({
   useNoAnswerDueCount: () => state.counts.noAnswer,
   useNewFeedbackCount: () => state.counts.feedback,
 }));
+vi.mock("@/hooks/useAdminTherapistReviews", () => ({ useNewTherapistReviewCount: () => state.counts.reviews }));
 vi.mock("@/hooks/useSalesTasks", () => ({ useSalesTasksDueCount: () => state.counts.sales }));
 vi.mock("@/hooks/useChatInbox", () => ({ useChatUnreadCount: () => state.counts.chats }));
 
@@ -42,7 +43,7 @@ const group = (name: string) => screen.getByRole("button", { name: new RegExp(`^
 beforeEach(() => {
   localStorage.clear();
   state.isAdmin = true;
-  state.counts = { live: 0, chats: 0, sales: 0, followUps: 0, noAnswer: 0, feedback: 0 };
+  state.counts = { live: 0, chats: 0, sales: 0, followUps: 0, noAnswer: 0, feedback: 0, reviews: 0 };
 });
 
 describe("admin sidebar", () => {
@@ -62,12 +63,12 @@ describe("admin sidebar", () => {
   });
 
   it("adds up the counts on a folded group, and shows each one when open", async () => {
-    state.counts = { live: 6, chats: 2, sales: 5, followUps: 3, noAnswer: 4, feedback: 1 };
+    state.counts = { live: 6, chats: 2, sales: 5, followUps: 3, noAnswer: 4, feedback: 1, reviews: 2 };
     renderSidebar();
     expect(link("Live sessions")).toHaveTextContent("6");
     expect(link("Inbox")).toHaveTextContent("2");
     expect(group("Call lists")).toHaveTextContent("12");
-    expect(group("Admin")).toHaveTextContent("1");
+    expect(group("Admin")).toHaveTextContent("3");
     expect(group("Reports")).not.toHaveTextContent(/\d/);
 
     await userEvent.click(group("Call lists"));
