@@ -4,10 +4,25 @@ import { describe, expect, it } from "vitest";
 import { CARD_STYLE, FETTLE_PHONE, LOGO_ROW } from "../../supabase/functions/_shared/emailLayout.ts";
 import { HUB_EMAIL_TYPES } from "../../supabase/functions/_shared/emailTypes.ts";
 import { classifySubject } from "../../supabase/functions/admin-hub-emails/logic.ts";
-import { HUB_EMAILS, filterHubEmails, findHubEmail, sortedHubEmails } from "./hubEmails";
+import { EMAIL_SWITCH_IDS, type EmailSwitches } from "../../supabase/functions/admin-hub-emails/switches.ts";
+import { HUB_EMAILS, applySwitches, filterHubEmails, findHubEmail, sortedHubEmails } from "./hubEmails";
 
 const copyOf = (email: (typeof HUB_EMAILS)[number]) =>
-  [email.name, email.trigger, email.record, email.subjectPattern, email.to ?? "", ...(email.notes ?? [])].join("\n");
+  [
+    email.name,
+    email.trigger,
+    email.record,
+    email.subjectPattern,
+    email.to ?? "",
+    ...(email.notes ?? []),
+    email.switch?.on ?? "",
+    email.switch?.off ?? "",
+  ].join("\n");
+
+const switchesWith = (on: Partial<EmailSwitches>): EmailSwitches => ({
+  ...(Object.fromEntries(EMAIL_SWITCH_IDS.map((id) => [id, false])) as EmailSwitches),
+  ...on,
+});
 
 describe("hub email catalogue", () => {
   it("lists every email type the hub sends, once, with a preview", () => {
@@ -114,6 +129,58 @@ describe("filterHubEmails", () => {
       (["all", "client", "visitor", "staff", "therapist", "not-sent"] as const).map((f) => [f, filterHubEmails(f).length])
     );
     expect(counts).toEqual({ all: 21, client: 11, visitor: 1, staff: 2, therapist: 1, "not-sent": 6 });
+  });
+});
+
+describe("applySwitches", () => {
+  it("gives every switch to at least one email, and only switches that exist", () => {
+    const used = new Set(HUB_EMAILS.flatMap((email) => (email.switch ? [email.switch.id] : [])));
+    expect([...used].sort()).toEqual([...EMAIL_SWITCH_IDS].sort());
+  });
+
+  it("leaves the catalogue as written until the switches are read", () => {
+    expect(applySwitches(HUB_EMAILS, undefined)).toBe(HUB_EMAILS);
+    expect(applySwitches(HUB_EMAILS, null)).toBe(HUB_EMAILS);
+  });
+
+  it("shows an email as sending when its switch is on, and switched off when it's off", () => {
+    const on = applySwitches(HUB_EMAILS, switchesWith({ checkin: true, first_session: true, portal_invite_enquiries: true }));
+    const status = (list: typeof HUB_EMAILS, id: string) => list.find((email) => email.id === id)!.status;
+    expect(status(on, "checkin")).toBe("live");
+    expect(status(on, "first_session")).toBe("live");
+    expect(status(on, "portal_invite_enquiries")).toBe("live");
+    expect(on.find((email) => email.id === "checkin")!.switchOn).toBe(true);
+
+    const off = applySwitches(HUB_EMAILS, switchesWith({}));
+    expect(status(off, "payment_reminder")).toBe("off");
+    expect(status(off, "portal_invite_clients")).toBe("off");
+    expect(off.find((email) => email.id === "payment_reminder")!.switchOn).toBe(false);
+  });
+
+  it("keeps the bundle emails sending when their switch only covers other bookings", () => {
+    const off = applySwitches(HUB_EMAILS, switchesWith({}));
+    for (const id of ["bundle_low", "bundle_used_up"]) {
+      const email = off.find((e) => e.id === id)!;
+      expect(email.status, id).toBe("live");
+      expect(email.switchOn, id).toBe(false);
+    }
+  });
+
+  it("moves emails in and out of Not sent with their switches", () => {
+    const allOn = applySwitches(
+      HUB_EMAILS,
+      Object.fromEntries(EMAIL_SWITCH_IDS.map((id) => [id, true])) as EmailSwitches
+    );
+    expect(filterHubEmails("not-sent", allOn).every((email) => email.status === "unused")).toBe(true);
+    expect(filterHubEmails("client", allOn).map((email) => email.id)).toEqual(
+      expect.arrayContaining(["checkin", "first_session", "portal_invite_enquiries"])
+    );
+  });
+
+  it("doesn't change the catalogue itself", () => {
+    applySwitches(HUB_EMAILS, switchesWith({ checkin: true }));
+    expect(findHubEmail("checkin")!.status).toBe("off");
+    expect(findHubEmail("checkin")!.switchOn).toBeUndefined();
   });
 });
 

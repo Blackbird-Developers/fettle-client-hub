@@ -39,6 +39,7 @@ import {
   FIRST_SESSION_REPLY_TO,
   firstSessionEmail,
 } from "../../supabase/functions/first-session-emails/templates.ts";
+import type { EmailSwitchId, EmailSwitches } from "../../supabase/functions/admin-hub-emails/switches.ts";
 import { renderEmail as portalInviteEmail } from "../../supabase/functions/portal-adoption-emails/templates.ts";
 import { refusalEmailHtml, refusalEmailRows, refusalTitle } from "../../supabase/functions/redeem-package-code/templates.ts";
 import { creditsDepletedEmail } from "../../supabase/functions/send-credits-depleted/templates.ts";
@@ -50,6 +51,8 @@ export type { EmailAudience };
 /**
  * live: goes out today. off: built, but switched off. unused: deployed, but
  * nothing sends it. supabase: sent by Supabase Auth, not the hub's code.
+ * For an email with a switch, the page replaces this with what the switch in
+ * Supabase says (applySwitches); the value here is only the fallback.
  */
 export type HubEmailStatus = "live" | "off" | "unused" | "supabase";
 
@@ -85,8 +88,21 @@ export interface HubEmail {
   record: string;
   /** Limits and other things worth knowing. */
   notes?: string[];
+  /** The setting in Supabase that turns it on or off, when it has one. */
+  switch?: EmailSwitch;
+  /** What that setting says, once read (applySwitches); undefined until then. */
+  switchOn?: boolean;
   /** The email with sample data. Absent when there's no template in the hub to show. */
   render?: () => RenderedEmail;
+}
+
+export interface EmailSwitch {
+  id: EmailSwitchId;
+  /** Set when the switch covers only some sends: the email's status then stays as it is. */
+  covers?: string;
+  /** What to say when it's on, and when it's off. */
+  on: string;
+  off: string;
 }
 
 export const AUDIENCE_LABELS: Record<EmailAudience, string> = {
@@ -233,6 +249,12 @@ export const HUB_EMAILS: HubEmail[] = [
     sentBy: "book-with-package (My Fettle bookings), acuity-bundle-webhook (all other bookings)",
     templatePath: "supabase/functions/book-with-package/templates.ts",
     record: COUNTED,
+    switch: {
+      id: "bundle_other_bookings",
+      covers: "bookings made outside My Fettle",
+      on: "Bookings in My Fettle always send it. Other bookings (the website, Acuity's page, the team in Acuity) send it too: BUNDLE_EMAILS_LIVE is true in Supabase.",
+      off: "Bookings in My Fettle send it. Other bookings (the website, Acuity's page, the team in Acuity) don't yet: they're only logged until BUNDLE_EMAILS_LIVE is true in Supabase.",
+    },
     notes: [
       "Shown for a client without a My Fettle account: it invites them to make one with the same email address and gives their bundle code. Clients with an account get a \"Manage my bundle\" button instead.",
       "Sent once per bundle for each balance (2 left, then 1 left).",
@@ -259,6 +281,12 @@ export const HUB_EMAILS: HubEmail[] = [
     sentBy: "send-credits-depleted (called by book-with-package), acuity-bundle-webhook (all other bookings)",
     templatePath: "supabase/functions/send-credits-depleted/templates.ts",
     record: COUNTED,
+    switch: {
+      id: "bundle_other_bookings",
+      covers: "bookings made outside My Fettle",
+      on: "Bookings in My Fettle always send it. Other bookings (the website, Acuity's page, the team in Acuity) send it too: BUNDLE_EMAILS_LIVE is true in Supabase.",
+      off: "Bookings in My Fettle send it. Other bookings (the website, Acuity's page, the team in Acuity) don't yet: they're only logged until BUNDLE_EMAILS_LIVE is true in Supabase.",
+    },
     notes: [
       "Names the therapist of that last session, to offer to continue with them.",
       "Shown for a client with a My Fettle account. Clients without one are invited to make one with the same email address.",
@@ -285,6 +313,11 @@ export const HUB_EMAILS: HubEmail[] = [
     templatePath: "supabase/functions/unpaid-session-reminders/templates.ts",
     record: `${COUNTED} A sent list in private storage also stops anyone getting the same reminder twice.`,
     notes: ["Sends nothing at all if more than 60 clients are due in one run."],
+    switch: {
+      id: "payment_reminder",
+      on: "On: UNPAID_REMINDERS_LIVE is true in Supabase.",
+      off: "Off: each run only reports who it would remind, until UNPAID_REMINDERS_LIVE is true in Supabase.",
+    },
     render: () => ({
       subject: paymentReminderSubject(1),
       html: reminderEmailHtml(SAMPLE.firstName, [
@@ -373,6 +406,11 @@ export const HUB_EMAILS: HubEmail[] = [
     templatePath: "supabase/functions/portal-adoption-emails/templates.ts",
     record: "Each send, with delivered, opened and clicked (see Reports > Portal adoption).",
     notes: ["At most 25 a run.", "Has an unsubscribe link. Unsubscribed, bounced and complained addresses get no more."],
+    switch: {
+      id: "portal_invite_clients",
+      on: "On: PORTAL_EMAILS_LIVE is true in Supabase, and this invite is in PORTAL_EMAILS_CAMPAIGNS (it is when that setting is empty).",
+      off: "Off: it needs PORTAL_EMAILS_LIVE set to true in Supabase, and existing_clients in PORTAL_EMAILS_CAMPAIGNS (it is when that setting is empty).",
+    },
     render: () =>
       portalInviteEmail("existing_clients", {
         firstName: SAMPLE.firstName,
@@ -387,12 +425,17 @@ export const HUB_EMAILS: HubEmail[] = [
     audience: "client",
     status: "off",
     subjectPattern: "Start your Fettle journey your way",
-    trigger: "Built but switched off. It would go to people 2 to 14 days after a free call who haven't booked a session.",
+    trigger: "Weekday mornings at 08:30 UTC, to people 2 to 14 days after a free call who haven't booked a session, once each.",
     from: FROM,
     replyTo: "hello@fettle.ie",
     sentBy: "portal-adoption-emails",
     templatePath: "supabase/functions/portal-adoption-emails/templates.ts",
     record: "Each send, with delivered, opened and clicked (see Reports > Portal adoption).",
+    switch: {
+      id: "portal_invite_enquiries",
+      on: "On: new_enquiries is in PORTAL_EMAILS_CAMPAIGNS and PORTAL_EMAILS_LIVE is true in Supabase.",
+      off: "Off since October, while Fettle reviews its wording. To turn it on, set PORTAL_EMAILS_CAMPAIGNS in Supabase to existing_clients,new_enquiries (listing only new_enquiries would stop the existing clients' invite).",
+    },
     render: () =>
       portalInviteEmail("new_enquiries", {
         firstName: SAMPLE.firstName,
@@ -544,12 +587,17 @@ export const HUB_EMAILS: HubEmail[] = [
     status: "off",
     subjectPattern: CHECKIN_SUBJECT,
     trigger:
-      "Weekdays at 10:00 UTC, 7 to 9 days after a client's latest paid therapy session (individual, couples or youth) when nothing is booked since. Switched off until CHECKIN_EMAILS_LIVE is true in Supabase: until then each run only logs who it would email.",
+      "Weekdays at 10:00 UTC, 7 to 9 days after a client's latest paid therapy session (individual, couples or youth) when nothing is booked since.",
     from: CHECKIN_FROM,
     replyTo: CHECKIN_REPLY_TO,
     sentBy: "checkin-emails",
     templatePath: "supabase/functions/checkin-emails/templates.ts",
     record: `${COUNTED} Each check-in, the client's choice (book, other times or stopping for now) and their reason are shown on the Not booked back page.`,
+    switch: {
+      id: "checkin",
+      on: "On: CHECKIN_EMAILS_LIVE is true in Supabase.",
+      off: "Off: each run only logs who it would email, until CHECKIN_EMAILS_LIVE is true in Supabase.",
+    },
     notes: [
       "1 in 5 clients get no email (the hold-out), always the same clients, so the Not booked back page can compare bookings in the two groups.",
       "Acuity is checked live first, so anyone who has booked since gets nothing.",
@@ -577,12 +625,17 @@ export const HUB_EMAILS: HubEmail[] = [
     status: "off",
     subjectPattern: "Your next session with {therapist}",
     trigger:
-      "Every 30 minutes from 08:00 to 21:00 Irish time, 10 minutes to 16 hours after a client's first paid therapy session (individual, couples or youth) ends, when nothing is booked since. Switched off until FIRST_SESSION_EMAILS_LIVE is true in Supabase: until then each run only logs who it would email.",
+      "Every 30 minutes from 08:00 to 21:00 Irish time, 10 minutes to 16 hours after a client's first paid therapy session (individual, couples or youth) ends, when nothing is booked since.",
     from: FIRST_SESSION_FROM,
     replyTo: FIRST_SESSION_REPLY_TO,
     sentBy: "first-session-emails",
     templatePath: "supabase/functions/first-session-emails/templates.ts",
     record: `${COUNTED} Each email or hold-out is kept in first_session_emails, with how many times were offered.`,
+    switch: {
+      id: "first_session",
+      on: "On: FIRST_SESSION_EMAILS_LIVE is true in Supabase.",
+      off: "Off: each run only logs who it would email, until FIRST_SESSION_EMAILS_LIVE is true in Supabase.",
+    },
     notes: [
       "Offers up to 6 of the therapist's free times from 12 hours to 14 days ahead, read live from Acuity: the same time next week first when it's free, then the first and last time of each day.",
       "Each time opens the booking page with that time chosen; the client signs in or creates an account with the email address the email went to.",
@@ -628,6 +681,22 @@ export function filterHubEmails(filter: AudienceFilter, emails: HubEmail[] = HUB
   if (filter === "all") return emails;
   if (filter === "not-sent") return emails.filter((email) => email.status === "off" || email.status === "unused");
   return emails.filter((email) => email.audience === filter && email.status !== "off" && email.status !== "unused");
+}
+
+/**
+ * The emails with what their switches in Supabase say: on makes an email
+ * "live", off makes it "off", unless the switch covers only some of its sends.
+ * Without switches (not read yet, or the read failed) the catalogue is as written.
+ */
+export function applySwitches(emails: HubEmail[], switches: EmailSwitches | null | undefined): HubEmail[] {
+  if (!switches) return emails;
+  return emails.map((email) => {
+    if (!email.switch) return email;
+    const on = switches[email.switch.id];
+    return email.switch.covers
+      ? { ...email, switchOn: on }
+      : { ...email, switchOn: on, status: on ? "live" : "off" };
+  });
 }
 
 export function findHubEmail(id: string | null | undefined): HubEmail | undefined {

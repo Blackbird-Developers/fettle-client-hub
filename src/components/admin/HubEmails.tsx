@@ -11,6 +11,7 @@ import {
   useHubEmailCoverage,
   useHubEmailImpact,
   useHubEmailStats,
+  useHubEmailSwitches,
   useImportHubEmails,
 } from "@/hooks/useHubEmailStats";
 import {
@@ -39,11 +40,12 @@ import {
   type AudienceFilter,
   GROUP_LABELS,
   GROUP_ORDER,
+  HUB_EMAILS,
   type HubEmail,
   type HubEmailGroup,
   STATUS_LABELS,
+  applySwitches,
   filterHubEmails,
-  findHubEmail,
   sortedHubEmails,
 } from "@/lib/hubEmails";
 
@@ -51,8 +53,10 @@ import {
 // what sends it, how many went out and what happened to them, and its wording
 // rendered with made-up sample data (the catalogue and sample data are in
 // src/lib/hubEmails.ts; figures from admin_hub_email_stats, impact from
-// admin_hub_email_impact). Read-only, apart from bringing in Resend's last 30
-// days once.
+// admin_hub_email_impact). Whether each email is on comes from its setting in
+// Supabase (admin-hub-emails, "switches"), falling back to the catalogue if
+// that can't be read. Read-only, apart from bringing in Resend's last 30 days
+// once.
 // The chosen email and view are kept in the URL (?email=<id>&view=compare), so
 // a link can point at one.
 
@@ -324,19 +328,33 @@ function EmailFrame({ html, width, title }: { html: string; width: "full" | "pho
   );
 }
 
+type SwitchesState = "loading" | "error" | "ready";
+
+/** What the email's setting in Supabase says, in a sentence. */
+function switchText(email: HubEmail, state: SwitchesState): string | null {
+  if (!email.switch) return null;
+  if (email.switchOn !== undefined) return email.switchOn ? email.switch.on : email.switch.off;
+  return state === "loading"
+    ? "Checking the setting in Supabase."
+    : "Couldn't read the setting in Supabase just now, so this shows what the page was last told.";
+}
+
 function EmailDetail({
   email,
   periodLabel,
   figures,
   impact,
   coverage,
+  switches,
 }: {
   email: HubEmail;
   periodLabel: string;
   figures: FiguresState;
   impact: ImpactState;
   coverage: HubEmailCoverage | undefined;
+  switches: SwitchesState;
 }) {
+  const onOff = switchText(email, switches);
   const rendered = useMemo(() => email.render?.(), [email]);
   const [mode, setMode] = useState<PreviewMode>("email");
   const showMode = mode === "text" && !rendered?.text ? "email" : mode;
@@ -362,6 +380,7 @@ function EmailDetail({
             </Fact>
           )}
           <Fact label="When it's sent">{email.trigger}</Fact>
+          {onOff && <Fact label="On or off">{onOff}</Fact>}
           {email.to && <Fact label="To">{email.to}</Fact>}
           <Fact label="From">{email.from}</Fact>
           {email.replyTo && <Fact label="Replies go to">{email.replyTo}</Fact>}
@@ -613,9 +632,13 @@ export function HubEmails() {
   const [params, setParams] = useSearchParams();
   const [filter, setFilter] = useState<AudienceFilter>("all");
   const [period, setPeriod] = useState<StatsPeriod>("30d");
-  const all = useMemo(() => sortedHubEmails(), []);
+  const switches = useHubEmailSwitches();
+  const switchesState: SwitchesState = switches.isError ? "error" : switches.data ? "ready" : "loading";
+  // Each email's real state from its setting in Supabase, once read.
+  const all = useMemo(() => sortedHubEmails(applySwitches(HUB_EMAILS, switches.data)), [switches.data]);
   const shown = filterHubEmails(filter, all);
-  const chosen = findHubEmail(params.get("email"));
+  const chosenId = params.get("email");
+  const chosen = all.find((email) => email.id === chosenId);
   const selected = chosen && shown.includes(chosen) ? chosen : shown[0];
   const sending = all.filter((email) => email.status === "live").length;
 
@@ -716,6 +739,7 @@ export function HubEmails() {
               figures={figures}
               impact={impact}
               coverage={coverage.data}
+              switches={switchesState}
             />
           )}
         </div>

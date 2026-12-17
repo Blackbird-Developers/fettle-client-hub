@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { supabase } from "@/integrations/supabase/client";
 import { type HubEmailStatsRow, type StatsPeriod, periodRange } from "@/lib/hubEmailStats";
 import type { HubEmailImpactRow } from "@/lib/hubEmailImpact";
+import { type EmailSwitches, parseEmailSwitches } from "../../supabase/functions/admin-hub-emails/switches.ts";
 
 // Figures for Admin > Email > Hub emails (admin-only RPCs; counts only).
 
@@ -10,6 +11,8 @@ type DbError = { code?: string; message: string };
 const STATS_KEY = ["hub-email-stats"];
 const COVERAGE_KEY = ["hub-email-coverage"];
 const IMPACT_KEY = ["hub-email-impact"];
+const SWITCHES_KEY = ["hub-email-switches"];
+const SWITCHES_TIMEOUT_MS = 20_000;
 
 /** Per email type, for the chosen period. */
 export function useHubEmailStats(period: StatsPeriod) {
@@ -39,6 +42,36 @@ export function useHubEmailImpact(period: StatsPeriod) {
     },
     staleTime: 1000 * 60 * 5,
     placeholderData: keepPreviousData,
+    retry: false,
+  });
+}
+
+/**
+ * Which emails' on/off settings are on in Supabase (admin-hub-emails, true or
+ * false only), so the page shows each email's real state.
+ */
+export function useHubEmailSwitches() {
+  return useQuery<EmailSwitches, Error>({
+    queryKey: SWITCHES_KEY,
+    queryFn: async () => {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (!token) throw new Error("Please sign in again.");
+      const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-hub-emails`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "switches" }),
+        signal: AbortSignal.timeout(SWITCHES_TIMEOUT_MS),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(data && typeof data.error === "string" ? data.error : `Request failed (${response.status})`);
+      }
+      const switches = parseEmailSwitches(data?.switches);
+      if (!switches) throw new Error("The settings came back in an unexpected form.");
+      return switches;
+    },
+    staleTime: 1000 * 60,
     retry: false,
   });
 }

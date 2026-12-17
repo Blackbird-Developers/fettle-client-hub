@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HubEmailCoverage } from "@/hooks/useHubEmailStats";
 import type { HubEmailImpactRow } from "@/lib/hubEmailImpact";
 import type { HubEmailStatsRow } from "@/lib/hubEmailStats";
+import { EMAIL_SWITCH_IDS, type EmailSwitches } from "../../../supabase/functions/admin-hub-emails/switches.ts";
 import { HubEmails } from "./HubEmails";
 
 // Made-up figures; the hooks are replaced so nothing is fetched.
@@ -14,13 +15,21 @@ const figures = vi.hoisted(() => ({
   coverage: { data: undefined as HubEmailCoverage | undefined },
   impact: { data: undefined as HubEmailImpactRow[] | undefined, isError: false },
   importer: { mutate: vi.fn(), isPending: false, isSuccess: false, isError: false, data: undefined, error: null },
+  switches: { data: undefined as EmailSwitches | undefined, isError: false },
 }));
 vi.mock("@/hooks/useHubEmailStats", () => ({
   useHubEmailStats: () => figures.stats,
   useHubEmailCoverage: () => figures.coverage,
   useHubEmailImpact: () => figures.impact,
   useImportHubEmails: () => figures.importer,
+  useHubEmailSwitches: () => figures.switches,
 }));
+
+/** The settings in Supabase, all off apart from those given. */
+const switchesWith = (on: Partial<EmailSwitches>): EmailSwitches => ({
+  ...(Object.fromEntries(EMAIL_SWITCH_IDS.map((id) => [id, false])) as EmailSwitches),
+  ...on,
+});
 
 const row = (email_type: string, sent: number, extra: Partial<HubEmailStatsRow> = {}): HubEmailStatsRow => ({
   email_type,
@@ -74,6 +83,7 @@ beforeEach(() => {
     isError: false,
   };
   figures.importer.mutate.mockReset();
+  figures.switches = { data: undefined, isError: false };
 });
 
 function Location() {
@@ -124,6 +134,41 @@ describe("HubEmails", () => {
       "New live chat",
       "Bundle code refused",
     ]);
+  });
+
+  it("shows an email as sending once its setting in Supabase is on", () => {
+    figures.switches = {
+      data: switchesWith({ payment_reminder: true, portal_invite_clients: true, checkin: true }),
+      isError: false,
+    };
+    renderPage("/admin/email/hub?email=checkin");
+    expect(screen.getByText(/15 emails go out from the hub today/)).toBeInTheDocument();
+    const checkin = within(list()).getByRole("button", { name: /Day-7 check-in/ });
+    expect(checkin).not.toHaveTextContent("Switched off");
+    expect(screen.getByText("On: CHECKIN_EMAILS_LIVE is true in Supabase.")).toBeInTheDocument();
+    // Still off in Supabase, so still switched off here.
+    expect(within(list()).getByRole("button", { name: /After a first session/ })).toHaveTextContent("Switched off");
+  });
+
+  it("shows an email as switched off when its setting in Supabase is off", () => {
+    figures.switches = { data: switchesWith({ portal_invite_clients: true }), isError: false };
+    renderPage("/admin/email/hub?email=payment_reminder");
+    expect(within(list()).getByRole("button", { name: /Payment reminder/ })).toHaveTextContent("Switched off");
+    expect(screen.getByText(/Off: each run only reports who it would remind/)).toBeInTheDocument();
+  });
+
+  it("explains a bundle email's setting for bookings made outside My Fettle", () => {
+    figures.switches = { data: switchesWith({}), isError: false };
+    renderPage("/admin/email/hub?email=bundle_low");
+    expect(within(list()).getByRole("button", { name: /Bundle running low/ })).not.toHaveTextContent("Switched off");
+    expect(screen.getByText(/Other bookings .* don't yet/)).toBeInTheDocument();
+  });
+
+  it("falls back to the page's own list, and says so, when the settings can't be read", () => {
+    figures.switches = { data: undefined, isError: true };
+    renderPage("/admin/email/hub?email=checkin");
+    expect(within(list()).getByRole("button", { name: /Day-7 check-in/ })).toHaveTextContent("Switched off");
+    expect(screen.getByText(/Couldn't read the setting in Supabase just now/)).toBeInTheDocument();
   });
 
   it("explains emails that aren't sent, with no preview", () => {
