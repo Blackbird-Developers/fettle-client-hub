@@ -29,6 +29,11 @@ export const SENDING_DOMAIN = "notifications.fettle.ie";
 /** Resend's test inbox: accepts and reports "delivered", reaches nobody. */
 export const RESEND_TEST_TO = "delivered@resend.dev";
 export const ADMIN_PAGE_URL = "https://my.fettle.ie/admin/email/delivery";
+/**
+ * Who gets an email when a scheduled run finds a problem. EMAIL_CHECK_ALERT_TO
+ * (comma-separated), when set in the function's secrets, replaces it.
+ */
+export const DEFAULT_ALERT_TO = ["art@blackbird.marketing"];
 
 export type CheckStatus = "pass" | "warn" | "fail";
 export type CheckId = "sends" | "schedules" | "resend" | "domain";

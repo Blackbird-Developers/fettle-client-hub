@@ -11,8 +11,9 @@
 //   4. notifications.fettle.ie is verified with Resend
 // It only reads, apart from its own row: it never changes another table.
 //
-// When a scheduled run fails, it emails ALERT_TO (or EMAIL_CHECK_ALERT_TO,
-// comma-separated, when set). Manual runs don't alert: staff are looking.
+// When a scheduled run fails, it emails DEFAULT_ALERT_TO in logic.ts (or
+// EMAIL_CHECK_ALERT_TO, comma-separated, when set). Manual runs don't alert:
+// staff are looking.
 //
 // Auth: machine (pg_cron's x-cron-secret or the service role) or a signed-in
 // admin with POST { action: "run" }.
@@ -31,6 +32,7 @@ import {
   checkTestSend,
   type CheckResult,
   DAY_MS,
+  DEFAULT_ALERT_TO,
   type DomainState,
   EMAIL_JOBS,
   inviteType,
@@ -47,9 +49,6 @@ import {
   unreadable,
 } from "./logic.ts";
 import { alertEmail, CHECK_TAG, type CheckEmail, testEmail } from "./templates.ts";
-
-/** Who gets an email when a scheduled run fails. Empty: nobody, the page only. */
-const ALERT_TO: string[] = [];
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -301,7 +300,7 @@ serve(async (req) => {
     const run = runResult([sends, schedules, checkTestSend(test), checkDomain(domain)]);
 
     let alerted = false;
-    const alertTo = alertRecipients(Deno.env.get("EMAIL_CHECK_ALERT_TO") ?? ALERT_TO.join(","));
+    const alertTo = alertRecipients(Deno.env.get("EMAIL_CHECK_ALERT_TO") ?? DEFAULT_ALERT_TO.join(","));
     if (trigger === "schedule" && run.status === "fail" && alertTo.length > 0 && apiKey) {
       const sent = await postCheckEmail(apiKey, alertEmail(run, now, alertTo));
       alerted = sent.id !== null;

@@ -41,6 +41,7 @@ describe("EmailDeliveryCheck", () => {
   it("says when no check has run, and can run one", () => {
     render(<EmailDeliveryCheck />);
     expect(screen.getByText(/No check has run yet/)).toBeTruthy();
+    expect(screen.getByText(/it emails art@blackbird\.marketing/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Run check now" }));
     expect(state.runner.mutate).toHaveBeenCalledOnce();
   });
