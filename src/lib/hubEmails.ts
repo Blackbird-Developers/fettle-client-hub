@@ -33,6 +33,12 @@ import {
   checkinEmail,
 } from "../../supabase/functions/checkin-emails/templates.ts";
 import { alertEmail } from "../../supabase/functions/chat-visitor/logic.ts";
+import { allTimesLink, slotLink } from "../../supabase/functions/first-session-emails/logic.ts";
+import {
+  FIRST_SESSION_FROM,
+  FIRST_SESSION_REPLY_TO,
+  firstSessionEmail,
+} from "../../supabase/functions/first-session-emails/templates.ts";
 import { renderEmail as portalInviteEmail } from "../../supabase/functions/portal-adoption-emails/templates.ts";
 import { refusalEmailHtml, refusalEmailRows, refusalTitle } from "../../supabase/functions/redeem-package-code/templates.ts";
 import { creditsDepletedEmail } from "../../supabase/functions/send-credits-depleted/templates.ts";
@@ -562,6 +568,40 @@ export const HUB_EMAILS: HubEmail[] = [
         }),
         unsubscribeUrl: "https://my.fettle.ie/unsubscribe?e=sample&t=sample",
       }),
+  },
+  {
+    id: "first_session",
+    name: "After a first session",
+    group: "bookings",
+    audience: "client",
+    status: "off",
+    subjectPattern: "Your next session with {therapist}",
+    trigger:
+      "Every 30 minutes from 08:00 to 21:00 Irish time, 10 minutes to 16 hours after a client's first paid therapy session (individual, couples or youth) ends, when nothing is booked since. Switched off until FIRST_SESSION_EMAILS_LIVE is true in Supabase: until then each run only logs who it would email.",
+    from: FIRST_SESSION_FROM,
+    replyTo: FIRST_SESSION_REPLY_TO,
+    sentBy: "first-session-emails",
+    templatePath: "supabase/functions/first-session-emails/templates.ts",
+    record: `${COUNTED} Each email or hold-out is kept in first_session_emails, with how many times were offered.`,
+    notes: [
+      "Offers up to 6 of the therapist's free times from 12 hours to 14 days ahead, read live from Acuity: the same time next week first when it's free, then the first and last time of each day.",
+      "Each time opens the booking page with that time chosen; the client signs in or creates an account with the email address the email went to.",
+      "1 in 5 clients get no email: the same hold-out as the day-7 check-in, so one group gets none of the retention emails.",
+      "Acuity is checked live first, so anyone who has booked since, or whose session was cancelled, moved or marked as a no-show, gets nothing.",
+      "Left out: a planned ending (an Acuity label, once Fettle picks one), unsubscribed or bounced addresses, clients staff have marked as booked, not continuing or to call later, and therapists who can't be booked online or have no free times in the next 14 days.",
+      "Klaviyo's \"Completed their first session\" flow covers the same moment: pause it when this goes live, so clients don't get both.",
+    ],
+    render: () => {
+      const offer = (slot: string) => ({ slot, href: slotLink(1234567, "individual", slot) });
+      return firstSessionEmail({
+        firstName: SAMPLE.firstName,
+        therapistName: SAMPLE.therapist,
+        sameTimeNextWeek: offer("2026-12-24T18:00:00+0000"),
+        others: ["2026-12-19T10:00:00+0000", "2026-12-19T19:00:00+0000", "2026-12-21T09:00:00+0000", "2026-12-21T17:00:00+0000", "2026-12-22T12:00:00+0000"].map(offer),
+        allTimesUrl: allTimesLink(1234567, "individual"),
+        unsubscribeUrl: "https://my.fettle.ie/unsubscribe?e=sample&t=sample",
+      });
+    },
   },
 ];
 

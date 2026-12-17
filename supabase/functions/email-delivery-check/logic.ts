@@ -24,7 +24,13 @@ export const REPLY_HOURS = 6;
 export const MIN_GAP_MS = 2 * 60 * 1000;
 
 /** The scheduled jobs that send email, by the function they call. */
-export const EMAIL_JOBS = ["unpaid-session-reminders", "portal-adoption-emails", "checkin-emails", "chat-reply-emails"] as const;
+export const EMAIL_JOBS = [
+  "unpaid-session-reminders",
+  "portal-adoption-emails",
+  "checkin-emails",
+  "first-session-emails",
+  "chat-reply-emails",
+] as const;
 export const SENDING_DOMAIN = "notifications.fettle.ie";
 /** Resend's test inbox: accepts and reports "delivered", reaches nobody. */
 export const RESEND_TEST_TO = "delivered@resend.dev";

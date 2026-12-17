@@ -226,6 +226,20 @@ describe("BookingWizard", () => {
     expect(events()).toEqual(expect.arrayContaining(["booking_time_help_opened", "booking_time_help_therapist"]));
   });
 
+  it("opens on the time step with the time from an email link chosen", async () => {
+    const time = data.days[0].times[1];
+    renderWizard(`?therapist=4567890&service=individual&slot=${encodeURIComponent(time)}&step=slot`);
+    expect(await screen.findByRole("heading", { name: "When suits you, Sarah?" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /7:00pm/, pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue →" })).toBeEnabled();
+  });
+
+  it("starts on the intro when a link has a time but doesn't ask for the time step", async () => {
+    const time = data.days[0].times[1];
+    renderWizard(`?therapist=4567890&service=individual&slot=${encodeURIComponent(time)}`);
+    expect(await screen.findByRole("button", { name: "Let’s begin →" })).toBeInTheDocument();
+  });
+
   it("offers only the free call to a client already seeing the therapist", async () => {
     const user = userEvent.setup();
     data.therapists = [elaine, { ...elaine, id: 8, name: "Una Walsh", calendarid: "999", appointmentidindividual: "222" }];

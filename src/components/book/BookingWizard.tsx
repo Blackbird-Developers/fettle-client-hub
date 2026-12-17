@@ -230,7 +230,12 @@ export function BookingWizard() {
       if (TOPICS[s.who as TherapyService].some((t) => t.id === topicParam)) s.topics = [topicParam];
     }
     if (hasPastSessions && !s.history) s.history = 'past';
-    if (slotParam && !s.slot) s.slot = slotParam;
+    if (slotParam && !s.slot) {
+      s.slot = slotParam;
+      // A time picked in an email (first-session email): open on the time
+      // step with it chosen, so the client sees it before carrying on.
+      if (mode === 'chosen' && linkTherapist && !blocked && params.get('step') === 'slot') s.started = true;
+    }
     setState(s);
     track('booking_page_view', linkTherapist?.name ?? null, { step_name: params.get('step') ?? 'intro', entry_therapist: therapistParam });
     // eslint-disable-next-line react-hooks/exhaustive-deps

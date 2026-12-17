@@ -59,6 +59,7 @@ Functions the app calls also check `x-app-version` (`_shared/appVersion.ts`). Th
 | `acuity-bundle-webhook` | Signature (Acuity, `X-Acuity-Signature` keyed with `ACUITY_API_KEY`), or Cron secret / Service role for `status`, `register` and `check` | Acuity calls it for every new booking. Emails bundle holders when a booking leaves their bundle at 2, 1 or 0 sessions. Off unless `BUNDLE_EMAILS_LIVE` is `true`. |
 | `email-unsubscribe` | Signature (signed link token) | Opened by people who aren't signed in. |
 | `checkin-emails` | Cron secret or Service role | Emails clients a week after a session with nothing booked since (the day-7 check-in), and holds 1 in 5 out. Off unless `CHECKIN_EMAILS_LIVE` is `true`. |
+| `first-session-emails` | Cron secret or Service role | Emails new clients their therapist's next free times soon after their first session, when nothing is booked since, and holds 1 in 5 out. Off unless `FIRST_SESSION_EMAILS_LIVE` is `true`. |
 | `checkin-response` | Token (random, one per check-in email) | Opened by people who aren't signed in. Can only set the choice and reason of its own check-in. |
 | `send-password-reset` | Public | It has to work for people who aren't signed in. GoTrue only accepts a `redirectTo` that is on the Auth redirect allow-list. |
 | `chat-reply-emails` | Cron secret or Service role | Run every 5 minutes by the chat-reply-emails workflow. Emails visitors staff replies they haven't seen. See `LIVE_CHAT.md`. |
