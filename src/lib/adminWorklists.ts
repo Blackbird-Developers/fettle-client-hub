@@ -56,12 +56,15 @@ export function liveWindowStart(today: string, lookbackDays: number): string {
 /** admin-analytics accepts at most this many days in a period (MAX_RANGE_DAYS). */
 const MAX_PERIOD_DAYS = 3 * 366;
 
+/** The earliest day a period can start: admin-analytics takes at most MAX_PERIOD_DAYS. */
+export const earliestPeriodDay = (today: string): string => addDays(today, -(MAX_PERIOD_DAYS - 1));
+
 /** The earliest day Portal adoption's picker offers: the first hub account
  *  (so "All time" starts there), but never further back than the function
  *  accepts. Until the first account's day is known it's the live window. */
 export function adoptionPickerMin(firstAccountDay: string | null | undefined, today: string, windowStart: string): string {
   if (!firstAccountDay) return windowStart;
-  const earliest = addDays(today, -(MAX_PERIOD_DAYS - 1));
+  const earliest = earliestPeriodDay(today);
   const start = firstAccountDay > earliest ? firstAccountDay : earliest;
   return start < windowStart ? start : windowStart;
 }

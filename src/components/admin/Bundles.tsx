@@ -31,7 +31,8 @@ import { FollowupActions } from "./FollowupActions";
 import { BundleTrendsChart } from "./BundleTrendsChart";
 import { comparisonLabel, countChangeHint } from "@/lib/adminAnalytics";
 import { LIST_PRESETS, type DayRange, dayInRange, formatDayRange, localDay, presetValue } from "@/lib/datePresets";
-import { DateRangePicker, type DateRangeValue } from "./DateRangePicker";
+import { DateRangePicker } from "./DateRangePicker";
+import { useSharedAdminDates } from "@/hooks/useSharedAdminDates";
 import {
   InsightsError,
   InsightsHeader,
@@ -77,11 +78,21 @@ export function Bundles() {
 
   const [segment, setSegment] = useState<BundleSegment>("expiring");
   const [search, setSearch] = useState(initialSearchFromUrl);
-  // Bundles bought in this period; null = every bundle.
-  const [dates, setDates] = useState<DateRangeValue | null>(null);
   const today = localDay(new Date().toISOString());
 
   const allRows = useMemo(() => data?.bundles.rows ?? [], [data]);
+  const firstDay = useMemo(
+    () =>
+      allRows.reduce((first, row) => {
+        const day = row.purchasedAt ? localDay(row.purchasedAt) : first;
+        return day < first ? day : first;
+      }, today),
+    [allRows, today]
+  );
+  // Bundles bought in this period; null = every bundle. The dates are shared
+  // with the other report pages; "All time" means every bundle.
+  const [sharedDates, setDates] = useSharedAdminDates({ today, min: firstDay, presets: LIST_PRESETS, clampPresets: true });
+  const dates = sharedDates && sharedDates.preset !== "allTime" ? sharedDates : null;
   // Only contact since their last session (or buying the bundle, if none yet).
   const followupsByKey = useMemo(
     () => followupsSince(allRows, rowKey, (row) => ({ at: row.lastSessionAt ?? row.purchasedAt }), savedFollowups),
@@ -113,10 +124,6 @@ export function Bundles() {
   const counts = dates
     ? Object.fromEntries(SEGMENT_ORDER.map((id) => [id, periodRows.filter((row) => row.segment === id).length]))
     : data.bundles.counts;
-  const firstDay = allRows.reduce((first, row) => {
-    const day = row.purchasedAt ? localDay(row.purchasedAt) : first;
-    return day < first ? day : first;
-  }, today);
   const compareLabel = comparisonLabel(dates?.compare ?? null);
   const boughtBefore = dates?.compare ? boughtIn(dates.compare.range).length : null;
   const issues = data.dataIssues;
@@ -150,8 +157,8 @@ export function Bundles() {
         <DateRangePicker
           id="bundles-dates"
           value={dates ?? presetValue("allTime", today, firstDay)}
-          // "All time" clears the dates (and any comparison).
-          onChange={(value) => setDates(value.preset === "allTime" ? null : value)}
+          // "All time" shows every bundle (and no comparison).
+          onChange={setDates}
           today={today}
           min={firstDay}
           presets={LIST_PRESETS}

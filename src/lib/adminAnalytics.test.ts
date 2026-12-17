@@ -14,6 +14,7 @@ import {
   presetRange,
   progressionChartRows,
   readBoardSettings,
+  withSharedDates,
 } from "./adminAnalytics";
 import { type ProgressionPoint, periodEnd } from "../../supabase/functions/admin-analytics/logic.ts";
 
@@ -142,6 +143,35 @@ describe("board settings in the URL", () => {
       basis: "session",
       filters: { category: null, calendarId: null },
     });
+  });
+});
+
+describe("the report pages' shared dates", () => {
+  const shared = {
+    preset: "custom" as const,
+    range: { from: "2026-10-01", to: "2026-10-20" },
+    compare: { preset: "previousYear" as const, range: { from: "2025-10-01", to: "2025-10-20" } },
+  };
+
+  it("fills them in when the URL has no dates", () => {
+    const settings = readBoardSettings(withSharedDates(new URLSearchParams("board=funnel"), shared), TODAY);
+    expect(settings).toMatchObject({ board: "funnel", preset: "custom", range: shared.range, compare: shared.compare });
+  });
+
+  it("keeps a shared comparison switched off", () => {
+    const settings = readBoardSettings(withSharedDates(new URLSearchParams(), { ...shared, compare: null }), TODAY);
+    expect(settings.compare).toBeNull();
+  });
+
+  it("lets dates in the URL (a shared link) win", () => {
+    const search = new URLSearchParams("range=last7");
+    expect(withSharedDates(search, shared)).toBe(search);
+    expect(readBoardSettings(withSharedDates(search, shared), TODAY).preset).toBe("last7");
+  });
+
+  it("leaves the URL alone with nothing shared", () => {
+    const search = new URLSearchParams("board=funnel");
+    expect(withSharedDates(search, null)).toBe(search);
   });
 });
 

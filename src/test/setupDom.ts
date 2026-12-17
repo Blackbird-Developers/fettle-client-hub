@@ -3,8 +3,14 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach } from "vitest";
+import { resetSharedAdminDates } from "@/lib/adminSharedDates";
 
-afterEach(cleanup);
+// Unmount first, then forget the report pages' shared dates (kept in the
+// module and sessionStorage), so one test's picks never reach the next.
+afterEach(() => {
+  cleanup();
+  resetSharedAdminDates();
+});
 
 // jsdom lacks a few browser APIs that Radix (dialogs, menus, checkboxes) uses.
 class ResizeObserverStub {

@@ -27,7 +27,8 @@ import { headerCheckboxState, pruneSelection, toggleAllVisible, toggleSelected }
 import { followupsSince, wasContactedBefore } from "@/lib/contactSince";
 import { indexFollowups, isMissingTableError } from "@/lib/customerFollowups";
 import { todayInDublin } from "@/lib/adminAnalytics";
-import { addDays, presetRange } from "@/lib/datePresets";
+import { type DatePresetId, addDays, presetValue } from "@/lib/datePresets";
+import { useSharedAdminDates } from "@/hooks/useSharedAdminDates";
 import { BulkActionBar } from "./BulkActionBar";
 import { DateRangePicker, type DateRangeValue } from "./DateRangePicker";
 import { FollowupActions } from "./FollowupActions";
@@ -53,6 +54,11 @@ import {
 } from "./CustomerInsightsShared";
 
 type SortKey = "grade" | "name" | "fromSession";
+
+// The live window is 30 days, so the presets stop there.
+const PROGRESSION_PRESETS: readonly DatePresetId[] = ["today", "yesterday", "thisWeek", "lastWeek", "last7", "last14", "last28", "last30"];
+/** Comparisons can reach back before the live window. */
+const COMPARE_MIN = "2010-01-01";
 
 // Unverified rows have no grade and always sort after graded ones.
 const gradeRank = (row: ProgressionRow) => (row.grade ? GRADE_ORDER[row.grade] : 99);
@@ -129,11 +135,9 @@ export function SessionProgression({ fromSession }: { fromSession: number }) {
       : null;
   const today = todayInDublin();
   const earliestDay = addDays(today, -(data?.activeWindowDays ?? 30) + 1);
-  const [dateRange, setDateRange] = useState<DateRangeValue>(() => ({
-    preset: "last30",
-    range: presetRange("last30", today)!,
-    compare: null,
-  }));
+  // The dates (and comparison) are shared with the other tabs and report pages.
+  const [sharedDates, setDateRange] = useSharedAdminDates({ today, min: earliestDay, presets: PROGRESSION_PRESETS });
+  const dateRange: DateRangeValue = sharedDates ?? presetValue("last30", today, earliestDay);
   const [search, setSearch] = useState(initialSearchFromUrl);
   const [sort, setSort] = useState<{ key: SortKey; direction: SortDirection }>({
     key: "grade",
@@ -238,11 +242,14 @@ export function SessionProgression({ fromSession }: { fromSession: number }) {
   const unverified = inPeriod.length - verified.length;
   const conversion = verified.length > 0 ? Math.round((progressed / verified.length) * 100) : 0;
   const compared = comparison.data?.totals;
-  const comparisonHint = comparison.isPending
-    ? "Loading comparisonâ€¦"
-    : comparison.error
-      ? "Comparison unavailable"
-      : null;
+  // No comparison picked: nothing to load (a switched-off query still counts as pending).
+  const comparisonHint = !dateRange.compare
+    ? null
+    : comparison.isPending
+      ? "Loading comparison…"
+      : comparison.error
+        ? "Comparison unavailable"
+        : null;
 
   const headerState = headerCheckboxState(visibleKeys, selected);
 
@@ -257,8 +264,8 @@ export function SessionProgression({ fromSession }: { fromSession: number }) {
         onChange={setDateRange}
         today={today}
         min={earliestDay}
-        compareMin="2010-01-01"
-        presets={["today", "yesterday", "thisWeek", "lastWeek", "last7", "last14", "last28", "last30"]}
+        compareMin={COMPARE_MIN}
+        presets={PROGRESSION_PRESETS}
       />
 
       <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
@@ -276,7 +283,7 @@ export function SessionProgression({ fromSession }: { fromSession: number }) {
           value={`${conversion}%`}
           hint={
             compared
-              ? `${progressed} completed or booked Â· comparison ${Math.round((compared.rate ?? 0) * 100)}%`
+              ? `${progressed} completed or booked · comparison ${Math.round((compared.rate ?? 0) * 100)}%`
               : comparisonHint ?? `${progressed} completed or booked`
           }
         />

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
@@ -31,8 +31,9 @@ import {
   StatTile,
 } from "./CustomerInsightsShared";
 import { LIST_PRESETS, dayInRange, localDay, presetValue } from "@/lib/datePresets";
-import { adoptionPickerMin, isPeriodsResponse, liveWindowStart, periodsQuery } from "@/lib/adminWorklists";
-import { DateRangePicker, type DateRangeValue } from "./DateRangePicker";
+import { adoptionPickerMin, earliestPeriodDay, isPeriodsResponse, liveWindowStart, periodsQuery } from "@/lib/adminWorklists";
+import { DateRangePicker } from "./DateRangePicker";
+import { useSharedAdminDates } from "@/hooks/useSharedAdminDates";
 import { PeriodFigures } from "./PeriodFigures";
 import { PortalEmailsPanel } from "./PortalEmailsPanel";
 import { PortalJoinsChart } from "./PortalJoinsChart";
@@ -60,8 +61,18 @@ export function PortalAdoption() {
   });
   const [page, setPage] = useState(1);
   const tableRef = useRef<HTMLDivElement>(null);
+  const today = localDay(new Date().toISOString());
+  const windowStart = liveWindowStart(today, data?.activeWindowDays ?? 0);
+  // The first hub account's day, once the figures have said ("All time" starts there).
+  const [firstAccountSeen, setFirstAccountSeen] = useState<string | null>(null);
   // Customers whose last session is in this period; null = the whole live window.
-  const [dates, setDates] = useState<DateRangeValue | null>(null);
+  // The dates are shared with the other report pages.
+  const [dates, setDates] = useSharedAdminDates({
+    today,
+    min: firstAccountSeen ? adoptionPickerMin(firstAccountSeen, today, windowStart) : earliestPeriodDay(today),
+    presets: LIST_PRESETS,
+    clampPresets: true,
+  });
 
   const rows = useMemo(() => {
     const filtered = (data?.adoption.rows ?? [])
@@ -73,14 +84,15 @@ export function PortalAdoption() {
 
   const shown = paginate(rows, page, PAGE_SIZE);
 
-  const today = localDay(new Date().toISOString());
-  const windowStart = liveWindowStart(today, data?.activeWindowDays ?? 0);
   const picked = dates ?? presetValue("last30", today, windowStart);
   // The same query as the period figures and the chart below (one request).
   // It also says when the first hub account was created, where "All time" starts.
   const periods = useWorklistPeriods(data ? periodsQuery("adoption", picked.range, picked.compare) : null);
   const firstAccountDay = isPeriodsResponse(periods.data) ? periods.data.joins?.firstDay : null;
   const pickerMin = adoptionPickerMin(firstAccountDay, today, windowStart);
+  useEffect(() => {
+    if (firstAccountDay) setFirstAccountSeen(firstAccountDay);
+  }, [firstAccountDay]);
 
   // A new search or sort starts again from the first page.
   const onSort = (key: SortKey) => {

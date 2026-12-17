@@ -9,6 +9,9 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/toaster";
 import type { CustomerInsightsResponse } from "@/hooks/useAdmin";
 import { type CustomerFollowup, blankFollowup } from "@/lib/customerFollowups";
+import { todayInDublin } from "@/lib/adminAnalytics";
+import { getSharedAdminDates, setSharedAdminDates } from "@/lib/adminSharedDates";
+import { addDays } from "@/lib/datePresets";
 import type { ProgressionRow } from "../../../supabase/functions/admin-customer-insights/logic.ts";
 import { SessionProgression } from "./SessionProgression";
 
@@ -918,5 +921,62 @@ describe("contact outcomes", () => {
     await user.keyboard("{Escape}");
     // Contacted and notes still work.
     expect(screen.getByRole("button", { name: "Add note for Ann Archer" })).toBeEnabled();
+  });
+});
+
+describe("dates", () => {
+  const datesButton = () => screen.getByRole("button", { name: /^Last \d+ days|^Today|^Yesterday|week/ });
+  const periodKey = (from: string, to: string) => [
+    "admin-progression-period",
+    new URLSearchParams({ action: "progression-period", from, to, stage: "1" }).toString(),
+  ];
+
+  it("doesn't say a comparison is loading when none is picked", () => {
+    renderPage();
+    expect(screen.queryByText(/Loading comparison/)).toBeNull();
+    expect(screen.getByText("0 completed or booked")).toBeInTheDocument();
+  });
+
+  it("keeps the dates and comparison for the next tab", async () => {
+    const { user, unmount } = renderPage();
+    await user.click(datesButton());
+    await user.click(screen.getByRole("button", { name: "Last 7 days" }));
+    await user.click(screen.getByRole("switch"));
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+    expect(getSharedAdminDates()).toMatchObject({ preset: "last7", compare: { preset: "previous" } });
+
+    // Another Progression tab mounts a new page.
+    unmount();
+    renderPage();
+    expect(datesButton()).toHaveTextContent("Last 7 days");
+    expect(datesButton()).toHaveTextContent(/vs /);
+  });
+
+  it("shows the comparison period's figures", () => {
+    const today = todayInDublin();
+    setSharedAdminDates({
+      preset: "last7",
+      range: { from: addDays(today, -6), to: today },
+      compare: { preset: "previous", range: { from: addDays(today, -13), to: addDays(today, -7) } },
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+    queryClient.setQueryData(periodKey(addDays(today, -13), addDays(today, -7)), {
+      range: { from: addDays(today, -13), to: addDays(today, -7) },
+      stage: 1,
+      totals: { cohort: 5, progressed: 2, notBooked: 3, unverified: 1, rate: 0.4 },
+    });
+    queryClient.setQueryData(["is-admin", "staff-1"], true);
+    queryClient.setQueryData(["admin-customer-insights"], insights());
+    queryClient.setQueryData(["customer-followups"], []);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <SessionProgression fromSession={1} />
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+    expect(screen.getByText("5 in comparison period")).toBeInTheDocument();
+    expect(screen.getByText(/comparison 40%/)).toBeInTheDocument();
+    expect(screen.queryByText(/Loading comparison/)).toBeNull();
   });
 });
