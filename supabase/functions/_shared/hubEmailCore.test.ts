@@ -38,6 +38,12 @@ describe("resendBody", () => {
     expect(resendBody("receipt", { ...message, attachments })).toMatchObject({ attachments });
     expect(resendBody("receipt", { ...message, attachments: [] })).not.toHaveProperty("attachments");
   });
+
+  it("passes extra headers only when there are some", () => {
+    const headers = { "List-Unsubscribe": "<https://example.com/u>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" };
+    expect(resendBody("checkin", { ...message, headers })).toMatchObject({ headers });
+    expect(resendBody("checkin", { ...message, headers: {} })).not.toHaveProperty("headers");
+  });
 });
 
 describe("recipientHash", () => {

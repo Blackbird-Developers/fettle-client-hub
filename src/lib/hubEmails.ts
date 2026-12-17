@@ -25,6 +25,13 @@ import {
   receiptSubject,
 } from "../../supabase/functions/admin-receipts/receipt.ts";
 import { replyEmail } from "../../supabase/functions/chat-reply-emails/logic.ts";
+import { checkinLinks } from "../../supabase/functions/checkin-emails/logic.ts";
+import {
+  CHECKIN_FROM,
+  CHECKIN_REPLY_TO,
+  CHECKIN_SUBJECT,
+  checkinEmail,
+} from "../../supabase/functions/checkin-emails/templates.ts";
 import { alertEmail } from "../../supabase/functions/chat-visitor/logic.ts";
 import { renderEmail as portalInviteEmail } from "../../supabase/functions/portal-adoption-emails/templates.ts";
 import { refusalEmailHtml, refusalEmailRows, refusalTitle } from "../../supabase/functions/redeem-package-code/templates.ts";
@@ -51,7 +58,7 @@ export interface RenderedEmail {
 
 export interface HubEmail {
   /** A HubEmailType for emails the hub sends; other ids for the rest. */
-  id: HubEmailType | "signup_confirmation" | "booking_confirmed_old" | "bundle_bought" | "monthly_credit_summary" | "we_miss_you";
+  id: HubEmailType | "signup_confirmation" | "booking_confirmed_old" | "bundle_bought" | "monthly_credit_summary";
   name: string;
   group: HubEmailGroup;
   audience: EmailAudience;
@@ -524,18 +531,37 @@ export const HUB_EMAILS: HubEmail[] = [
     record: "Not sent.",
   },
   {
-    id: "we_miss_you",
-    name: "We miss you",
+    id: "checkin",
+    name: "Day-7 check-in",
     group: "bookings",
     audience: "client",
-    status: "unused",
-    subjectPattern: "We miss you! Time to book your next session?",
+    status: "off",
+    subjectPattern: CHECKIN_SUBJECT,
     trigger:
-      "No schedule sends it. The session-reminders job only sends app reminders before sessions, and its schedule is paused.",
-    from: FROM,
-    sentBy: "session-reminders",
-    templatePath: "supabase/functions/session-reminders/index.ts",
-    record: "Not sent.",
+      "Weekdays at 10:00 UTC, 7 to 9 days after a client's latest paid therapy session (individual, couples or youth) when nothing is booked since. Switched off until CHECKIN_EMAILS_LIVE is true in Supabase: until then each run only logs who it would email.",
+    from: CHECKIN_FROM,
+    replyTo: CHECKIN_REPLY_TO,
+    sentBy: "checkin-emails",
+    templatePath: "supabase/functions/checkin-emails/templates.ts",
+    record: `${COUNTED} Each check-in, the client's choice (book, other times or stopping for now) and their reason are shown on the Not booked back page.`,
+    notes: [
+      "1 in 5 clients get no email (the hold-out), always the same clients, so the Not booked back page can compare bookings in the two groups.",
+      "Acuity is checked live first, so anyone who has booked since gets nothing.",
+      "Left out: clients checked in within the last 30 days, a planned ending (an Acuity label, once Fettle picks one), unsubscribed or bounced addresses, and clients staff have marked as booked, not continuing or to call later.",
+      "The \"Book with\" button shows only when the therapist can still be booked for that service; otherwise it says \"See available times\".",
+      "Replaces the old \"We miss you\" email, which never went out on a schedule.",
+    ],
+    render: () =>
+      checkinEmail({
+        firstName: SAMPLE.firstName,
+        therapistName: SAMPLE.therapist,
+        links: checkinLinks("SAMPLE_TOKEN_0123456789abcdefghi", {
+          calendarId: 1234567,
+          service: "individual",
+          therapistBookable: true,
+        }),
+        unsubscribeUrl: "https://my.fettle.ie/unsubscribe?e=sample&t=sample",
+      }),
   },
 ];
 

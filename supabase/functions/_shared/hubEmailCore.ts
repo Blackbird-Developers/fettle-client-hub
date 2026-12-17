@@ -28,6 +28,8 @@ export interface HubEmailMessage {
   text?: string;
   replyTo?: string | string[];
   attachments?: HubEmailAttachment[];
+  /** Extra email headers, such as List-Unsubscribe for one-click unsubscribe. */
+  headers?: Record<string, string>;
 }
 
 export interface HubEmailResult {
@@ -71,6 +73,7 @@ export function resendBody(type: HubEmailType, message: HubEmailMessage): Record
     ...(message.text === undefined ? {} : { text: message.text }),
     ...(message.replyTo === undefined ? {} : { reply_to: message.replyTo }),
     ...(message.attachments?.length ? { attachments: message.attachments } : {}),
+    ...(message.headers && Object.keys(message.headers).length ? { headers: message.headers } : {}),
     tags: [{ name: HUB_TYPE_TAG, value: type }],
   };
 }

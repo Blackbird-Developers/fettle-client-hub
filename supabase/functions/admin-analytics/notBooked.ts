@@ -19,6 +19,15 @@
 //   - Clients without an email can't be matched across bookings, so they're
 //     left out (and counted), as on the other boards.
 
+import {
+  type CheckinArm,
+  type CheckinChoice,
+  type StopReason,
+  CHECKIN_CHOICES,
+  STOP_REASONS,
+  isCheckinChoice,
+  isStopReason,
+} from "../checkin-emails/logic.ts";
 import { type ChurnService, therapyHistories } from "./churn.ts";
 import {
   type CalendarOption,
@@ -27,6 +36,7 @@ import {
   type NumberedSession,
   MAX_RANGE_DAYS,
   daysInRange,
+  dublinDate,
   isDate,
 } from "./logic.ts";
 
@@ -207,4 +217,166 @@ export function notBookedReport(input: {
       .sort((a, b) => a.name.localeCompare(b.name)),
     hours: BOOK_BACK_HOURS,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Day-7 check-ins (checkin_emails, see ../checkin-emails)
+// ---------------------------------------------------------------------------
+
+/** Days after a check-in in which a booking counts towards its group's rate. */
+export const CHECKIN_OUTCOME_DAYS = 30;
+const DAY_MS = 24 * HOUR_MS;
+
+export type CheckinStatus = "claimed" | "sent" | "failed" | "held_out";
+const CHECKIN_STATUSES = new Set<string>(["claimed", "sent", "failed", "held_out"]);
+
+/** A checkin_emails row, as admin-analytics reads it. */
+export interface CheckinRecord {
+  sessionId: number;
+  customerKey: string;
+  calendarId: number | null;
+  arm: CheckinArm;
+  status: CheckinStatus;
+  createdAt: number;
+  sentAt: number | null;
+  choice: CheckinChoice | null;
+  reason: StopReason | null;
+}
+
+/** What the page shows for one client's check-in. */
+export interface NotBookedCheckin {
+  arm: CheckinArm;
+  status: CheckinStatus;
+  /** When it was sent, or when the client was held out (ms). */
+  at: number;
+  choice: CheckinChoice | null;
+  reason: StopReason | null;
+}
+
+export interface CheckinGroupTotals {
+  clients: number;
+  /** Booked a paid therapy session within CHECKIN_OUTCOME_DAYS of the check-in. */
+  booked: number;
+  /** booked ÷ clients; "so far" while some are still waiting. */
+  rate: number | null;
+  /** Not booked yet and their CHECKIN_OUTCOME_DAYS aren't up. */
+  waiting: number;
+}
+
+export interface CheckinSummary {
+  /** Check-ins created in the dates. */
+  email: CheckinGroupTotals;
+  holdout: CheckinGroupTotals;
+  /** Emails Resend refused (not in the email group's figures). */
+  failed: number;
+  choices: Record<CheckinChoice, number>;
+  reasons: Record<StopReason, number>;
+  outcomeDays: number;
+}
+
+const msOf = (value: unknown): number | null => {
+  const ms = typeof value === "string" ? Date.parse(value) : NaN;
+  return Number.isFinite(ms) ? ms : null;
+};
+
+/** Reads checkin_emails rows, skipping malformed ones. */
+export function parseCheckinRows(raw: unknown): CheckinRecord[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CheckinRecord[] = [];
+  for (const row of raw) {
+    if (!row || typeof row !== "object") continue;
+    const r = row as Record<string, unknown>;
+    const createdAt = msOf(r.created_at);
+    const sessionId = Number(r.session_id);
+    if (
+      !Number.isFinite(sessionId) ||
+      typeof r.customer_key !== "string" ||
+      (r.arm !== "email" && r.arm !== "holdout") ||
+      typeof r.status !== "string" ||
+      !CHECKIN_STATUSES.has(r.status) ||
+      createdAt === null
+    )
+      continue;
+    const calendarId = Number(r.calendar_id);
+    out.push({
+      sessionId,
+      customerKey: r.customer_key,
+      calendarId: r.calendar_id === null || !Number.isFinite(calendarId) ? null : calendarId,
+      arm: r.arm,
+      status: r.status as CheckinStatus,
+      createdAt,
+      sentAt: msOf(r.sent_at),
+      choice: isCheckinChoice(r.choice) ? r.choice : null,
+      reason: isStopReason(r.reason) ? r.reason : null,
+    });
+  }
+  return out;
+}
+
+/** The page's view of one check-in. */
+export function checkinView(record: CheckinRecord): NotBookedCheckin {
+  return {
+    arm: record.arm,
+    status: record.status,
+    at: record.sentAt ?? record.createdAt,
+    choice: record.choice,
+    reason: record.reason,
+  };
+}
+
+/**
+ * The two groups side by side for check-ins created in the dates (and for
+ * the therapist, when one is picked): how many booked a paid therapy session
+ * within CHECKIN_OUTCOME_DAYS. Null when there are none, so the page can
+ * leave the card out.
+ */
+export function checkinSummary(input: {
+  records: CheckinRecord[];
+  histories: CustomerHistory[];
+  range: DateRange;
+  calendarId: number | null;
+  now: number;
+}): CheckinSummary | null {
+  const inRange = input.records.filter((r) => {
+    if (input.calendarId !== null && r.calendarId !== input.calendarId) return false;
+    const date = dublinDate(r.createdAt);
+    return date >= input.range.from && date <= input.range.to;
+  });
+  if (inRange.length === 0) return null;
+
+  const byKey = new Map(therapyHistories(input.histories).map((h) => [h.key, h.sessions]));
+  const group = (): CheckinGroupTotals => ({ clients: 0, booked: 0, rate: null, waiting: 0 });
+  const summary: CheckinSummary = {
+    email: group(),
+    holdout: group(),
+    failed: 0,
+    choices: Object.fromEntries(CHECKIN_CHOICES.map((c) => [c, 0])) as Record<CheckinChoice, number>,
+    reasons: Object.fromEntries(STOP_REASONS.map((r) => [r, 0])) as Record<StopReason, number>,
+    outcomeDays: CHECKIN_OUTCOME_DAYS,
+  };
+
+  for (const r of inRange) {
+    if (r.status === "failed") {
+      summary.failed++;
+      continue;
+    }
+    if (r.status === "claimed") continue;
+    const totals = r.arm === "email" ? summary.email : summary.holdout;
+    totals.clients++;
+    if (r.choice) summary.choices[r.choice]++;
+    if (r.reason) summary.reasons[r.reason]++;
+
+    const sessions = byKey.get(r.customerKey) ?? [];
+    const anchor = sessions.find((s) => s.id === r.sessionId);
+    const deadline = r.createdAt + CHECKIN_OUTCOME_DAYS * DAY_MS;
+    const booked = sessions.some(
+      (s) => s.id !== r.sessionId && s.at > (anchor?.at ?? r.createdAt) && bookedAt(s) <= deadline,
+    );
+    if (booked) totals.booked++;
+    else if (deadline > input.now) totals.waiting++;
+  }
+  for (const totals of [summary.email, summary.holdout]) {
+    totals.rate = totals.clients > 0 ? totals.booked / totals.clients : null;
+  }
+  return summary;
 }

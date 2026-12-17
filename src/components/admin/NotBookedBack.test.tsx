@@ -2,7 +2,7 @@
 import "@/test/setupDom";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NotBookedBody } from "./NotBookedBack";
+import { CheckinComparison, NotBookedBody } from "./NotBookedBack";
 import type { NotBookedResponse } from "@/lib/adminNotBooked";
 import { blankFollowup } from "@/lib/customerFollowups";
 
@@ -84,5 +84,46 @@ describe("NotBookedBody", () => {
     expect(screen.getByText("Ann Byrne contacted before")).toBeTruthy();
     expect(screen.queryByText("Bo Ryan")).toBeNull();
     expect(screen.getByRole("radio", { name: "Contacted, no outcome (1)" })).toBeTruthy();
+  });
+});
+
+describe("day-7 check-in on the page", () => {
+  const withCheckins: NotBookedResponse = {
+    ...data,
+    rows: [
+      { ...data.rows[0], checkin: { arm: "email", status: "sent", at: at("2026-12-08T10:00:00Z"), choice: "stop", reason: "cost" } },
+      { ...data.rows[1], checkin: { arm: "holdout", status: "held_out", at: at("2026-12-09T10:00:00Z"), choice: null, reason: null } },
+      data.rows[2],
+    ],
+    checkins: {
+      email: { clients: 8, booked: 4, rate: 0.5, waiting: 2 },
+      holdout: { clients: 2, booked: 0, rate: 0, waiting: 1 },
+      failed: 1,
+      choices: { book: 3, times: 1, stop: 1 },
+      reasons: { finished: 0, timing: 0, cost: 1, not_right_fit: 0, other: 0 },
+      outcomeDays: 30,
+    },
+  };
+
+  it("shows each client's check-in in the Booking column", () => {
+    render(<NotBookedBody data={withCheckins} show="not_booked" onShow={() => {}} />);
+    expect(screen.getByText("Check-in emailed 8 Dec · Stopping for now: cost")).toBeTruthy();
+    expect(screen.getByText("No check-in (comparison group)")).toBeTruthy();
+    expect(screen.getByText("Day-7 check-in")).toBeTruthy();
+  });
+
+  it("compares the emailed and comparison groups", () => {
+    render(<CheckinComparison summary={withCheckins.checkins!} />);
+    expect(screen.getByText("50%")).toBeTruthy();
+    expect(screen.getByText("4 of 8 clients, 2 still within 30 days")).toBeTruthy();
+    expect(screen.getByText("0 of 2 clients, 1 still within 30 days")).toBeTruthy();
+    expect(screen.getByText("Opened booking 3 · Looked at times 1 · Stopping for now 1")).toBeTruthy();
+    expect(screen.getByText("cost 1")).toBeTruthy();
+    expect(screen.getByText(/1 check-in didn't send and is left out/)).toBeTruthy();
+  });
+
+  it("leaves the card out before any check-ins", () => {
+    render(<NotBookedBody data={data} show="not_booked" onShow={() => {}} />);
+    expect(screen.queryByText("Day-7 check-in")).toBeNull();
   });
 });

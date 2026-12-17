@@ -31,7 +31,8 @@
 //   GET ?action=not-booked&from&to[&calendar]
 //       → the Not booked back page: clients who didn't book their next
 //         session within 24 hours of their last (names and contact details;
-//         see ./notBooked.ts)
+//         see ./notBooked.ts), with each one's day-7 check-in and the
+//         check-in groups compared (from checkin_emails)
 //   GET ?action=therapists&from&to[&calendar]
 //       → the Therapists page: retention, churn and sessions per client for
 //         each therapist against the Fettle average (see ./therapistStats.ts)
@@ -48,6 +49,7 @@ import { buildPortalEmailSet, normalizeEmail } from "../admin-customer-insights/
 import { API_BOOKED_BY } from "../acuity-appointments-mirror/logic.ts";
 import {
   type CustomerSegment,
+  type DateRange,
   CUSTOMER_SEGMENTS,
   buildHistories,
   customerSeries,
@@ -81,7 +83,14 @@ import { marketingReport, parseMarketingParams, parseMarketingRows, parseSyncSta
 import { parsePayRows, parsePaymentRows, parseValueParams, valueReport } from "./value.ts";
 import { ltvMonths, ltvReport, parseLtvParams } from "./ltv.ts";
 import { parseTherapistStatsParams, therapistStatsReport } from "./therapistStats.ts";
-import { notBookedReport, parseNotBookedParams } from "./notBooked.ts";
+import {
+  type CheckinRecord,
+  checkinSummary,
+  checkinView,
+  notBookedReport,
+  parseCheckinRows,
+  parseNotBookedParams,
+} from "./notBooked.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -123,6 +132,48 @@ async function fetchAppointments(db: SupabaseClient, ids: number[]): Promise<Map
     for (const row of data ?? []) byId.set(row.id, row);
   }
   return byId;
+}
+
+const CHECKIN_COLUMNS = "session_id, customer_key, calendar_id, arm, status, created_at, sent_at, choice, reason";
+
+/**
+ * Day-7 check-ins (checkin_emails) for the listed sessions, plus those
+ * created in the dates (a day either side; checkinSummary trims to Dublin
+ * dates). Empty until the table's migration has run.
+ */
+async function fetchCheckins(db: SupabaseClient, sessionIds: number[], range: DateRange): Promise<CheckinRecord[]> {
+  const raw: unknown[] = [];
+  const missing = (code?: string) => code === "42P01" || code === "PGRST205";
+  for (let i = 0; i < sessionIds.length; i += 500) {
+    const { data, error } = await db
+      .from("checkin_emails")
+      .select(CHECKIN_COLUMNS)
+      .in("session_id", sessionIds.slice(i, i + 500));
+    if (error) {
+      if (missing(error.code)) return [];
+      throw new Error(`Failed to read check-ins: ${error.code}`);
+    }
+    raw.push(...(data ?? []));
+  }
+  const from = new Date(Date.parse(`${range.from}T00:00:00Z`) - 86_400_000).toISOString();
+  const to = new Date(Date.parse(`${range.to}T00:00:00Z`) + 2 * 86_400_000).toISOString();
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await db
+      .from("checkin_emails")
+      .select(CHECKIN_COLUMNS)
+      .gte("created_at", from)
+      .lt("created_at", to)
+      .order("created_at")
+      .range(offset, offset + 999);
+    if (error) {
+      if (missing(error.code)) return [];
+      throw new Error(`Failed to read check-ins: ${error.code}`);
+    }
+    raw.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  const bySession = new Map(parseCheckinRows(raw).map((r) => [r.sessionId, r]));
+  return [...bySession.values()];
 }
 
 /** Every hub account: its email, and when it was created (ms). */
@@ -595,24 +646,39 @@ serve(async (req) => {
       if (sessionsError) throw new Error(`Failed to read sessions: ${sessionsError.code}`);
       if (calendarsError) throw new Error(`Failed to read calendars: ${calendarsError.code}`);
 
+      const histories = buildHistories(parseSessionRows(rawSessions));
       const report = notBookedReport({
-        histories: buildHistories(parseSessionRows(rawSessions)),
+        histories,
         calendars: parseCalendars(rawCalendars),
         bundleSessionIds,
         params,
         now: startedAt,
       });
-      const details = await fetchAppointments(db, report.rows.map((r) => r.sessionId));
+      const sessionIds = report.rows.map((r) => r.sessionId);
+      const [details, checkins] = await Promise.all([
+        fetchAppointments(db, sessionIds),
+        fetchCheckins(db, sessionIds, params.range),
+      ]);
+      const checkinBySession = new Map(checkins.map((c) => [c.sessionId, c]));
       const clients = report.rows.map((r) => {
         const row = details.get(r.sessionId);
         const name = [row?.first_name, row?.last_name].map((p) => (p ?? "").trim()).filter(Boolean).join(" ");
+        const checkin = checkinBySession.get(r.sessionId);
         return {
           ...r,
           name: name || null,
           email: normalizeEmail(row?.email),
           phone: row?.phone ?? null,
           sessionType: row?.type ?? null,
+          checkin: checkin ? checkinView(checkin) : null,
         };
+      });
+      const checkinTotals = checkinSummary({
+        records: checkins,
+        histories,
+        range: params.range,
+        calendarId: params.calendarId,
+        now: startedAt,
       });
       console.log("admin-analytics not-booked", { rows: clients.length, durationMs: Date.now() - startedAt });
       return json({
@@ -620,6 +686,7 @@ serve(async (req) => {
         data: { lastRefreshedAt: acuityState.last_refreshed_at, historyComplete: acuityState.backfill_complete },
         ...report,
         rows: clients,
+        checkins: checkinTotals,
       });
     }
 

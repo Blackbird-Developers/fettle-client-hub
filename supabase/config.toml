@@ -211,3 +211,14 @@ verify_jwt = false
 
 [functions.acuity-bundle-webhook]
 verify_jwt = false
+
+# Day-7 check-in emails: invoked by pg_cron on weekdays and authenticated by
+# the x-cron-secret header (or the service-role key). Off unless
+# CHECKIN_EMAILS_LIVE is "true".
+[functions.checkin-emails]
+verify_jwt = false
+
+# The hub's /check-in page records a client's choice here. No sign-in: the
+# random token in the email's link is the key.
+[functions.checkin-response]
+verify_jwt = false

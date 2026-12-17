@@ -6,6 +6,7 @@ import {
   Download,
   Info,
   Loader2,
+  MailCheck,
   RefreshCw,
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -53,6 +54,7 @@ import {
   BUNDLE_LABELS,
   NOT_BOOKED_PERIODS,
   STATUS_LABELS,
+  checkinLabel,
   daysRange,
   isNotBookedResponse,
   notBookedCsv,
@@ -60,7 +62,10 @@ import {
   notBookedToSearch,
   readNotBookedSettings,
 } from "@/lib/adminNotBooked";
+import { STOP_REASON_SHORT } from "@/lib/checkin";
 import { followupsSince, wasContactedBefore } from "@/lib/contactSince";
+import type { CheckinSummary } from "../../../supabase/functions/admin-analytics/notBooked.ts";
+import { STOP_REASONS } from "../../../supabase/functions/checkin-emails/logic.ts";
 import { indexFollowups } from "@/lib/customerFollowups";
 
 const ALL = "all";
@@ -445,6 +450,11 @@ export function NotBookedBody({
                             {STATUS_LABELS[r.status]}
                           </span>
                         )}
+                        {checkinLabel(r.checkin) && (
+                          <span className="block text-xs text-muted-foreground">
+                            {checkinLabel(r.checkin)}
+                          </span>
+                        )}
                       </TableCell>
                       <TableCell>
                         <FollowupActions
@@ -484,6 +494,69 @@ export function NotBookedBody({
           </p>
         </CardContent>
       </Card>
+
+      {data.checkins && <CheckinComparison summary={data.checkins} />}
     </>
+  );
+}
+
+/** The day-7 check-in groups side by side (supabase/functions/checkin-emails). */
+export function CheckinComparison({ summary }: { summary: CheckinSummary }) {
+  const reasons = STOP_REASONS.filter((r) => summary.reasons[r] > 0);
+  const waiting = summary.email.waiting + summary.holdout.waiting;
+  const group = (g: CheckinSummary["email"]) =>
+    `${g.booked} of ${g.clients} clients${g.waiting ? `, ${g.waiting} still within ${summary.outcomeDays} days` : ""}`;
+  return (
+    <Card className="border-border/50">
+      <CardHeader className="pb-2">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <MailCheck className="h-4 w-4 text-primary" aria-hidden />
+          Day-7 check-in
+        </CardTitle>
+        <CardDescription>
+          Check-ins in these dates, and how many of each group booked a paid
+          therapy session within {summary.outcomeDays} days.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <MetricTile
+            label="Emailed: booked again"
+            value={formatRate(summary.email.rate)}
+            detail={group(summary.email)}
+          />
+          <MetricTile
+            label="Comparison group (no email): booked again"
+            value={formatRate(summary.holdout.rate)}
+            detail={group(summary.holdout)}
+          />
+        </div>
+        <dl className="grid gap-1 text-sm sm:grid-cols-[auto_1fr] sm:gap-x-4">
+          <dt className="text-muted-foreground">Clicked in the email</dt>
+          <dd>
+            Opened booking {summary.choices.book} · Looked at times{" "}
+            {summary.choices.times} · Stopping for now {summary.choices.stop}
+          </dd>
+          {reasons.length > 0 && (
+            <>
+              <dt className="text-muted-foreground">Reasons for stopping</dt>
+              <dd>
+                {reasons
+                  .map((r) => `${STOP_REASON_SHORT[r]} ${summary.reasons[r]}`)
+                  .join(" · ")}
+              </dd>
+            </>
+          )}
+        </dl>
+        <p className="text-xs text-muted-foreground">
+          One client in five gets no check-in, always the same clients, so the
+          two rates can be compared.
+          {waiting > 0 &&
+            ` Clients still within their ${summary.outcomeDays} days count as not booked yet, so the rates can rise.`}
+          {summary.failed > 0 &&
+            ` ${summary.failed} check-in${summary.failed === 1 ? "" : "s"} didn't send and ${summary.failed === 1 ? "is" : "are"} left out.`}
+        </p>
+      </CardContent>
+    </Card>
   );
 }

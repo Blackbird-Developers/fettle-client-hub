@@ -50,13 +50,15 @@ Functions the app calls also check `x-app-version` (`_shared/appVersion.ts`). Th
 | `chat-suggest-reply` | Admin | Sends chat text to Anthropic. Off unless `CHAT_AI_LIVE` is `true`. |
 | `admin-bundles`, `sales-tasks` | Admin or Cron secret | |
 | `acuity-appointments-mirror`, `klaviyo-sync`, `portal-adoption-emails`, `unpaid-session-reminders` | Cron secret | |
-| `session-reminders` | Cron secret or Service role | Emails every client. Used to be public. |
+| `session-reminders` | Cron secret or Service role | App reminders before sessions. Its old inactivity email was replaced by `checkin-emails`. Used to be public. |
 | `send-monthly-credit-summary` | Cron secret or Service role | Emails every bundle holder. Used to be public. See "Before deploying". |
 | `send-booking-confirmation`, `send-credit-used-confirmation`, `send-credits-depleted`, `send-package-confirmation` | Service role | Called by other functions. They used to be open email relays. |
 | `stripe-webhook` | Signature (Stripe) | Calls the confirm functions with the service-role key. |
 | `resend-webhook` | Signature (Svix, `RESEND_WEBHOOK_SECRET`) | |
 | `acuity-bundle-webhook` | Signature (Acuity, `X-Acuity-Signature` keyed with `ACUITY_API_KEY`), or Cron secret / Service role for `status`, `register` and `check` | Acuity calls it for every new booking. Emails bundle holders when a booking leaves their bundle at 2, 1 or 0 sessions. Off unless `BUNDLE_EMAILS_LIVE` is `true`. |
 | `email-unsubscribe` | Signature (signed link token) | Opened by people who aren't signed in. |
+| `checkin-emails` | Cron secret or Service role | Emails clients a week after a session with nothing booked since (the day-7 check-in), and holds 1 in 5 out. Off unless `CHECKIN_EMAILS_LIVE` is `true`. |
+| `checkin-response` | Token (random, one per check-in email) | Opened by people who aren't signed in. Can only set the choice and reason of its own check-in. |
 | `send-password-reset` | Public | It has to work for people who aren't signed in. GoTrue only accepts a `redirectTo` that is on the Auth redirect allow-list. |
 | `chat-reply-emails` | Cron secret or Service role | Run every 5 minutes by the chat-reply-emails workflow. Emails visitors staff replies they haven't seen. See `LIVE_CHAT.md`. |
 | `chat-visitor` | Public (fettle.ie origins only) | The live chat widget. A conversation can only be read or written with the secret created for it; rate-limited per IP and per conversation. See `LIVE_CHAT.md`. |

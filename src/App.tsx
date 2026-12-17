@@ -28,6 +28,7 @@ import GetStarted from "./pages/GetStarted";
 import HelpCenter from "./pages/HelpCenter";
 import HelpArticle from "./pages/HelpArticle";
 import Unsubscribe from "./pages/Unsubscribe";
+import CheckIn from "./pages/CheckIn";
 import Feedback from "./pages/Feedback";
 import Book from "./pages/Book";
 import Therapist from "./pages/Therapist";
@@ -70,6 +71,7 @@ const App = () => (
             <Route path="/privacy" element={<PrivacyPolicy />} />
             <Route path="/terms" element={<TermsConditions />} />
             <Route path="/unsubscribe" element={<Unsubscribe />} />
+            <Route path="/check-in" element={<CheckIn />} />
             <Route path="/packages" element={<CustomerOnly><Packages /></CustomerOnly>} />
             <Route path="/help" element={<CustomerOnly><HelpCenter /></CustomerOnly>} />
             <Route path="/help/:slug" element={<CustomerOnly><HelpArticle /></CustomerOnly>} />
