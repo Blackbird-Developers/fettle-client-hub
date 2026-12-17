@@ -60,6 +60,12 @@ describe("describeActivity", () => {
     expect(describeActivity(row("feedback.status_changed", { from: "new", to: "actioned" })).summary).toBe(
       "Marked feedback as Actioned (was New)"
     );
+    expect(
+      describeActivity(row("review.status_changed", { from: "new", to: "read", therapist: "Sam Example" })).summary
+    ).toBe("Marked a review of Sam Example as Read (was New)");
+    expect(describeActivity(row("review.client_viewed", { therapist: "Sam Example" })).summary).toBe(
+      "Looked up who wrote a review of Sam Example"
+    );
     expect(describeActivity(row("team.admin_added", { email: "a@fettle.ie" })).summary).toBe("Gave admin access to a@fettle.ie");
     expect(describeActivity(row("tasks.list_prepared", { created: 1 })).detail).toBe("1 new task");
     expect(describeActivity(row("something.new")).summary).toBe("something.new");

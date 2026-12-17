@@ -119,7 +119,7 @@ describe("admin sidebar layout", () => {
     expect(ADMIN_NAV_GROUPS.map((group) => [group.name, group.sectionIds])).toEqual([
       ["Call lists", ["sales-tasks", "leads", "no-answer", "followups", "not-booked", "psychiatry", "assessments"]],
       ["Reports", ["churn", "progression", "therapists", "bundles", "insurance", "adoption", "email"]],
-      ["Admin", ["receipts", "feedback", "therapist-pay", "team", "therapist-access", "activity"]],
+      ["Admin", ["receipts", "feedback", "reviews", "therapist-pay", "team", "therapist-access", "activity"]],
     ]);
   });
 });

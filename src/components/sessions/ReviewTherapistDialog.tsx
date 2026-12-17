@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Star, Loader2 } from "lucide-react";
+import { Star, Loader2, Lock } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -177,6 +177,19 @@ export function ReviewTherapistDialog({
               Fettle can share this review publicly (e.g. on {firstName}'s profile).
             </Label>
           </div>
+
+          {/* Who reads the review. Reviews are never sent to the therapist and the
+              therapist area doesn't show them; only admins can read them (see the
+              therapist_reviews migration). A public share is the one way a
+              therapist could come across it, so the line says so when ticked. */}
+          <p className="flex items-start gap-2 rounded-lg bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
+            <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              {publicConsent
+                ? "Your therapist won't be sent this review, but they may see it if Fettle shares it publicly."
+                : "Your therapist won't see this review. Only the Fettle team can read it."}
+            </span>
+          </p>
         </div>
 
         <DialogFooter className="gap-2 sm:gap-0">

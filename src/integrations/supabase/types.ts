@@ -1243,6 +1243,29 @@ export type Database = {
           last_active: string
         }[]
       }
+      admin_therapist_review_client: {
+        Args: { p_review_id: string }
+        Returns: {
+          client_name: string | null
+          client_email: string | null
+          session_at: string | null
+        }[]
+      }
+      admin_therapist_reviews: {
+        Args: never
+        Returns: {
+          id: string
+          therapist_name: string
+          rating: number
+          comment: string | null
+          public_consent: boolean
+          created_at: string
+          updated_at: string | null
+          status: string
+          status_updated_at: string | null
+          status_updated_by_email: string | null
+        }[]
+      }
       close_no_answer_sequence: {
         Args: { p_reason: string; p_sequence_id: string }
         Returns: Database["public"]["Tables"]["no_answer_sequences"]["Row"]
@@ -1283,6 +1306,10 @@ export type Database = {
       set_sales_task_due: {
         Args: { p_due_on: string; p_task_id: string }
         Returns: Database["public"]["Tables"]["sales_tasks"]["Row"]
+      }
+      set_therapist_review_status: {
+        Args: { p_review_id: string; p_status: string }
+        Returns: undefined
       }
       trigger_monthly_credit_summary: { Args: never; Returns: undefined }
       update_sales_task_note: {
