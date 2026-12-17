@@ -218,6 +218,12 @@ verify_jwt = false
 [functions.checkin-emails]
 verify_jwt = false
 
+# First-session emails: invoked by pg_cron every 30 minutes through the day
+# and authenticated by the x-cron-secret header (or the service-role key).
+# Off unless FIRST_SESSION_EMAILS_LIVE is "true".
+[functions.first-session-emails]
+verify_jwt = false
+
 # The hub's /check-in page records a client's choice here. No sign-in: the
 # random token in the email's link is the key.
 [functions.checkin-response]

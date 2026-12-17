@@ -20,6 +20,7 @@ export const HUB_EMAIL_TYPES = [
   "therapist_setup",
   "receipt",
   "checkin",
+  "first_session",
 ] as const;
 
 export type HubEmailType = (typeof HUB_EMAIL_TYPES)[number];

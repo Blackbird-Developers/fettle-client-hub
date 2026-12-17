@@ -177,6 +177,7 @@ const allJobs = () => [
   job("unpaid-session-reminders"),
   job("portal-adoption-emails", { schedule: "30 8 * * 1-5" }),
   job("checkin-emails", { schedule: "0 10 * * 1-5" }),
+  job("first-session-emails", { schedule: "*/30 7-20 * * *", runs: 28 }),
   job("chat-reply-emails", { schedule: "*/5 * * * *", runs: 288 }),
   job("marketing-sync", { jobname: "marketing-sync-meta", active: false, runs: 0 }),
 ];
@@ -188,7 +189,7 @@ describe("checkSchedules", () => {
   it("passes when every email job is on and ran, ignoring other jobs", () => {
     const result = checkSchedules(allJobs(), { replies: 70, errors: 0, timedOut: 0 }, since, now);
     expect(result.status).toBe("pass");
-    expect(result.summary).toBe(`All ${EMAIL_JOBS.length} email jobs are on and ran when planned (291 runs in 24 hours).`);
+    expect(result.summary).toBe(`All ${EMAIL_JOBS.length} email jobs are on and ran when planned (319 runs in 24 hours).`);
   });
 
   it("fails when an email job is missing, off, failing or missed a run", () => {

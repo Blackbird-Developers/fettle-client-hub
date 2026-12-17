@@ -91,6 +91,8 @@ export const NOT_MEASURED: Record<string, string> = {
   receipt: "Impact isn't measured for receipts: the client has already paid, so there's nothing the email asks them to do.",
   checkin:
     "Impact is on the Not booked back page instead: it compares how many clients booked again after a check-in with the 1 in 5 who got none.",
+  first_session:
+    "Impact isn't shown here: it is measured by comparing second sessions booked within 30 days by new clients who got this email with the 1 in 5 who got none, read after 8 weeks.",
 };
 
 export const isMeasured = (type: string) => type in GOALS;
