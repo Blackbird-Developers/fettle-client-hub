@@ -171,6 +171,8 @@ export function comparisonLabel(compare: BoardComparison): string | null {
       return "previous period";
     case "previousWeekday":
       return "previous period (same weekdays)";
+    case "previousMonth":
+      return "same dates last month";
     case "previousYear":
       return "same period last year";
     case "previousYearWeekday":

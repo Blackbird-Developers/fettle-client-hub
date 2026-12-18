@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   APPOINTMENT_HISTORY_START,
+  FEE_HISTORY_START,
   appointmentRefillRanges,
+  feeRefillRanges,
   backfillRanges,
   nextBackfilledFrom,
   paymentKind,
@@ -95,5 +97,26 @@ describe("refresh and refill windows", () => {
     expect(ranges.length).toBeGreaterThan(0);
     expect(ranges[ranges.length - 1][0]).toBe(APPOINTMENT_HISTORY_START);
     expect(appointmentRefillRanges(APPOINTMENT_HISTORY_START, "2026-12-18")).toEqual([]);
+  });
+});
+
+describe("Stripe fee", () => {
+  it("reads the fee from the charge's balance transaction", () => {
+    const row = toPaymentRow(pi({ latest_charge: { amount_refunded: 0, balance_transaction: { fee: 1029 } } }), "now")!;
+    expect(row.fee).toBe(1029);
+  });
+
+  it("leaves the fee unknown when the balance transaction wasn't read", () => {
+    expect(toPaymentRow(pi({ latest_charge: { amount_refunded: 0, balance_transaction: "txn_1" } }), "now")!.fee).toBeNull();
+    expect(toPaymentRow(pi({ latest_charge: "ch_1" }), "now")!.fee).toBeNull();
+  });
+
+  it("refills fees newest first back to the start of the history", () => {
+    const ranges = feeRefillRanges(null, "2026-12-18");
+    expect(ranges[0]).toEqual(["2026-08-20", "2026-09-18"]);
+    expect(ranges).toHaveLength(24);
+    const last = feeRefillRanges("2019-01-20", "2026-12-18");
+    expect(last).toEqual([[FEE_HISTORY_START, "2019-01-19"]]);
+    expect(feeRefillRanges(FEE_HISTORY_START, "2026-12-18")).toEqual([]);
   });
 });

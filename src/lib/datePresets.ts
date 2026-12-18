@@ -52,6 +52,7 @@ export const LIST_PRESETS: readonly DatePresetId[] = [
 export const COMPARE_PRESETS = [
   { id: "previousWeekday", label: "Previous period (match day of week)" },
   { id: "previous", label: "Previous period" },
+  { id: "previousMonth", label: "Same dates last month" },
   { id: "previousYear", label: "Same period last year" },
   { id: "previousYearWeekday", label: "Previous year (match day of week)" },
   { id: "custom", label: "Custom" },
@@ -186,6 +187,9 @@ export function compareRange(range: DayRange, preset: ComparePresetId): DayRange
       const to = addDays(range.from, -1);
       return { from: addDays(to, -(rangeLength(range) - 1)), to };
     }
+    case "previousMonth":
+      // 1–18 Dec against 1–18 Nov; a 31st becomes the month's last day.
+      return { from: shiftMonths(range.from, -1), to: shiftMonths(range.to, -1) };
     case "previousYear":
       return { from: shiftYears(range.from, -1), to: shiftYears(range.to, -1) };
     case "previousYearWeekday":

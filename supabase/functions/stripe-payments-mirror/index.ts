@@ -20,7 +20,9 @@
 //
 // Once the history is copied, "plan" hands out ranges that refill
 // acuity_appointment_id (added 18 Dec 2026) back to APPOINTMENT_HISTORY_START,
-// and a history range moves appointments_filled_from on.
+// and a history range moves appointments_filled_from on. After that it hands
+// out ranges that refill the Stripe fee (added 18 Dec 2026) back to
+// FEE_HISTORY_START, moving fees_filled_from on.
 //
 // PRIVACY: rows keep a normalised email, amounts and what the payment was for;
 // never names, descriptions or card details. Responses and logs are counts only.
@@ -28,7 +30,8 @@
 // DEPLOY: imports ../admin-customer-insights/logic.ts, so deploy with the
 // Supabase CLI (`supabase functions deploy stripe-payments-mirror`). Reads
 // Stripe with RESTRICTED_API_KEY (PaymentIntents read; Charges read too if
-// refunds are to be taken off — without it, refunds are left at 0).
+// refunds are to be taken off, and Balance transactions read for fees;
+// without them, refunds are left at 0 and fees unread).
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@18.5.0";
@@ -39,6 +42,7 @@ import {
   type StripePaymentIntent,
   appointmentRefillRanges,
   backfillRanges,
+  feeRefillRanges,
   createdFilter,
   dateRanges,
   nextBackfilledFrom,
@@ -65,17 +69,20 @@ function json(body: unknown, status = 200) {
   });
 }
 
-// Reads one range's PaymentIntents, with each one's charge for refunds. A key
-// that can't read charges gets the list again without them.
+// Reads one range's PaymentIntents, with each one's charge for refunds and the
+// charge's balance transaction for Stripe's fee. A key that can't read
+// balance transactions gets the list again with charges only, and one that
+// can't read charges gets it with neither.
 async function readRange(stripe: Stripe, minDate: string, maxDate: string): Promise<{
   intents: StripePaymentIntent[];
   refundsRead: boolean;
+  feesRead: boolean;
 }> {
   const created = createdFilter(minDate, maxDate);
-  const read = async (expand: boolean) => {
+  const read = async (expand: string[]) => {
     const intents: StripePaymentIntent[] = [];
     const params: Stripe.PaymentIntentListParams = { created, limit: 100 };
-    if (expand) params.expand = ["data.latest_charge"];
+    if (expand.length) params.expand = expand;
     for await (const pi of stripe.paymentIntents.list(params)) {
       intents.push(pi as unknown as StripePaymentIntent);
       if (intents.length > MAX_PAYMENTS_PER_RANGE) {
@@ -84,11 +91,17 @@ async function readRange(stripe: Stripe, minDate: string, maxDate: string): Prom
     }
     return intents;
   };
+  const denied = (error: unknown) => (error as { type?: string }).type === "StripePermissionError";
   try {
-    return { intents: await read(true), refundsRead: true };
+    return { intents: await read(["data.latest_charge.balance_transaction"]), refundsRead: true, feesRead: true };
   } catch (error) {
-    if ((error as { type?: string }).type !== "StripePermissionError") throw error;
-    return { intents: await read(false), refundsRead: false };
+    if (!denied(error)) throw error;
+  }
+  try {
+    return { intents: await read(["data.latest_charge"]), refundsRead: true, feesRead: false };
+  } catch (error) {
+    if (!denied(error)) throw error;
+    return { intents: await read([]), refundsRead: false, feesRead: false };
   }
 }
 
@@ -109,18 +122,21 @@ serve(async (req) => {
 
     const { data: state, error: stateError } = await db
       .from("stripe_payments_sync_state")
-      .select("backfilled_from, backfill_complete, appointments_filled_from")
+      .select("backfilled_from, backfill_complete, appointments_filled_from, fees_filled_from")
       .eq("id", true)
       .maybeSingle();
     if (stateError) throw new Error(`Failed to read sync state: ${stateError.code}`);
 
     if (step === "plan") {
       const window = refreshWindow(today);
+      const appointmentRanges = appointmentRefillRanges(state?.appointments_filled_from ?? null, today);
       return json({
         refreshRanges: dateRanges(window.minDate, window.maxDate),
-        backfillRanges: state?.backfill_complete
-          ? appointmentRefillRanges(state?.appointments_filled_from ?? null, today)
-          : backfillRanges(state?.backfilled_from ?? null, today),
+        backfillRanges: !state?.backfill_complete
+          ? backfillRanges(state?.backfilled_from ?? null, today)
+          : appointmentRanges.length > 0
+            ? appointmentRanges
+            : feeRefillRanges(state?.fees_filled_from ?? null, today),
       });
     }
 
@@ -150,11 +166,15 @@ serve(async (req) => {
     if (!stripeKey) return json({ error: "Stripe key not configured" }, 500);
 
     const stripe = new Stripe(stripeKey, { apiVersion: "2025-08-27.basil" });
-    const { intents, refundsRead } = await readRange(stripe, minDate, maxDate);
+    const { intents, refundsRead, feesRead } = await readRange(stripe, minDate, maxDate);
     const syncedAt = new Date().toISOString();
     const rows = intents.map((pi) => toPaymentRow(pi, syncedAt)).filter((row): row is PaymentRow => row !== null);
-    // Without charge access, don't overwrite refunds an earlier read found.
-    const toSave = refundsRead ? rows : rows.map(({ amount_refunded: _r, ...rest }) => rest);
+    // Without charge or balance access, don't overwrite refunds or fees an earlier read found.
+    const toSave = rows.map(({ amount_refunded, fee, ...rest }) => ({
+      ...rest,
+      ...(refundsRead ? { amount_refunded } : {}),
+      ...(feesRead ? { fee } : {}),
+    }));
     for (let i = 0; i < toSave.length; i += UPSERT_BATCH) {
       const { error } = await db.from("stripe_payments").upsert(toSave.slice(i, i + UPSERT_BATCH), { onConflict: "id" });
       if (error) throw new Error(`Failed to save payments: ${error.code}`);
@@ -168,8 +188,11 @@ serve(async (req) => {
         .update({
           backfilled_from: next,
           backfill_complete: complete,
-          // Every copied row now carries acuity_appointment_id.
+          // Every copied row now carries acuity_appointment_id, and its fee when read.
           appointments_filled_from: nextBackfilledFrom(state?.appointments_filled_from ?? null, today, minDate, maxDate),
+          ...(feesRead
+            ? { fees_filled_from: nextBackfilledFrom(state?.fees_filled_from ?? null, today, minDate, maxDate) }
+            : {}),
           updated_at: syncedAt,
         })
         .eq("id", true);
@@ -184,8 +207,8 @@ serve(async (req) => {
       if (error) throw new Error(`Failed to save sync state: ${error.code}`);
     }
 
-    console.log(`stripe-payments-mirror ${step}`, { read: intents.length, saved: rows.length, refundsRead });
-    return json({ read: intents.length, saved: rows.length, refundsRead, durationMs: Date.now() - startedAt });
+    console.log(`stripe-payments-mirror ${step}`, { read: intents.length, saved: rows.length, refundsRead, feesRead });
+    return json({ read: intents.length, saved: rows.length, refundsRead, feesRead, durationMs: Date.now() - startedAt });
   } catch (error) {
     console.error("stripe-payments-mirror error", (error as Error).message);
     return json({ error: (error as Error).message.slice(0, 300) }, 500);
