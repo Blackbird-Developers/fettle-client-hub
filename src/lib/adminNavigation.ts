@@ -10,6 +10,7 @@ import {
   History,
   Inbox,
   Pill,
+  TrendingUp,
   Package,
   LayoutDashboard,
   ListChecks,
@@ -45,6 +46,7 @@ export type AdminSectionId =
   | "insurance"
   | "receipts"
   | "reconciliation"
+  | "revenue"
   | "inbox"
   | "availability"
   | "therapist-pay"
@@ -210,6 +212,14 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     icon: ReceiptEuro,
     description:
       "Yesterday's sessions and what each client paid, with care team calls left out, ready for insurance receipts.",
+  },
+  {
+    id: "revenue",
+    name: "Revenue",
+    href: "/admin/revenue",
+    icon: TrendingUp,
+    description:
+      "Stripe revenue less refunds: new clients against recurring, this month so far and its run rate against the monthly target.",
   },
   {
     id: "reconciliation",
@@ -421,7 +431,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     id: "reports",
     name: "Reports",
     icon: ChartColumn,
-    sectionIds: ["churn", "progression", "therapists", "bundles", "reconciliation", "insurance", "adoption", "email"],
+    sectionIds: ["revenue", "churn", "progression", "therapists", "bundles", "reconciliation", "insurance", "adoption", "email"],
   },
   {
     id: "admin",

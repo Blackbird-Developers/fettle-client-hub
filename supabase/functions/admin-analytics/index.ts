@@ -19,6 +19,12 @@
 //       → the First 30 days board: each month's new clients, the cash they
 //         paid in their first 30 days (stripe_payments, filled by
 //         stripe-payments-mirror) and the ad spend per new client (./value.ts)
+//   GET ?action=revenue&from&to[&cfrom&cto]
+//       → the Revenue page: Stripe revenue less refunds, new clients against
+//         recurring, this month so far, its run rate and the monthly target,
+//         month by month, and the period against another (totals only; see
+//         ./revenue.ts). Reads Acuity's orders to match Acuity checkout
+//         payments, which carry no email, to clients.
 //   GET ?action=churn&from&to[&compare]
 //       → the Churn tab (counts only; see ./churn.ts)
 //   GET ?action=churn-customers&from&to
@@ -81,6 +87,7 @@ import {
 import { funnelReport, parseFunnelParams, parseFunnelRows, queryBounds } from "./funnel.ts";
 import { marketingReport, parseMarketingParams, parseMarketingRows, parseSyncState, spanningRange } from "./marketing.ts";
 import { parsePayRows, parsePaymentRows, parseValueParams, valueReport } from "./value.ts";
+import { parseAcuityOrders, parseRevenueParams, parseRevenuePayments, revenueReport } from "./revenue.ts";
 import { ltvMonths, ltvReport, parseLtvParams } from "./ltv.ts";
 import { parseTherapistStatsParams, therapistStatsReport } from "./therapistStats.ts";
 import {
@@ -215,6 +222,40 @@ async function fetchFollowups(db: SupabaseClient): Promise<unknown[] | null> {
 }
 
 /** Ids of sessions booked with a bundle code, for the Cohorts page. */
+const ACUITY_ORDERS_MAX = 20_000;
+const ORDERS_CACHE_MS = 10 * 60 * 1000;
+let ordersCache: { at: number; rows: unknown[] } | null = null;
+
+/**
+ * Acuity's orders (time, total, email), to match Acuity checkout payments to
+ * clients on the Revenue page. Null when they can't be read; never throws.
+ * Kept for a few minutes, as the list is long.
+ */
+async function acuityOrders(): Promise<unknown[] | null> {
+  if (ordersCache && Date.now() - ordersCache.at < ORDERS_CACHE_MS) return ordersCache.rows;
+  const userId = Deno.env.get("ACUITY_USER_ID");
+  const apiKey = Deno.env.get("ACUITY_API_KEY");
+  if (!userId || !apiKey) return null;
+  try {
+    const response = await fetch(`https://acuityscheduling.com/api/v1/orders?max=${ACUITY_ORDERS_MAX}`, {
+      headers: { Authorization: `Basic ${btoa(`${userId}:${apiKey}`)}` },
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      console.warn("admin-analytics: Acuity orders unavailable", response.status);
+      return null;
+    }
+    const rows = await response.json();
+    if (!Array.isArray(rows)) return null;
+    ordersCache = { at: Date.now(), rows };
+    return rows;
+  } catch {
+    console.warn("admin-analytics: Acuity orders unavailable");
+    return null;
+  }
+}
+
 async function fetchBundleSessionIds(db: SupabaseClient): Promise<Set<number>> {
   const ids = new Set<number>();
   for (let from = 0; ; from += 1000) {
@@ -379,6 +420,65 @@ serve(async (req) => {
 
       console.log("admin-analytics marketing", { days: days.length, durationMs: Date.now() - startedAt });
       return json({ generatedAt: new Date().toISOString(), ...report });
+    }
+
+    // Revenue page: Stripe revenue, new against recurring, against the target.
+    if (search.get("action") === "revenue") {
+      const revenueParams = parseRevenueParams(search);
+      if (typeof revenueParams === "string") return json({ error: revenueParams }, 400);
+      const startedAt = Date.now();
+      const db = createClient(supabaseUrl, supabaseServiceKey);
+      const [
+        { data: acuityState, error: acuityStateError },
+        { data: paymentsState, error: paymentsStateError },
+        { data: rawSessions, error: sessionsError },
+        { data: rawPayments, error: paymentsError },
+        rawOrders,
+      ] = await Promise.all([
+        db.from("acuity_sync_state").select("last_refreshed_at").eq("id", true).maybeSingle(),
+        db
+          .from("stripe_payments_sync_state")
+          .select("last_refreshed_at, backfilled_from, backfill_complete, last_run_summary")
+          .eq("id", true)
+          .maybeSingle(),
+        db.rpc("admin_analytics_sessions"),
+        db.rpc("admin_stripe_payments"),
+        acuityOrders(),
+      ]);
+      if (acuityStateError) throw new Error(`Failed to read sync state: ${acuityStateError.code}`);
+      if (!acuityState?.last_refreshed_at) return json({ error: NOT_BUILT_MESSAGE });
+      if (paymentsStateError) throw new Error(`Failed to read payments sync state: ${paymentsStateError.code}`);
+      if (!paymentsState?.last_refreshed_at) {
+        return json({ error: "The Stripe payments for this page haven't been copied yet. Check back in half an hour." });
+      }
+      if (sessionsError) throw new Error(`Failed to read sessions: ${sessionsError.code}`);
+      if (paymentsError) throw new Error(`Failed to read payments: ${paymentsError.code}`);
+
+      const payments = parseRevenuePayments(rawPayments);
+      const report = revenueReport({
+        payments,
+        orders: rawOrders === null ? null : parseAcuityOrders(rawOrders),
+        histories: buildHistories(parseSessionRows(rawSessions)),
+        params: revenueParams,
+        now: Date.now(),
+      });
+      const summary = paymentsState.last_run_summary as { refundsRead?: boolean } | null;
+      console.log("admin-analytics revenue", {
+        payments: payments.length,
+        ordersRead: report.matching.ordersRead,
+        fromOrders: report.matching.fromOrders,
+        unmatched: report.matching.unmatched,
+        durationMs: Date.now() - startedAt,
+      });
+      return json({
+        generatedAt: new Date().toISOString(),
+        ...report,
+        payments: {
+          lastRefreshedAt: paymentsState.last_refreshed_at,
+          copiedFrom: paymentsState.backfill_complete ? null : paymentsState.backfilled_from,
+          refundsIncluded: summary?.refundsRead !== false,
+        },
+      });
     }
 
     // First 30 days board: new clients' first-month cash against ad spend.

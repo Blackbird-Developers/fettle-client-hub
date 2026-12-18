@@ -14,6 +14,7 @@ import type { ConsultationsResponse } from "@/lib/adminConsultations";
 import type { ChurnCustomersResponse, ChurnResponse } from "@/lib/adminChurn";
 import type { CohortsResponse } from "@/lib/adminCohorts";
 import type { LtvResponse } from "@/lib/adminLtv";
+import type { RevenueResponse } from "@/lib/adminRevenue";
 import type { NotBookedResponse } from "@/lib/adminNotBooked";
 import type { ReconciliationResponse } from "@/lib/adminReconciliation";
 import { type LiveSessionsResponse, liveStatusCounts, splitLiveSessions } from "@/lib/liveSessions";
@@ -811,6 +812,20 @@ export function useAdminCohorts(query: string) {
 }
 
 // The Churn section's Lifetime value page (admin-analytics?action=ltv).
+// The Revenue page (admin-analytics?action=revenue).
+export function useAdminRevenue(query: string) {
+  const { data: isAdmin } = useIsAdmin();
+  return useQuery<RevenueResponse, ApiError>({
+    queryKey: ["admin-analytics-revenue", query],
+    queryFn: () => fetchAdminFunction("admin-analytics", query),
+    enabled: isAdmin === true,
+    placeholderData: keepPreviousData,
+    staleTime: 1000 * 60 * 5,
+    refetchOnWindowFocus: false,
+    retry: ACUITY_QUERY_OPTIONS.retry,
+  });
+}
+
 export function useAdminLtv(query: string) {
   const { data: isAdmin } = useIsAdmin();
   return useQuery<LtvResponse, ApiError>({
