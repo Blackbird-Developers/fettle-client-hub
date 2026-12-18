@@ -172,8 +172,9 @@ describe("reconcile: how a session counts as paid", () => {
   });
 
   it("falls back to Acuity's record, flagged for a person to check", () => {
-    expect(one(appt({ amountPaidCents: 9500 }))).toMatchObject({ status: "paid", paidBy: "acuity", check: true });
-    expect(one(appt({ acuityPaid: true }))).toMatchObject({ status: "paid", paidBy: "acuity", check: true });
+    // Fettle marks these paid once they've found the payment in Stripe: trusted, no check.
+    expect(one(appt({ amountPaidCents: 9500 }))).toMatchObject({ status: "paid", paidBy: "acuity", check: false, note: null });
+    expect(one(appt({ acuityPaid: true }))).toMatchObject({ status: "paid", paidBy: "acuity", check: false, note: null });
   });
 
   it("says when the payment fields haven't been read yet", () => {

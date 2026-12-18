@@ -17,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { WhatsAppButton } from "@/components/admin/WhatsAppAction";
 import { fetchRescheduleSlots, useSessionActions } from "@/hooks/useAdmin";
-import { STATUS_LABELS, euros, isUnpaidSoon } from "@/lib/adminReconciliation";
+import { STATUS_LABELS, euros, isUnpaidSoon, statusLabel } from "@/lib/adminReconciliation";
 import type { LiveSession } from "@/lib/liveSessions";
 import { cn } from "@/lib/utils";
 
@@ -34,8 +34,8 @@ const firstName = (name: string | null) => (name ?? "").trim().split(/\s+/)[0] |
 export function PaymentBadge({ session }: { session: LiveSession }) {
   const p = session.payment;
   if (!p) return null;
-  if (p.status === "paid" && !p.check) return <span className="block text-xs text-green-700">Paid</span>;
-  if (p.status === "paid") return <span className="block text-xs text-amber-700">Paid in Acuity, check</span>;
+  if (p.status === "paid" && p.check) return <span className="block text-xs text-amber-700">Paid, check</span>;
+  if (p.status === "paid") return <span className="block text-xs text-green-700">{statusLabel(p)}</span>;
   if (isUnpaidSoon(session)) return <span className="block text-xs font-medium text-red-700">Not paid</span>;
   if (p.status === "no_charge" || p.status === "insurer") return <span className="block text-xs text-muted-foreground">{STATUS_LABELS[p.status]}</span>;
   return null;

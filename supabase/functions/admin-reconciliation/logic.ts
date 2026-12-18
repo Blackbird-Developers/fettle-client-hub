@@ -32,7 +32,9 @@
 //      payment, and a payment covers more than one session only while enough
 //      of it is left.
 //   6. Acuity recorded a payment or marked it paid, but no Stripe payment was
-//      found: counted as paid, flagged "check" for a person to look at.
+//      found: counted as paid, "noted in Acuity". Fettle confirmed (18 Dec
+//      2026) that self-booked sessions are paid at booking, and the care team
+//      marks a booking paid in Acuity once they've found it in Stripe.
 //
 // Paid on time = paid by the deadline: 48 hours before the session, or the
 // session's start for a booking made later than that.
@@ -99,7 +101,7 @@ export const PAID_BY_LABELS: Record<PaidBy, string> = {
   stripe_email: "Card, matched by the client's email",
   bundle: "Bundle",
   referral_credit: "Referral credit",
-  acuity: "Paid in Acuity, not found in Stripe",
+  acuity: "Noted as paid in Acuity",
 };
 
 /** A booked session, as admin_reconciliation_data() returns it. */
@@ -167,7 +169,7 @@ export interface ReconRow {
   /** 48 hours before the session, or its start for a later booking. */
   deadline: number;
   labels: string[];
-  /** Needs a person to check (e.g. marked paid in Acuity but not found in Stripe). */
+  /** Needs a person to check (e.g. a payment id in the notes that isn't in the Stripe copy yet). */
   check: boolean;
   note: string | null;
 }
@@ -418,13 +420,7 @@ export function reconcile(appointments: ReconAppointment[], payments: ReconPayme
       continue;
     }
     if ((appt.amountPaidCents ?? 0) > 0 || appt.acuityPaid === true) {
-      paidWith(row, "acuity", null, {
-        check: true,
-        note:
-          (appt.amountPaidCents ?? 0) > 0
-            ? "Acuity recorded a payment, but no Stripe payment from this client's email matches it."
-            : "Marked paid in Acuity, but no payment or bundle was found.",
-      });
+      paidWith(row, "acuity", null);
       continue;
     }
     set(row, unpaidStatus(appt, now));
