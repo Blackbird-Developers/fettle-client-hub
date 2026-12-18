@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { ReceiptRow } from "../../supabase/functions/admin-receipts/logic.ts";
 import {
   type ReceiptsResponse,
+  clientEmail,
   nextReceiptNumber,
   numberAfter,
   parseAmount,
   receiptNumbers,
   receiptToolCsv,
+  receiptsKey,
+  sessionDay,
   shiftDate,
   withSendResults,
 } from "./adminReceipts";
@@ -121,6 +124,24 @@ describe("shiftDate", () => {
   it("moves across month and year ends", () => {
     expect(shiftDate("2026-12-01", -1)).toBe("2026-11-30");
     expect(shiftDate("2026-12-31", 1)).toBe("2027-01-01");
+  });
+});
+
+describe("finding a client", () => {
+  it("tidies a full email address and refuses anything else", () => {
+    expect(clientEmail("  Sam.Sample@Example.com ")).toBe("sam.sample@example.com");
+    expect(clientEmail("sam@example")).toBeNull();
+    expect(clientEmail("sam sample@example.com")).toBeNull();
+    expect(clientEmail("")).toBeNull();
+  });
+
+  it("keeps a client's list apart from a day's", () => {
+    expect(receiptsKey({ date: "2026-05-27" })).toEqual(["admin-receipts", "2026-05-27"]);
+    expect(receiptsKey({ email: "sam@example.com" })).toEqual(["admin-receipts", "client", "sam@example.com"]);
+  });
+
+  it("shows the session's day with its year", () => {
+    expect(sessionDay("2024-03-14")).toBe("Thu 14 Mar 2024");
   });
 });
 

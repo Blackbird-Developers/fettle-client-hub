@@ -42,6 +42,8 @@ export interface SendingState {
 }
 
 export interface ReceiptsResponse extends ReceiptsView {
+  /** Set when the list is one client's sessions (by email) rather than a day's. */
+  email?: string;
   notices: string[];
   diagnostics: { appointments: number; rows: number; acuityRequests: number; stripeRequests: number; durationMs: number };
   /** Absent from functions deployed before receipts could be sent. */
@@ -59,6 +61,31 @@ export interface SendResponse {
   results: SendResult[];
   sent: number;
   failed: number;
+}
+
+/** Which sessions the page lists: one day's, or one client's from any year. */
+export type ReceiptsScope = { date: string } | { email: string };
+
+/** The cache key for a scope's list. */
+export function receiptsKey(scope: ReceiptsScope): readonly string[] {
+  return "email" in scope ? ["admin-receipts", "client", scope.email] : ["admin-receipts", scope.date];
+}
+
+/** A typed email address, tidied, or null when it isn't a full address. */
+export function clientEmail(text: string): string | null {
+  const email = text.trim().toLowerCase();
+  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
+}
+
+/** A session's day for the client list, e.g. "Thu 14 Mar 2024". */
+export function sessionDay(date: string): string {
+  return new Date(`${date}T12:00:00Z`).toLocaleDateString("en-IE", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 }
 
 /** The number after `last` (FE6015T gives FE6016T), or null if it isn't a receipt number. */
