@@ -5,7 +5,11 @@
 //
 //   GET  ?date=YYYY-MM-DD   the day (default: yesterday, Dublin time), with
 //                           the receipts already issued for it
-//   POST {action: "send", date, items: [{appointmentId, amount}]}
+//   POST {action: "client", email}
+//                           one client's sessions up to today, from any year,
+//                           with their receipts (POST keeps the email out of
+//                           URLs and request logs)
+//   POST {action: "send", date | email, items: [{appointmentId, amount}]}
 //                           issues the next FE number for each session, then
 //                           emails the client the receipt as a PDF
 //   POST {action: "resend", appointmentId}   emails an issued receipt again
@@ -75,6 +79,10 @@ const CONCURRENCY = 4;
 /** Acuity lists orders newest first; enough to reach years-old bundles. */
 const ORDERS_MAX = 10_000;
 const DAY_LIMIT = 500;
+/** One client's sessions: Acuity has no paging, so one call, capped. */
+const CLIENT_LIMIT = 500;
+const CLIENT_HISTORY_START = "2015-01-01";
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const WEBSITE_STRIPE_NOTE = /stripe payment id:\s*(pi_[A-Za-z0-9]+)/i;
 const SETTLEMENT_STRIPE_NOTE = /via My Fettle[^\n]*\(Stripe (pi_[A-Za-z0-9]+)\)/i;
 const BUNDLE_NOTE = /\[Bundle: /;
@@ -125,6 +133,15 @@ interface StripeIntentRow {
 }
 
 type Admin = SupabaseClient;
+
+/** Which sessions: one day's, or one client's (by email) up to today. */
+type Scope = { date: string } | { email: string; today: string };
+
+/** A client's email as typed, tidied, or null when it isn't one. */
+function clientEmail(value: unknown): string | null {
+  const email = lower(value);
+  return email.length <= 254 && EMAIL.test(email) ? email : null;
+}
 
 interface Day {
   view: ReceiptsView;
@@ -211,21 +228,17 @@ serve(async (req) => {
     if (req.method === "GET") {
       const date = dayOf(new URL(req.url).searchParams.get("date"));
       if (!date) return json({ error: "Pick today or an earlier day." }, 400);
-      const day = await loadDay(date, admin);
-      if ("error" in day) return json({ error: day.error }, day.status);
-      const sending = await sendingState(admin, day.view.rows.map((r) => r.appointmentId));
-      console.log("admin-receipts completed", {
-        ...day.diagnostics,
-        counts: day.view.counts,
-        notices: day.notices.length,
-        issued: Object.keys(sending.issued).length,
-      });
-      return json({ ...day.view, notices: day.notices, diagnostics: day.diagnostics, sending });
+      return await listSessions(admin, { date });
     }
 
     if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
     const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
     switch (body?.action) {
+      case "client": {
+        const email = clientEmail(body.email);
+        if (!email) return json({ error: "Type the client's full email address." }, 400);
+        return await listSessions(admin, { email, today });
+      }
       case "series":
         return await setSeries(admin, user.id, body.last);
       case "pdf":
@@ -233,9 +246,14 @@ serve(async (req) => {
       case "resend":
         return await resendReceipt(admin, body.appointmentId);
       case "send": {
+        if (body.email !== undefined) {
+          const email = clientEmail(body.email);
+          if (!email) return json({ error: "Type the client's full email address." }, 400);
+          return await sendReceipts(admin, user.id, { email, today }, body.items);
+        }
         const date = dayOf(body.date);
         if (!date || body.date !== date) return json({ error: "Pick the day the sessions were on." }, 400);
-        return await sendReceipts(admin, user.id, date, body.items);
+        return await sendReceipts(admin, user.id, { date }, body.items);
       }
       default:
         return json({ error: "Unknown action" }, 400);
@@ -247,8 +265,29 @@ serve(async (req) => {
   }
 });
 
-/** One day's sessions and what each client paid, from Acuity, Stripe and the hub. */
-async function loadDay(date: string, admin: Admin): Promise<Day | { error: string; status: number }> {
+/** The page's list: the sessions, what each client paid and the receipts already issued. */
+async function listSessions(admin: Admin, scope: Scope): Promise<Response> {
+  const day = await loadSessions(scope, admin);
+  if ("error" in day) return json({ error: day.error }, day.status);
+  const sending = await sendingState(admin, day.view.rows.map((r) => r.appointmentId));
+  console.log("admin-receipts completed", {
+    scope: "email" in scope ? "client" : "day",
+    ...day.diagnostics,
+    counts: day.view.counts,
+    notices: day.notices.length,
+    issued: Object.keys(sending.issued).length,
+  });
+  return json({
+    ...day.view,
+    ...("email" in scope ? { email: scope.email } : {}),
+    notices: day.notices,
+    diagnostics: day.diagnostics,
+    sending,
+  });
+}
+
+/** One day's or one client's sessions and what each client paid, from Acuity, Stripe and the hub. */
+async function loadSessions(scope: Scope, admin: Admin): Promise<Day | { error: string; status: number }> {
   const acuityUserId = Deno.env.get("ACUITY_USER_ID");
   const acuityApiKey = Deno.env.get("ACUITY_API_KEY");
   if (!acuityUserId || !acuityApiKey) return { error: "Acuity credentials not configured", status: 500 };
@@ -274,11 +313,18 @@ async function loadDay(date: string, admin: Admin): Promise<Day | { error: strin
     }
   }
 
-  // 1. The day's appointments.
-  const day = new URLSearchParams({ minDate: date, maxDate: date, max: String(DAY_LIMIT), excludeForms: "true" });
-  const appointments = await acuity<ReceiptAppointment[]>(`/appointments?${day}`);
-  if (!Array.isArray(appointments)) return { error: "Unexpected Acuity response", status: 502 };
-  if (appointments.length >= DAY_LIMIT) notices.push(`More than ${DAY_LIMIT} appointments: some may be missing.`);
+  // 1. The day's appointments, or the client's up to today.
+  const limit = "email" in scope ? CLIENT_LIMIT : DAY_LIMIT;
+  const filter = new URLSearchParams(
+    "email" in scope
+      ? { email: scope.email, minDate: CLIENT_HISTORY_START, maxDate: scope.today, max: String(limit), excludeForms: "true" }
+      : { minDate: scope.date, maxDate: scope.date, max: String(limit), excludeForms: "true" },
+  );
+  const fetched = await acuity<ReceiptAppointment[]>(`/appointments?${filter}`);
+  if (!Array.isArray(fetched)) return { error: "Unexpected Acuity response", status: 502 };
+  if (fetched.length >= limit) notices.push(`More than ${limit} appointments: some may be missing.`);
+  // Acuity matches the email loosely; keep only this client's own bookings.
+  const appointments = "email" in scope ? fetched.filter((a) => lower(a.email) === scope.email) : fetched;
   const live = appointments.filter((a) => !a.canceled && !INSURER_BILLED.test(String(a.type ?? "")));
 
   // 2. Bundle codes: each client's certificates, the products and orders.
@@ -539,7 +585,7 @@ async function loadDay(date: string, admin: Admin): Promise<Day | { error: strin
     bodies.set(id, accreditationBody(t.Accreditation));
   }
 
-  const view = buildReceiptsView(date, {
+  const view = buildReceiptsView("email" in scope ? scope.today : scope.date, {
     appointments,
     certificates,
     products,
@@ -690,7 +736,7 @@ interface SendResult {
   error?: string;
 }
 
-async function sendReceipts(admin: Admin, userId: string, date: string, rawItems: unknown): Promise<Response> {
+async function sendReceipts(admin: Admin, userId: string, scope: Scope, rawItems: unknown): Promise<Response> {
   const resendKey = Deno.env.get("RESEND_API_KEY");
   if (!resendKey) return json({ error: "Email isn't set up for the hub." }, 500);
 
@@ -712,7 +758,7 @@ async function sendReceipts(admin: Admin, userId: string, date: string, rawItems
   if (seriesError) return json({ error: "Sending isn't switched on yet." }, 503);
   if (!series) return json({ error: "Set the receipt numbers first: type the last number the old tool used." }, 409);
 
-  const day = await loadDay(date, admin);
+  const day = await loadSessions(scope, admin);
   if ("error" in day) return json({ error: day.error }, day.status);
   const rows = new Map(day.view.rows.map((r) => [r.appointmentId, r]));
 
@@ -723,7 +769,7 @@ async function sendReceipts(admin: Admin, userId: string, date: string, rawItems
   if (existingError) return json({ error: "Couldn't check which receipts were already sent." }, 500);
   const already = new Map(((existing ?? []) as { appointment_id: number; receipt_number: string }[]).map((r) => [Number(r.appointment_id), r.receipt_number]));
 
-  // In time order, so the numbers follow the day.
+  // In time order, so the numbers follow the sessions.
   const ordered = [...items].sort((a, b) =>
     String(rows.get(a.appointmentId)?.start ?? "").localeCompare(String(rows.get(b.appointmentId)?.start ?? ""))
   );
@@ -732,7 +778,7 @@ async function sendReceipts(admin: Admin, userId: string, date: string, rawItems
   for (const item of ordered) {
     const row = rows.get(item.appointmentId);
     if (!row) {
-      results.push({ appointmentId: item.appointmentId, ok: false, error: "That session isn't on this day any more (cancelled or moved)." });
+      results.push({ appointmentId: item.appointmentId, ok: false, error: "That session isn't in the list any more (cancelled or moved)." });
       continue;
     }
     const issuedNumber = already.get(item.appointmentId);
@@ -779,6 +825,6 @@ async function sendReceipts(admin: Admin, userId: string, date: string, rawItems
   }
 
   const sent = results.filter((r) => r.ok).length;
-  console.log("admin-receipts send", { asked: items.length, sent, failed: results.length - sent });
+  console.log("admin-receipts send", { scope: "email" in scope ? "client" : "day", asked: items.length, sent, failed: results.length - sent });
   return json({ results, sent, failed: results.length - sent });
 }

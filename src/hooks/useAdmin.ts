@@ -18,7 +18,7 @@ import type { NotBookedResponse } from "@/lib/adminNotBooked";
 import type { ReconciliationResponse } from "@/lib/adminReconciliation";
 import { type LiveSessionsResponse, liveStatusCounts, splitLiveSessions } from "@/lib/liveSessions";
 import { useNow } from "@/hooks/useNow";
-import { type ReceiptsResponse, type SendResponse, withSendResults } from "@/lib/adminReceipts";
+import { type ReceiptsResponse, type ReceiptsScope, type SendResponse, receiptsKey, withSendResults } from "@/lib/adminReceipts";
 import type { TherapistStatsResponse } from "@/lib/adminTherapistStats";
 import type { PeriodsResponse } from "@/lib/adminWorklists";
 import {
@@ -829,7 +829,7 @@ export function useAdminLtv(query: string) {
 export function useAdminReceipts(date: string) {
   const { data: isAdmin } = useIsAdmin();
   return useQuery<ReceiptsResponse, ApiError>({
-    queryKey: ["admin-receipts", date],
+    queryKey: receiptsKey({ date }),
     queryFn: () => fetchAdminFunction("admin-receipts", `date=${encodeURIComponent(date)}`),
     enabled: isAdmin === true,
     placeholderData: keepPreviousData,
@@ -859,30 +859,44 @@ async function postAdminFunction<T>(name: string, body: unknown): Promise<T> {
   return data as T;
 }
 
-/** Sends receipts for a day's sessions (admin-receipts). */
-export function useSendReceipts(date: string) {
+// One client's sessions from any year (admin-receipts, action "client"). A
+// POST, so the client's email stays out of URLs and request logs.
+export function useClientReceipts(email: string | null) {
+  const { data: isAdmin } = useIsAdmin();
+  return useQuery<ReceiptsResponse, Error>({
+    queryKey: receiptsKey({ email: email ?? "" }),
+    queryFn: () => postAdminFunction<ReceiptsResponse>("admin-receipts", { action: "client", email }),
+    enabled: isAdmin === true && !!email,
+    staleTime: 1000 * 60 * 5,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+}
+
+/** Sends receipts for the listed sessions: a day's or a client's (admin-receipts). */
+export function useSendReceipts(scope: ReceiptsScope) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (items: { appointmentId: number; amount: number }[]) =>
-      postAdminFunction<SendResponse>("admin-receipts", { action: "send", date, items }),
+      postAdminFunction<SendResponse>("admin-receipts", { action: "send", ...scope, items }),
     onSuccess: (response, items) => {
       const amounts = Object.fromEntries(items.map((i) => [i.appointmentId, i.amount]));
-      queryClient.setQueryData<ReceiptsResponse>(["admin-receipts", date], (old) =>
+      queryClient.setQueryData<ReceiptsResponse>(receiptsKey(scope), (old) =>
         old ? withSendResults(old, response.results, amounts, new Date().toISOString()) : old
       );
-      queryClient.invalidateQueries({ queryKey: ["admin-receipts", date] });
+      queryClient.invalidateQueries({ queryKey: receiptsKey(scope) });
     },
   });
 }
 
 /** Emails an issued receipt again. */
-export function useResendReceipt(date: string) {
+export function useResendReceipt(scope: ReceiptsScope) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (appointmentId: number) =>
       postAdminFunction<{ receiptNumber: string; sentAt: string }>("admin-receipts", { action: "resend", appointmentId }),
     onSuccess: (response, appointmentId) =>
-      queryClient.setQueryData<ReceiptsResponse>(["admin-receipts", date], (old) => {
+      queryClient.setQueryData<ReceiptsResponse>(receiptsKey(scope), (old) => {
         const issued = old?.sending?.issued[String(appointmentId)];
         if (!old?.sending || !issued) return old;
         const updated = { ...issued, sentAt: response.sentAt, sendCount: issued.sendCount + 1, lastError: null };

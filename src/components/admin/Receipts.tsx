@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, Download, FileText, Info, Loader2, RefreshCw, Send } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, Download, FileText, Info, Loader2, RefreshCw, Search, Send } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -23,7 +23,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { MetricTile } from "@/components/admin/analytics/parts";
 import { useToast } from "@/hooks/use-toast";
-import { useAdminReceipts, useReceiptPdf, useResendReceipt, useSendReceipts, useSetReceiptSeries } from "@/hooks/useAdmin";
+import {
+  useAdminReceipts,
+  useClientReceipts,
+  useReceiptPdf,
+  useResendReceipt,
+  useSendReceipts,
+  useSetReceiptSeries,
+} from "@/hooks/useAdmin";
 import { todayInDublin } from "@/lib/adminAnalytics";
 import {
   type ExportLine,
@@ -33,17 +40,20 @@ import {
   type ReceiptRow,
   type ReceiptStatus,
   type ReceiptsResponse,
+  type ReceiptsScope,
   SELECTABLE,
   SENDABLE,
   SOURCE_LABELS,
   STATUS_LABELS,
   type SendResult,
+  clientEmail,
   isReceiptsResponse,
   nextReceiptNumber,
   numberAfter,
   parseAmount,
   receiptNumbers,
   receiptToolCsv,
+  sessionDay,
   shiftDate,
 } from "@/lib/adminReceipts";
 
@@ -99,57 +109,179 @@ function downloadCsv(filename: string, csv: string) {
   URL.revokeObjectURL(url);
 }
 
-/** Admin › Receipts: a day's sessions and what each client paid, for insurance receipts. */
+/** Admin › Receipts: a day's sessions, or one client's from any year, and what each client paid, for insurance receipts. */
 export function Receipts() {
   const [searchParams, setSearchParams] = useSearchParams();
   const today = todayInDublin();
+  const byClient = searchParams.get("find") === "client";
   const requested = searchParams.get("date") ?? "";
   const date = /^\d{4}-\d{2}-\d{2}$/.test(requested) && requested <= today ? requested : shiftDate(today, -1);
-  const query = useAdminReceipts(date);
-  const { error, isPending, isFetching, refetch } = query;
-  const outdated = query.data !== undefined && !isReceiptsResponse(query.data);
-  const data = outdated ? undefined : query.data;
+  // The client's email stays in the page, never in the address bar.
+  const [typed, setTyped] = useState("");
+  const [email, setEmail] = useState<string | null>(null);
+  const [badEmail, setBadEmail] = useState(false);
 
-  const setDate = (next: string) => {
+  const setParam = (key: string, value: string | null) => {
     const search = new URLSearchParams(searchParams);
-    search.set("date", next);
+    if (value === null) search.delete(key);
+    else search.set(key, value);
     setSearchParams(search, { replace: true });
+  };
+  const setDate = (next: string) => setParam("date", next);
+  const find = (e: React.FormEvent) => {
+    e.preventDefault();
+    const tidy = clientEmail(typed);
+    setBadEmail(tidy === null);
+    if (tidy) setEmail(tidy);
   };
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <p className="text-sm text-foreground">Sessions on {longDate(date)}</p>
-        <div className="flex items-end gap-2">
-          <Button variant="outline" size="icon" className="h-9 w-9" onClick={() => setDate(shiftDate(date, -1))} aria-label="Previous day">
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
-          <div className="space-y-1">
-            <Label htmlFor="receipts-date" className="text-xs">
-              Day
-            </Label>
-            <Input
-              id="receipts-date"
-              type="date"
-              className="h-9 w-40"
-              value={date}
-              max={today}
-              onChange={(e) => e.target.value && setDate(e.target.value)}
-            />
-          </div>
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-9 w-9"
-            onClick={() => setDate(shiftDate(date, 1))}
-            disabled={date >= today}
-            aria-label="Next day"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </Button>
-        </div>
-      </div>
+      <ToggleGroup
+        type="single"
+        value={byClient ? "client" : "day"}
+        onValueChange={(v) => v && setParam("find", v === "client" ? "client" : null)}
+        className="justify-start"
+        aria-label="Find sessions"
+      >
+        <ToggleGroupItem value="day" size="sm">
+          By day
+        </ToggleGroupItem>
+        <ToggleGroupItem value="client" size="sm">
+          By client
+        </ToggleGroupItem>
+      </ToggleGroup>
 
+      {byClient ? (
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <p className="text-sm text-foreground">
+            {email ? `All sessions for ${email}, up to today` : "Type a client's email to see all their sessions, from any year."}
+          </p>
+          <form onSubmit={find} className="flex items-end gap-2" noValidate>
+            <div className="space-y-1">
+              <Label htmlFor="receipts-client-email" className="text-xs">
+                Client's email
+              </Label>
+              <Input
+                id="receipts-client-email"
+                type="email"
+                className="h-9 w-72"
+                placeholder="name@example.com"
+                value={typed}
+                onChange={(e) => {
+                  setTyped(e.target.value);
+                  setBadEmail(false);
+                }}
+                aria-invalid={badEmail}
+                aria-describedby={badEmail ? "receipts-client-email-error" : undefined}
+                autoComplete="off"
+              />
+            </div>
+            <Button type="submit" className="h-9">
+              <Search className="mr-2 h-4 w-4" />
+              Find sessions
+            </Button>
+          </form>
+          {badEmail && (
+            <p id="receipts-client-email-error" className="w-full text-right text-xs text-destructive">
+              Type the client's full email address.
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <p className="text-sm text-foreground">Sessions on {longDate(date)}</p>
+          <div className="flex items-end gap-2">
+            <Button variant="outline" size="icon" className="h-9 w-9" onClick={() => setDate(shiftDate(date, -1))} aria-label="Previous day">
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            <div className="space-y-1">
+              <Label htmlFor="receipts-date" className="text-xs">
+                Day
+              </Label>
+              <Input
+                id="receipts-date"
+                type="date"
+                className="h-9 w-40"
+                value={date}
+                max={today}
+                onChange={(e) => e.target.value && setDate(e.target.value)}
+              />
+            </div>
+            <Button
+              variant="outline"
+              size="icon"
+              className="h-9 w-9"
+              onClick={() => setDate(shiftDate(date, 1))}
+              disabled={date >= today}
+              aria-label="Next day"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {byClient ? email ? <ClientReceipts email={email} /> : null : <DayReceipts date={date} />}
+    </div>
+  );
+}
+
+function DayReceipts({ date }: { date: string }) {
+  const query = useAdminReceipts(date);
+  return (
+    <ReceiptsState
+      scope={{ date }}
+      data={query.data}
+      error={query.error}
+      retryable={query.error?.retryable === true}
+      isPending={query.isPending}
+      isFetching={query.isFetching}
+      refetch={() => query.refetch()}
+    />
+  );
+}
+
+function ClientReceipts({ email }: { email: string }) {
+  const query = useClientReceipts(email);
+  return (
+    <ReceiptsState
+      scope={{ email }}
+      data={query.data}
+      error={query.error}
+      retryable
+      isPending={query.isPending}
+      isFetching={query.isFetching}
+      refetch={() => query.refetch()}
+    />
+  );
+}
+
+/** Loading, errors, or the list, for either scope. */
+export function ReceiptsState({
+  scope,
+  data: raw,
+  error,
+  retryable,
+  isPending,
+  isFetching,
+  refetch,
+}: {
+  scope: ReceiptsScope;
+  data: ReceiptsResponse | undefined;
+  error: { message: string } | null;
+  retryable: boolean;
+  isPending: boolean;
+  isFetching: boolean;
+  refetch: () => void;
+}) {
+  const outdated = raw !== undefined && !isReceiptsResponse(raw);
+  // A client search needs the function that knows about clients.
+  const tooOld = !outdated && raw !== undefined && "email" in scope && raw.email === undefined;
+  const data = outdated || tooOld ? undefined : raw;
+
+  return (
+    <>
       <div className="flex min-h-4 items-center gap-2 text-xs text-muted-foreground" aria-live="polite">
         {isFetching && (
           <span className="flex items-center gap-1">
@@ -159,10 +291,10 @@ export function Receipts() {
         )}
       </div>
 
-      {outdated ? (
+      {outdated || tooOld ? (
         <Alert>
           <Info className="h-4 w-4" />
-          <AlertTitle>The Receipts page isn't switched on yet</AlertTitle>
+          <AlertTitle>{tooOld ? "Finding a client isn't switched on yet" : "The Receipts page isn't switched on yet"}</AlertTitle>
           <AlertDescription>It will show sessions once the admin-receipts function is deployed.</AlertDescription>
         </Alert>
       ) : isPending ? (
@@ -180,8 +312,8 @@ export function Receipts() {
           <AlertTitle>Couldn't load the sessions</AlertTitle>
           <AlertDescription className="mt-2 space-y-3">
             <p>{error.message}</p>
-            {error.retryable && (
-              <Button variant="outline" size="sm" onClick={() => refetch()}>
+            {retryable && (
+              <Button variant="outline" size="sm" onClick={refetch}>
                 <RefreshCw className="mr-2 h-3 w-3" />
                 Try again
               </Button>
@@ -189,13 +321,14 @@ export function Receipts() {
           </AlertDescription>
         </Alert>
       ) : data ? (
-        <ReceiptsBody key={data.date} data={data} />
+        <ReceiptsBody key={"email" in scope ? `client:${scope.email}` : data.date} data={data} scope={scope} />
       ) : null}
-    </div>
+    </>
   );
 }
 
-export function ReceiptsBody({ data }: { data: ReceiptsResponse }) {
+export function ReceiptsBody({ data, scope = { date: data.date } }: { data: ReceiptsResponse; scope?: ReceiptsScope }) {
+  const byClient = "email" in scope;
   // Sending from the hub once the receipts migration is applied; the CSV for
   // the old tool until then.
   const sending = data.sending?.available ? data.sending : null;
@@ -203,8 +336,11 @@ export function ReceiptsBody({ data }: { data: ReceiptsResponse }) {
   const pickable = (row: ReceiptRow) => (sending ? SENDABLE.has(row.status) && !issuedOf(row) : SELECTABLE.has(row.status));
 
   const [show, setShow] = useState<Show>("all");
+  // A day's ready sessions start ticked; a client's history starts with none,
+  // so nothing from past years goes out by accident.
   const [selected, setSelected] = useState<Set<number>>(
-    () => new Set(data.rows.filter((r) => r.status === "ready" && pickable(r)).map((r) => r.appointmentId)),
+    () =>
+      new Set(byClient ? [] : data.rows.filter((r) => r.status === "ready" && pickable(r)).map((r) => r.appointmentId)),
   );
   const [amounts, setAmounts] = useState<Record<number, string>>({});
   const [firstNumber, setFirstNumber] = useState(() => {
@@ -245,7 +381,7 @@ export function ReceiptsBody({ data }: { data: ReceiptsResponse }) {
   const exportCsv = () => {
     if (!canExport || !numbers) return;
     const lines: ExportLine[] = chosen.map((row, i) => ({ row, amount: amountOf(row)!, receiptNumber: numbers[i] }));
-    downloadCsv(`fettle-receipts-${data.date}.csv`, receiptToolCsv(lines));
+    downloadCsv(`fettle-receipts-${byClient ? "client" : data.date}.csv`, receiptToolCsv(lines));
     const next = nextReceiptNumber(firstNumber, chosen.length);
     if (next) {
       try {
@@ -293,7 +429,7 @@ export function ReceiptsBody({ data }: { data: ReceiptsResponse }) {
 
       {sending ? (
         <SendPanel
-          date={data.date}
+          scope={scope}
           nextNumber={sending.nextNumber}
           chosen={chosen}
           amountOf={amountOf}
@@ -366,7 +502,11 @@ export function ReceiptsBody({ data }: { data: ReceiptsResponse }) {
       </ToggleGroup>
 
       {rows.length === 0 ? (
-        <p className="rounded-lg border p-6 text-center text-sm text-muted-foreground">No sessions here.</p>
+        <p className="rounded-lg border p-6 text-center text-sm text-muted-foreground">
+          {byClient && data.rows.length === 0
+            ? "No sessions found for this email. Check the spelling, or try another email the client may have booked with."
+            : "No sessions here."}
+        </p>
       ) : (
         <div className="overflow-x-auto rounded-lg border">
           <Table>
@@ -390,7 +530,7 @@ export function ReceiptsBody({ data }: { data: ReceiptsResponse }) {
                   />
                 </TableHead>
                 <TableHead>Client</TableHead>
-                <TableHead>Time</TableHead>
+                <TableHead>{byClient ? "When" : "Time"}</TableHead>
                 <TableHead>Session</TableHead>
                 <TableHead>Therapist</TableHead>
                 <TableHead className="w-32">Amount</TableHead>
@@ -420,7 +560,16 @@ export function ReceiptsBody({ data }: { data: ReceiptsResponse }) {
                       <div className="font-medium">{name}</div>
                       <div className="text-xs text-muted-foreground">{row.email || "No email"}</div>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">{row.time}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {byClient ? (
+                        <>
+                          <div>{sessionDay(row.date)}</div>
+                          <div className="text-xs text-muted-foreground">{row.time}</div>
+                        </>
+                      ) : (
+                        row.time
+                      )}
+                    </TableCell>
                     <TableCell className="max-w-56 text-sm">{row.type}</TableCell>
                     <TableCell className="text-sm">
                       <div>{row.therapist}</div>
@@ -454,7 +603,7 @@ export function ReceiptsBody({ data }: { data: ReceiptsResponse }) {
                     </TableCell>
                     <TableCell className="max-w-64">
                       {issued ? (
-                        <IssuedCell date={data.date} row={row} issued={issued} />
+                        <IssuedCell scope={scope} row={row} issued={issued} />
                       ) : (
                         <Badge className={STATUS_TONE[row.status]} title={STATUS_LABELS[row.status].description}>
                           {STATUS_LABELS[row.status].label}
@@ -481,7 +630,7 @@ export function ReceiptsBody({ data }: { data: ReceiptsResponse }) {
 
 /** The number series, the Send button and what the last send did. */
 function SendPanel({
-  date,
+  scope,
   nextNumber,
   chosen,
   amountOf,
@@ -490,7 +639,7 @@ function SendPanel({
   onSent,
   names,
 }: {
-  date: string;
+  scope: ReceiptsScope;
   nextNumber: string | null;
   chosen: ReceiptRow[];
   amountOf: (row: ReceiptRow) => number | null;
@@ -499,7 +648,7 @@ function SendPanel({
   onSent: (results: SendResult[]) => void;
   names: Map<number, string>;
 }) {
-  const send = useSendReceipts(date);
+  const send = useSendReceipts(scope);
   const [outcome, setOutcome] = useState<{ sent: SendResult[]; failed: SendResult[] } | null>(null);
   const tooMany = chosen.length > MAX_SEND;
   const canSend = chosen.length > 0 && !tooMany && missingAmount === 0 && nextNumber !== null && !send.isPending;
@@ -686,10 +835,10 @@ function ReceiptSeries({ nextNumber }: { nextNumber: string | null }) {
 }
 
 /** An issued receipt: its number, whether the email went, and PDF and Resend. */
-function IssuedCell({ date, row, issued }: { date: string; row: ReceiptRow; issued: IssuedReceipt }) {
+function IssuedCell({ scope, row, issued }: { scope: ReceiptsScope; row: ReceiptRow; issued: IssuedReceipt }) {
   const { toast } = useToast();
   const pdf = useReceiptPdf();
-  const resend = useResendReceipt(date);
+  const resend = useResendReceipt(scope);
   const name = nameOf(row);
 
   return (
