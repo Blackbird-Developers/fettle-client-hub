@@ -56,6 +56,7 @@ import {
   PAYMENT_BEFORE_BOOKING_MS,
   RANGE_DAYS,
   backfillRanges,
+  paymentRefillRanges,
   bookingSourceFromPayments,
   dateRanges,
   idsToPrune,
@@ -155,7 +156,7 @@ serve(async (req) => {
 
     const { data: state, error: stateError } = await db
       .from("acuity_sync_state")
-      .select("backfilled_from, backfill_complete, last_refreshed_at")
+      .select("backfilled_from, backfill_complete, last_refreshed_at, payments_filled_from")
       .eq("id", true)
       .maybeSingle();
     if (stateError) throw new Error(`Failed to read sync state: ${stateError.code}`);
@@ -190,7 +191,11 @@ serve(async (req) => {
       return json({
         refreshWindow: window,
         refreshRanges: dateRanges(window.minDate, window.maxDate, RANGE_DAYS),
-        backfillRanges: state?.backfill_complete ? [] : backfillRanges(state?.backfilled_from ?? null, today),
+        // Once the history is copied, the same steps refill the payment
+        // fields added on 18 Dec 2026 back to PAYMENT_HISTORY_START.
+        backfillRanges: state?.backfill_complete
+          ? paymentRefillRanges(state?.payments_filled_from ?? null, today)
+          : backfillRanges(state?.backfilled_from ?? null, today),
         detailsPerStep: MAX_DETAILS_PER_STEP,
         maxDetailSteps: MAX_DETAIL_STEPS_PER_RUN,
         // The workflow runs "sources" only when these are here, so it keeps
@@ -483,6 +488,9 @@ serve(async (req) => {
         .update({
           backfilled_from: backfilledFrom,
           backfill_complete: backfilledFrom !== null && backfilledFrom <= HISTORY_START_DATE,
+          // Every copied row now carries the payment fields, so a history
+          // range also moves the payment refill on.
+          payments_filled_from: nextBackfilledFrom(state?.payments_filled_from ?? null, today, minDate, maxDate),
           updated_at: new Date().toISOString(),
         })
         .eq("id", true);

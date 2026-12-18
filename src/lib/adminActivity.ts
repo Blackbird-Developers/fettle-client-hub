@@ -25,6 +25,8 @@ export const ACTIVITY_ACTIONS = [
   { id: "feedback.status_changed", label: "Feedback status changed" },
   { id: "review.status_changed", label: "Review status changed" },
   { id: "review.client_viewed", label: "Review client shown" },
+  { id: "appointment.cancelled", label: "Session cancelled" },
+  { id: "appointment.rescheduled", label: "Session moved" },
   { id: "team.admin_added", label: "Admin added" },
   { id: "team.admin_removed", label: "Admin removed" },
 ] as const;
@@ -88,6 +90,20 @@ function dayLabel(value: unknown): string | null {
   const day = text(value);
   if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
   return format(parseISO(day), "d MMM");
+}
+
+/** "Fri, 18 Dec, 15:00" in Dublin time, from an ISO time. */
+function sessionTimeLabel(value: unknown): string | null {
+  const ms = Date.parse(String(value ?? ""));
+  if (Number.isNaN(ms)) return null;
+  return new Date(ms).toLocaleString("en-IE", {
+    timeZone: "Europe/Dublin",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 const FEEDBACK_STATUS_LABELS: Record<string, string> = Object.fromEntries(
@@ -192,6 +208,26 @@ export function describeActivity(row: { action: string; details: unknown }): Act
     }
     case "review.client_viewed":
       return { summary: `Looked up who wrote a review of ${text(d.therapist) ?? "a therapist"}`, detail: null };
+    case "appointment.cancelled": {
+      const when = sessionTimeLabel(d.session_at);
+      return {
+        summary: `Cancelled a session${when ? ` on ${when}` : ""}${text(d.therapist) ? ` with ${text(d.therapist)}` : ""}`,
+        detail: [
+          text(d.reason),
+          d.client_emailed === true ? "Acuity emailed the client" : d.client_emailed === false ? "Client not emailed" : null,
+        ]
+          .filter(Boolean)
+          .join(" · ") || null,
+      };
+    }
+    case "appointment.rescheduled": {
+      const from = sessionTimeLabel(d.session_at);
+      const to = sessionTimeLabel(d.new_at);
+      return {
+        summary: `Moved a session${from ? ` from ${from}` : ""}${to ? ` to ${to}` : ""}`,
+        detail: d.client_emailed === true ? "Acuity emailed the client" : d.client_emailed === false ? "Client not emailed" : null,
+      };
+    }
     case "team.admin_added":
       return { summary: `Gave admin access to ${text(d.email) ?? "a user"}`, detail: null };
     case "team.admin_removed":

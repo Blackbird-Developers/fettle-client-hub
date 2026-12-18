@@ -4,6 +4,27 @@ import { activityBounds, activityCustomer, describeActivity } from "./adminActiv
 const row = (action: string, details: Record<string, unknown> = {}) => ({ action, details });
 
 describe("describeActivity", () => {
+  it("describes sessions cancelled or moved from the Live page", () => {
+    expect(
+      describeActivity(
+        row("appointment.cancelled", {
+          session_at: "2026-12-18T15:00:00Z",
+          therapist: "Sample Therapist",
+          reason: "Not paid",
+          client_emailed: true,
+        })
+      )
+    ).toEqual({
+      summary: "Cancelled a session on Fri, 18 Dec, 15:00 with Sample Therapist",
+      detail: "Not paid · Acuity emailed the client",
+    });
+    expect(
+      describeActivity(
+        row("appointment.rescheduled", { session_at: "2026-12-18T15:00:00Z", new_at: "2026-12-19T10:00:00Z", client_emailed: false })
+      )
+    ).toEqual({ summary: "Moved a session from Fri, 18 Dec, 15:00 to Sat, 19 Dec, 10:00", detail: "Client not emailed" });
+  });
+
   it("describes task completions, with No answer channels", () => {
     expect(describeActivity(row("task.completed", { kind: "bundle", outcome: "completed" })).summary).toBe(
       "Completed a Bundle task"

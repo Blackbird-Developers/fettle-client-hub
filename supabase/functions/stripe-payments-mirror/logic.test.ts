@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { backfillRanges, nextBackfilledFrom, paymentKind, toPaymentRow, type StripePaymentIntent } from "./logic";
+import {
+  APPOINTMENT_HISTORY_START,
+  appointmentRefillRanges,
+  backfillRanges,
+  nextBackfilledFrom,
+  paymentKind,
+  recentWindow,
+  toPaymentRow,
+  type StripePaymentIntent,
+} from "./logic";
 
 const pi = (over: Partial<StripePaymentIntent> = {}): StripePaymentIntent => ({
   id: "pi_1",
@@ -63,5 +72,28 @@ describe("history copy", () => {
     ]);
     expect(nextBackfilledFrom(null, "2026-12-11", "2026-08-13", "2026-09-11")).toBe("2026-08-13");
     expect(nextBackfilledFrom("2026-08-13", "2026-12-11", "2026-06-01", "2026-06-30")).toBe("2026-08-13");
+  });
+});
+
+describe("acuity_appointment_id", () => {
+  it("keeps the appointment a My Fettle payment names, and nothing else", () => {
+    expect(toPaymentRow(pi({ metadata: { acuity_appointment_id: "1534321234" } }), "now")!.acuity_appointment_id).toBe(
+      1534321234
+    );
+    expect(toPaymentRow(pi({ metadata: { acuity_appointment_id: "abc" } }), "now")!.acuity_appointment_id).toBeNull();
+    expect(toPaymentRow(pi(), "now")!.acuity_appointment_id).toBeNull();
+  });
+});
+
+describe("refresh and refill windows", () => {
+  it("re-copies the last 3 days every 30 minutes", () => {
+    expect(recentWindow("2026-12-18")).toEqual({ minDate: "2026-12-16", maxDate: "2026-12-18" });
+  });
+
+  it("refills the appointment id back to APPOINTMENT_HISTORY_START, then stops", () => {
+    const ranges = appointmentRefillRanges(null, "2026-12-18");
+    expect(ranges.length).toBeGreaterThan(0);
+    expect(ranges[ranges.length - 1][0]).toBe(APPOINTMENT_HISTORY_START);
+    expect(appointmentRefillRanges(APPOINTMENT_HISTORY_START, "2026-12-18")).toEqual([]);
   });
 });

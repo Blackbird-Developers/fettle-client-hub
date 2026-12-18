@@ -4,8 +4,13 @@ import {
   API_BOOKED_BY,
   HISTORY_START_DATE,
   RANGE_DAYS,
+  PAYMENT_HISTORY_START,
   backfillRanges,
   bookingSourceFromPayments,
+  euroCents,
+  hasBundleNote,
+  paymentRefFromNotes,
+  paymentRefillRanges,
   idsToPrune,
   isBookedByClient,
   nextBackfilledFrom,
@@ -57,8 +62,51 @@ describe("toMirrorRow", () => {
       canceled: false,
       certificate: null,
       labels: [{ id: 1, name: "Quoted " }],
+      price_cents: null,
+      amount_paid_cents: null,
+      acuity_paid: null,
+      payment_ref: null,
+      bundle_note: false,
+      payment_fields_at: "2026-10-28T03:00:00.000Z",
       synced_at: "2026-10-28T03:00:00.000Z",
     });
+  });
+
+  it("copies the payment fields, and only the payment id from the notes", () => {
+    const row = toMirrorRow(
+      {
+        id: 102,
+        datetime: "2026-10-20T10:00:00Z",
+        type: "Individual Session",
+        price: "95.00",
+        priceSold: "76.00",
+        paid: "yes",
+        amountPaid: "76.00",
+        notes: "Feeling anxious\nStripe payment id: pi_3Abc123",
+      },
+      SYNCED_AT
+    );
+    expect(row).toMatchObject({
+      price_cents: 7600,
+      amount_paid_cents: 7600,
+      acuity_paid: true,
+      payment_ref: "pi_3Abc123",
+      bundle_note: false,
+    });
+    expect(JSON.stringify(row)).not.toContain("anxious");
+  });
+
+  it("prefers a My Fettle settlement and spots the bundle note", () => {
+    expect(
+      paymentRefFromNotes("Stripe payment id: pi_web\nPAID EUR 95.00 via My Fettle on 12 Dec (Stripe pi_settle)")
+    ).toBe("pi_settle");
+    expect(paymentRefFromNotes("nothing here")).toBeNull();
+    expect(hasBundleNote("[Bundle: 6 sessions | Credits remaining: 3/6]")).toBe(true);
+    expect(euroCents("95")).toBe(9500);
+    expect(euroCents("")).toBeNull();
+    expect(euroCents("-1")).toBeNull();
+    const row = toMirrorRow({ id: 103, datetime: "2026-10-20T10:00:00Z", price: "95.00", paid: "no" }, SYNCED_AT);
+    expect(row).toMatchObject({ price_cents: 9500, acuity_paid: false, amount_paid_cents: null });
   });
 
   it("never touches the who-booked-it fields, so a re-copy keeps the lookup", () => {
@@ -205,3 +253,18 @@ describe("where a booking was made", () => {
     expect(bookingSourceFromPayments(booking(505, "c@example.com"), payments, new Set())).toBe("main_account");
   });
 });
+
+describe("paymentRefillRanges", () => {
+  it("walks back from the refresh window to PAYMENT_HISTORY_START, then stops", () => {
+    const ranges = paymentRefillRanges(null, TODAY);
+    expect(ranges[0][1]).toBe(addDaysForTest(refreshWindow(TODAY).minDate, -1));
+    expect(ranges[ranges.length - 1][0]).toBe(PAYMENT_HISTORY_START);
+    expect(ranges.every(([from, to]) => from <= to)).toBe(true);
+    expect(paymentRefillRanges(PAYMENT_HISTORY_START, TODAY)).toEqual([]);
+    expect(paymentRefillRanges(null, TODAY, 2)).toHaveLength(2);
+  });
+});
+
+function addDaysForTest(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}

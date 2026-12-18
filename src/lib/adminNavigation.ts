@@ -1,6 +1,7 @@
 import {
   Bell,
   Banknote,
+  BadgeEuro,
   ChartColumn,
   CalendarSearch,
   ClipboardList,
@@ -43,6 +44,7 @@ export type AdminSectionId =
   | "not-booked"
   | "insurance"
   | "receipts"
+  | "reconciliation"
   | "inbox"
   | "availability"
   | "therapist-pay"
@@ -208,6 +210,14 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     icon: ReceiptEuro,
     description:
       "Yesterday's sessions and what each client paid, with care team calls left out, ready for insurance receipts.",
+  },
+  {
+    id: "reconciliation",
+    name: "Reconciliation",
+    href: "/admin/reconciliation",
+    icon: BadgeEuro,
+    description:
+      "Every booked session checked against Stripe: paid, still in time to pay, past the 48-hour deadline, or held and never paid.",
   },
   {
     id: "inbox",
@@ -411,7 +421,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     id: "reports",
     name: "Reports",
     icon: ChartColumn,
-    sectionIds: ["churn", "progression", "therapists", "bundles", "insurance", "adoption", "email"],
+    sectionIds: ["churn", "progression", "therapists", "bundles", "reconciliation", "insurance", "adoption", "email"],
   },
   {
     id: "admin",

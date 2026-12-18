@@ -12,6 +12,14 @@ export const REFRESH_PAST_DAYS = 90;
 export const HISTORY_START_DATE = "2019-01-01";
 /** History ranges copied per run. */
 export const BACKFILL_RANGES_PER_RUN = 24;
+/** Days the 30-minute "refresh" step re-copies (pg_cron, stripe-copy-refresh). */
+export const RECENT_DAYS = 3;
+/**
+ * acuity_appointment_id was added on 18 Dec 2026. Payments copied before then
+ * get it from a one-off refill back to this date (the Reconciliation page's
+ * year, plus the months its matching looks back over).
+ */
+export const APPOINTMENT_HISTORY_START = "2025-06-01";
 
 export type PaymentOrigin = "website" | "hub" | "other";
 export type PaymentKind = "session" | "bundle" | "assessment" | "psychiatry" | "other";
@@ -39,6 +47,8 @@ export interface PaymentRow {
   amount_refunded: number;
   origin: PaymentOrigin;
   kind: PaymentKind;
+  /** The Acuity appointment a My Fettle payment says it paid for (metadata). */
+  acuity_appointment_id: number | null;
   synced_at: string;
 }
 
@@ -68,6 +78,14 @@ export function paymentKind(description: string, metadata: Record<string, string
   return "other";
 }
 
+/** The appointment id a payment's metadata names (My Fettle stamps acuity_appointment_id). */
+export function appointmentIdFromMetadata(metadata: Record<string, string>): number | null {
+  const raw = String(metadata.acuity_appointment_id ?? "").trim();
+  if (!/^\d{1,15}$/.test(raw)) return null;
+  const id = Number(raw);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
 /** A Stripe payment as a row; null unless it took money. Keeps no description or name. */
 export function toPaymentRow(pi: StripePaymentIntent, syncedAt: string): PaymentRow | null {
   if (pi.status !== "succeeded" || !(pi.amount_received > 0)) return null;
@@ -84,6 +102,7 @@ export function toPaymentRow(pi: StripePaymentIntent, syncedAt: string): Payment
     amount_refunded: refunded,
     origin: paymentOrigin(description, metadata),
     kind: paymentKind(description, metadata),
+    acuity_appointment_id: appointmentIdFromMetadata(metadata),
     synced_at: syncedAt,
   };
 }
@@ -114,6 +133,32 @@ export function backfillRanges(
   while (to >= HISTORY_START_DATE && ranges.length < limit) {
     const candidate = addDays(to, -(RANGE_DAYS - 1));
     const from = candidate > HISTORY_START_DATE ? candidate : HISTORY_START_DATE;
+    ranges.push([from, to]);
+    to = addDays(from, -1);
+  }
+  return ranges;
+}
+
+/** The 30-minute refresh: the last RECENT_DAYS days, up to today. */
+export function recentWindow(today: string): { minDate: string; maxDate: string } {
+  return { minDate: addDays(today, -(RECENT_DAYS - 1)), maxDate: today };
+}
+
+/**
+ * The one-off refill of acuity_appointment_id: history ranges, newest first,
+ * from where it got to (or the start of the refresh window) back to
+ * APPOINTMENT_HISTORY_START. Copied as history ranges by the workflow.
+ */
+export function appointmentRefillRanges(
+  filledFrom: string | null,
+  today: string,
+  limit = BACKFILL_RANGES_PER_RUN
+): [string, string][] {
+  let to = addDays(filledFrom ?? refreshWindow(today).minDate, -1);
+  const ranges: [string, string][] = [];
+  while (to >= APPOINTMENT_HISTORY_START && ranges.length < limit) {
+    const candidate = addDays(to, -(RANGE_DAYS - 1));
+    const from = candidate > APPOINTMENT_HISTORY_START ? candidate : APPOINTMENT_HISTORY_START;
     ranges.push([from, to]);
     to = addDays(from, -1);
   }

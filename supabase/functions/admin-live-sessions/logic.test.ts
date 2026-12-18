@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { type LiveAppointment, DEFAULT_MINUTES, buildLiveSessions, sessionMinutes } from "./logic.ts";
+import { type LiveAppointment, DEFAULT_MINUTES, attachPayments, buildLiveSessions, sessionMinutes } from "./logic.ts";
+import { parseReconData } from "../admin-reconciliation/logic.ts";
 
 const NOW = Date.parse("2026-12-16T12:00:00Z");
 const at = (time: string) => Date.parse(time);
@@ -113,5 +114,83 @@ describe("sessionMinutes", () => {
     expect(sessionMinutes("75")).toBe(75);
     expect(sessionMinutes(30)).toBe(30);
     for (const bad of [null, undefined, "", "0", "abc"]) expect(sessionMinutes(bad)).toBe(DEFAULT_MINUTES);
+  });
+});
+
+describe("attachPayments", () => {
+  const HOUR = 3_600_000;
+  const soonAppt = appt("2026-12-16T13:00:00+0000", {
+    id: 900,
+    calendarID: 7,
+    price: "95.00",
+    paid: "no",
+    amountPaid: "0.00",
+    notes: "",
+    datetimeCreated: "2026-12-01T10:00:00+0000",
+  } as Partial<LiveAppointment>);
+  const nowAppt = appt("2026-12-16T11:30:00+0000", { id: 901, price: "95.00", paid: "no" } as Partial<LiveAppointment>);
+  const sessions = buildLiveSessions([soonAppt, nowAppt], none, NOW);
+  const emails = new Map([[7, "therapist@example.com"]]);
+  const pick = (list: ReturnType<typeof attachPayments>) => list.find((s) => s.id === 900)!;
+  const empty = { appointments: [], payments: [] };
+  const attach = (recent: Parameters<typeof attachPayments>[0]["recent"] = [], stored = empty) =>
+    attachPayments({
+      sessions,
+      appointments: [soonAppt, nowAppt] as never,
+      stored,
+      recent,
+      now: NOW,
+      therapistEmails: emails,
+    });
+
+  it("marks a session starting within three hours as not paid, with the therapist's email", () => {
+    const [inSession, soon] = attach();
+    expect(soon.payment).toMatchObject({ status: "overdue", colour: "red", priceCents: 9500 });
+    expect(soon.therapistEmail).toBe("therapist@example.com");
+    // Already in session: left alone.
+    expect(inSession.payment).toBeUndefined();
+    expect(soon.startsAt - NOW).toBe(HOUR);
+  });
+
+  it("counts a Stripe payment made minutes ago for this booking", () => {
+    const soon = pick(attach([
+      {
+        id: "pi_new",
+        created: NOW - 5 * 60_000,
+        email: "ann@example.com",
+        amountCents: 9500,
+        kind: "session",
+        origin: "hub",
+        appointmentId: 900,
+      },
+    ]));
+    expect(soon.payment).toMatchObject({ status: "paid", colour: "green", paidBy: "stripe_booking" });
+    expect(soon.therapistEmail).toBeNull();
+  });
+
+  it("counts the bundle note Acuity has now", () => {
+    const bundled = { ...soonAppt, notes: "[Bundle: 4 sessions | Credits remaining: 2/4]" };
+    const soon = pick(attachPayments({
+      sessions,
+      appointments: [bundled] as never,
+      stored: empty,
+      recent: [],
+      now: NOW,
+      therapistEmails: emails,
+    }));
+    expect(soon.payment).toMatchObject({ status: "paid", paidBy: "bundle" });
+  });
+
+  it("keeps referral credit that only the copy knows", () => {
+    const stored = parseReconData({
+      appointments: [
+        [900, "email:ann@example.com", "ann@example.com", null, "Ann", "Archer", "Individual Therapy Session", "therapy", 7,
+          "Sample Therapist", Date.parse("2026-12-16T13:00:00Z"), Date.parse("2026-12-01T10:00:00Z"), 9500, 0, false, null,
+          false, null, [], null, true, true],
+      ],
+      payments: [],
+    });
+    const soon = pick(attach([], stored));
+    expect(soon.payment).toMatchObject({ status: "paid", paidBy: "referral_credit" });
   });
 });

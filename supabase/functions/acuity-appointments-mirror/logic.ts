@@ -23,6 +23,13 @@ export const HISTORY_START_DATE = "2010-01-01";
 export const RANGE_DAYS = 14;
 /** Most history ranges copied per run, so one run can't take all hour. */
 export const BACKFILL_RANGES_PER_RUN = 130;
+/**
+ * The payment fields (price, amount paid, payment id in the notes) were added
+ * on 18 Dec 2026. Rows copied before then get them from a one-off refill back
+ * to this date: the Reconciliation page's year, plus the months its matching
+ * looks back over.
+ */
+export const PAYMENT_HISTORY_START = "2025-06-01";
 
 // Bookings made through our API (website checkout and the hub) carry the API
 // account's email in scheduledBy. Same constant as unpaid-sessions and
@@ -34,6 +41,14 @@ export const API_BOOKED_BY = "art@blackbird.marketing";
 /** Fields of Acuity's appointment this sync reads, beyond the shared ones. */
 export interface AcuityMirrorAppointment extends AcuityAppointment {
   datetimeCreated?: string | null;
+  /** Euros as text ("95.00"): the type's price, and the price after any discount code. */
+  price?: string | null;
+  priceSold?: string | null;
+  /** "yes" or "no". Hub card payments show as "no" (see unpaid-sessions). */
+  paid?: string | null;
+  amountPaid?: string | null;
+  /** Read only for the payment markers below; never copied. */
+  notes?: string | null;
 }
 
 export interface MirrorRow {
@@ -55,6 +70,16 @@ export interface MirrorRow {
   canceled: boolean;
   certificate: string | null;
   labels: { id: number; name: string | null }[];
+  /** What the session costs after any discount code, in cents. */
+  price_cents: number | null;
+  /** What Acuity recorded as paid, in cents. */
+  amount_paid_cents: number | null;
+  acuity_paid: boolean | null;
+  /** A Stripe PaymentIntent id written in the notes (website or My Fettle settlement). */
+  payment_ref: string | null;
+  /** The notes carry My Fettle's "[Bundle: …]" line. */
+  bundle_note: boolean;
+  payment_fields_at: string;
   synced_at: string;
 }
 
@@ -62,6 +87,33 @@ const text = (value: string | null | undefined) => {
   const trimmed = (value ?? "").trim();
   return trimmed ? trimmed : null;
 };
+
+/** "95.00" → 9500; null when missing or not a sensible amount. */
+export function euroCents(value: string | number | null | undefined): number | null {
+  if (value === null || value === undefined || String(value).trim() === "") return null;
+  const euros = Number(String(value).trim());
+  if (!Number.isFinite(euros) || euros < 0 || euros > 100_000) return null;
+  return Math.round(euros * 100);
+}
+
+// The same notes the Receipts page reads (admin-receipts/logic.ts): a My
+// Fettle settlement ("PAID EUR 95.00 via My Fettle … (Stripe pi_…)") and the
+// website booking form's "Stripe payment id: pi_…". A settlement wins: it is
+// the later payment for this session.
+const SETTLEMENT_NOTE = /PAID EUR [0-9]+(?:\.[0-9]+)? via My Fettle[^\n]*\(Stripe (pi_[A-Za-z0-9]+)\)/i;
+const WEBSITE_STRIPE_NOTE = /stripe payment id:\s*(pi_[A-Za-z0-9]+)/i;
+const BUNDLE_NOTE = /\[Bundle: /;
+
+/** The Stripe PaymentIntent id written in an appointment's notes, if any. */
+export function paymentRefFromNotes(notes: string | null | undefined): string | null {
+  const text = String(notes ?? "");
+  const ref = text.match(SETTLEMENT_NOTE)?.[1] ?? text.match(WEBSITE_STRIPE_NOTE)?.[1] ?? null;
+  return ref && ref.length <= 253 ? ref : null;
+}
+
+export function hasBundleNote(notes: string | null | undefined): boolean {
+  return BUNDLE_NOTE.test(String(notes ?? ""));
+}
 
 const isoOrNull = (value: string | null | undefined) => {
   const ms = Date.parse(value ?? "");
@@ -93,6 +145,12 @@ export function toMirrorRow(appt: AcuityMirrorAppointment, syncedAt: number): Mi
     canceled: Boolean(appt.canceled),
     certificate: text(appt.certificate),
     labels: (appt.labels ?? []).map((label) => ({ id: label.id, name: label.name ?? null })),
+    price_cents: euroCents(appt.priceSold) ?? euroCents(appt.price),
+    amount_paid_cents: euroCents(appt.amountPaid),
+    acuity_paid: appt.paid ? String(appt.paid).trim().toLowerCase() === "yes" : null,
+    payment_ref: paymentRefFromNotes(appt.notes),
+    bundle_note: hasBundleNote(appt.notes),
+    payment_fields_at: new Date(syncedAt).toISOString(),
     synced_at: new Date(syncedAt).toISOString(),
   };
 }
@@ -234,6 +292,27 @@ export function backfillRanges(
   while (to >= HISTORY_START_DATE && ranges.length < limit) {
     const candidate = addDays(to, -(RANGE_DAYS - 1));
     const from = candidate > HISTORY_START_DATE ? candidate : HISTORY_START_DATE;
+    ranges.push([from, to]);
+    to = addDays(from, -1);
+  }
+  return ranges;
+}
+
+// The one-off refill of the payment fields: history ranges, newest first,
+// from where the refill got to (or the start of the refresh window) back to
+// PAYMENT_HISTORY_START. The workflow copies them as history ranges; the
+// range step moves acuity_sync_state.payments_filled_from on with
+// nextBackfilledFrom, the same way as the history copy.
+export function paymentRefillRanges(
+  filledFrom: string | null,
+  today: string,
+  limit = BACKFILL_RANGES_PER_RUN
+): [string, string][] {
+  let to = addDays(filledFrom ?? refreshWindow(today).minDate, -1);
+  const ranges: [string, string][] = [];
+  while (to >= PAYMENT_HISTORY_START && ranges.length < limit) {
+    const candidate = addDays(to, -(RANGE_DAYS - 1));
+    const from = candidate > PAYMENT_HISTORY_START ? candidate : PAYMENT_HISTORY_START;
     ranges.push([from, to]);
     to = addDays(from, -1);
   }
