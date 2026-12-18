@@ -23,6 +23,16 @@ import {
   normalizeEmail,
 } from "../admin-customer-insights/logic.ts";
 
+import {
+  type PaidBy,
+  type PaymentColour,
+  type PaymentStatus,
+  type ReconAppointment,
+  type ReconPayment,
+  fromAcuity,
+  reconcile,
+} from "../admin-reconciliation/logic.ts";
+
 export const ENDED_HOURS = 24;
 export const UPCOMING_HOURS = 3;
 /** Fettle's usual session length, for a booking with no usable length. */
@@ -52,6 +62,26 @@ export interface LiveSession {
   onBundle: boolean;
   /** Their next session, or null when nothing is booked after this one. */
   nextAt: number | null;
+  /**
+   * Whether it's paid, for sessions starting in the next UPCOMING_HOURS
+   * (admin-reconciliation's rules, checked against Acuity and Stripe as they
+   * are now). Absent for other sessions or when the check couldn't run.
+   */
+  payment?: LivePayment | null;
+  /** The therapist's email in Acuity, for sessions not paid. */
+  therapistEmail?: string | null;
+}
+
+export interface LivePayment {
+  status: PaymentStatus;
+  colour: PaymentColour;
+  paidBy: PaidBy | null;
+  priceCents: number | null;
+  /** Marked paid in Acuity but not found in Stripe, or similar: worth a look. */
+  check: boolean;
+  note: string | null;
+  /** Acuity labels on the booking, e.g. "Card Declined". */
+  labels: string[];
 }
 
 export interface LiveSessionsResponse {
@@ -59,6 +89,8 @@ export interface LiveSessionsResponse {
   sessions: LiveSession[];
   /** Days Acuity couldn't list in full; next bookings may be missing. */
   incompleteDates: string[];
+  /** "unavailable" when payments couldn't be checked: the page then accuses nobody. */
+  paymentCheck?: "ok" | "unavailable";
 }
 
 export function sessionMinutes(duration: string | number | null | undefined): number {
@@ -115,4 +147,63 @@ export function buildLiveSessions(
     });
   }
   return sessions.sort((a, b) => a.startsAt - b.startsAt || a.id - b.id);
+}
+
+/** Not paid: past the deadline, or a late booking still in time. */
+const UNPAID: ReadonlySet<PaymentStatus> = new Set(["overdue", "in_time", "held_unpaid"]);
+
+/** Sessions that start in the next UPCOMING_HOURS. */
+export function startingSoon(sessions: LiveSession[], now: number): LiveSession[] {
+  return sessions.filter((s) => s.startsAt > now && s.startsAt - now <= UPCOMING_HOURS * 3_600_000);
+}
+
+/**
+ * Each session starting soon, with whether it's paid. `appointments` are the
+ * bookings as Acuity lists them now (their payment fields win for these
+ * sessions), `stored` the clients' bookings and payments from the copies, and
+ * `recent` Stripe payments read just now. Other sessions are left as they are.
+ */
+export function attachPayments(input: {
+  sessions: LiveSession[];
+  appointments: AcuityAppointment[];
+  stored: { appointments: ReconAppointment[]; payments: ReconPayment[] };
+  recent: ReconPayment[];
+  now: number;
+  therapistEmails: Map<number, string>;
+}): LiveSession[] {
+  const { sessions, appointments, stored, recent, now, therapistEmails } = input;
+  const soonIds = new Set(startingSoon(sessions, now).map((s) => s.id));
+  if (soonIds.size === 0) return sessions;
+
+  // Referral credit and booking source only the copy knows.
+  const merged = new Map<number, ReconAppointment>(stored.appointments.map((a) => [a.id, a]));
+  for (const appt of appointments) {
+    if (!soonIds.has(appt.id)) continue;
+    const fresh = fromAcuity(appt as Parameters<typeof fromAcuity>[0]);
+    if (!fresh) continue;
+    const copy = merged.get(appt.id);
+    merged.set(appt.id, { ...fresh, referralCredit: copy?.referralCredit ?? false, bookingSource: copy?.bookingSource ?? null });
+  }
+  const payments = new Map<string, ReconPayment>(stored.payments.map((p) => [p.id, p]));
+  for (const p of recent) payments.set(p.id, p);
+
+  const rows = new Map(reconcile([...merged.values()], [...payments.values()], now).map((r) => [r.id, r]));
+  const calendarOf = new Map(appointments.map((a) => [a.id, a.calendarID ?? null]));
+
+  return sessions.map((s) => {
+    const row = soonIds.has(s.id) ? rows.get(s.id) : undefined;
+    if (!row) return s;
+    const payment: LivePayment = {
+      status: row.status,
+      colour: row.colour,
+      paidBy: row.paidBy,
+      priceCents: row.priceCents,
+      check: row.check,
+      note: row.note,
+      labels: row.labels,
+    };
+    const calendarId = calendarOf.get(s.id);
+    const therapistEmail = UNPAID.has(row.status) && calendarId ? therapistEmails.get(calendarId) ?? null : null;
+    return { ...s, payment, therapistEmail };
+  });
 }

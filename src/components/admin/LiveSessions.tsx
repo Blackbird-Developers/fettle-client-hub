@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { FollowupActions } from "@/components/admin/FollowupActions";
 import { WhatsAppButton } from "@/components/admin/WhatsAppAction";
+import { PaymentBadge, UnpaidSoonCard } from "@/components/admin/UnpaidSessions";
 import { MetricTile } from "@/components/admin/analytics/parts";
 import { useFollowupsForPage, useLiveSessions, useReloadFollowups } from "@/hooks/useAdmin";
 import { desktopAlertsState } from "@/hooks/useChatInbox";
@@ -151,6 +152,8 @@ export function LiveSessionsBody({ data, now }: { data: LiveSessionsResponse; no
           </AlertDescription>
         </Alert>
       )}
+
+      <UnpaidSoonCard sessions={upcoming} paymentCheck={data.paymentCheck} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <MetricTile
@@ -355,6 +358,7 @@ export function LiveSessionsBody({ data, now }: { data: LiveSessionsResponse; no
                         <span className="block text-xs text-muted-foreground">
                           {[sessionLabel(s), s.therapist].filter(Boolean).join(" · ")}
                         </span>
+                        <PaymentBadge session={s} />
                       </span>
                     </li>
                   ))}

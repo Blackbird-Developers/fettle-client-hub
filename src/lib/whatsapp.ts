@@ -19,6 +19,7 @@ export type WhatsAppContext =
   | "bundles"
   | "psychiatry"
   | "assessment"
+  | "payment"
   | "general";
 
 /** The message for each page. {name} is the client's first name, {from} who's writing. */
@@ -39,6 +40,8 @@ export const WHATSAPP_TEMPLATES: Record<WhatsAppContext, string> = {
     "Hi {name}, {from} from Fettle! Just checking in after your appointment. Would you like me to help book your follow-up?",
   assessment:
     "Hi {name}, {from} from Fettle! Just checking in after your assessment. Would you like a hand booking your next step?",
+  payment:
+    "Hi {name}, {from} from Fettle! Just a quick reminder that payment for your upcoming session hasn't come through yet. You can pay in My Fettle at my.fettle.ie, or reply here and I can help.",
   general: "Hi {name}, {from} from Fettle! Just checking in to see how you're getting on. Is there anything I can help with?",
 };
 

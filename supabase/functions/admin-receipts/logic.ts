@@ -202,6 +202,12 @@ const WEBSITE_STRIPE_NOTE = /stripe payment id:\s*(pi_[A-Za-z0-9]+)/i;
 const SETTLEMENT_NOTE = /PAID EUR ([0-9]+(?:\.[0-9]+)?) via My Fettle[^\n]*\(Stripe (pi_[A-Za-z0-9]+)\)/i;
 const BUNDLE_NOTE = /\[Bundle: (.+?) \| Credits remaining: \d+\/(\d+)\]/;
 
+/** Sessions billed to the insurer (Irish Life, Laya, Vhi): the client owes nothing. Shared with admin-reconciliation. */
+export function isInsurerBilled(type: string | null | undefined): boolean {
+  const name = String(type ?? "");
+  return INSURER_BILLED.test(name) && !INSURANCE_PLAN_BUNDLE.test(name);
+}
+
 export function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
@@ -431,7 +437,7 @@ export function resolvePayment(appt: ReceiptAppointment, inputs: ReceiptInputs):
   const type = String(appt.type ?? "");
   const notes = String(appt.notes ?? "");
 
-  if (INSURER_BILLED.test(type) && !INSURANCE_PLAN_BUNDLE.test(type)) {
+  if (isInsurerBilled(type)) {
     return { amount: null, source: "insurer", detail: null, status: "insurer", warnings: [] };
   }
 

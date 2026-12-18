@@ -13,6 +13,14 @@
 //                                               a history range also moves
 //                                               stripe_payments_sync_state on
 //   { step: "state", refreshed?, summary?, error? }
+//   { step: "refresh" }                       → the last RECENT_DAYS days in one
+//                                               call, for the 30-minute pg_cron
+//                                               job (stripe-copy-refresh); records
+//                                               recent_refreshed_at
+//
+// Once the history is copied, "plan" hands out ranges that refill
+// acuity_appointment_id (added 18 Dec 2026) back to APPOINTMENT_HISTORY_START,
+// and a history range moves appointments_filled_from on.
 //
 // PRIVACY: rows keep a normalised email, amounts and what the payment was for;
 // never names, descriptions or card details. Responses and logs are counts only.
@@ -29,10 +37,12 @@ import { toDateString } from "../admin-customer-insights/logic.ts";
 import {
   type PaymentRow,
   type StripePaymentIntent,
+  appointmentRefillRanges,
   backfillRanges,
   createdFilter,
   dateRanges,
   nextBackfilledFrom,
+  recentWindow,
   refreshWindow,
   toPaymentRow,
 } from "./logic.ts";
@@ -99,7 +109,7 @@ serve(async (req) => {
 
     const { data: state, error: stateError } = await db
       .from("stripe_payments_sync_state")
-      .select("backfilled_from, backfill_complete")
+      .select("backfilled_from, backfill_complete, appointments_filled_from")
       .eq("id", true)
       .maybeSingle();
     if (stateError) throw new Error(`Failed to read sync state: ${stateError.code}`);
@@ -108,7 +118,9 @@ serve(async (req) => {
       const window = refreshWindow(today);
       return json({
         refreshRanges: dateRanges(window.minDate, window.maxDate),
-        backfillRanges: state?.backfill_complete ? [] : backfillRanges(state?.backfilled_from ?? null, today),
+        backfillRanges: state?.backfill_complete
+          ? appointmentRefillRanges(state?.appointments_filled_from ?? null, today)
+          : backfillRanges(state?.backfilled_from ?? null, today),
       });
     }
 
@@ -125,9 +137,9 @@ serve(async (req) => {
       return json({ ok: true });
     }
 
-    if (step !== "range") return json({ error: "Unknown step" }, 400);
+    if (step !== "range" && step !== "refresh") return json({ error: "Unknown step" }, 400);
 
-    const { minDate, maxDate } = body;
+    const { minDate, maxDate } = step === "refresh" ? recentWindow(today) : body;
     if (
       typeof minDate !== "string" || !DATE_PATTERN.test(minDate) ||
       typeof maxDate !== "string" || !DATE_PATTERN.test(maxDate) || minDate > maxDate
@@ -148,17 +160,31 @@ serve(async (req) => {
       if (error) throw new Error(`Failed to save payments: ${error.code}`);
     }
 
-    if (body.backfill === true) {
+    if (step === "range" && body.backfill === true) {
       const next = nextBackfilledFrom(state?.backfilled_from ?? null, today, minDate, maxDate);
       const complete = backfillRanges(next, today, 1).length === 0;
       const { error } = await db
         .from("stripe_payments_sync_state")
-        .update({ backfilled_from: next, backfill_complete: complete, updated_at: syncedAt })
+        .update({
+          backfilled_from: next,
+          backfill_complete: complete,
+          // Every copied row now carries acuity_appointment_id.
+          appointments_filled_from: nextBackfilledFrom(state?.appointments_filled_from ?? null, today, minDate, maxDate),
+          updated_at: syncedAt,
+        })
         .eq("id", true);
       if (error) throw new Error(`Failed to save sync state: ${error.code}`);
     }
 
-    console.log("stripe-payments-mirror range", { read: intents.length, saved: rows.length, refundsRead });
+    if (step === "refresh") {
+      const { error } = await db
+        .from("stripe_payments_sync_state")
+        .update({ recent_refreshed_at: syncedAt, updated_at: syncedAt })
+        .eq("id", true);
+      if (error) throw new Error(`Failed to save sync state: ${error.code}`);
+    }
+
+    console.log(`stripe-payments-mirror ${step}`, { read: intents.length, saved: rows.length, refundsRead });
     return json({ read: intents.length, saved: rows.length, refundsRead, durationMs: Date.now() - startedAt });
   } catch (error) {
     console.error("stripe-payments-mirror error", (error as Error).message);

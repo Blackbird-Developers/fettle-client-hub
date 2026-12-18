@@ -15,6 +15,7 @@ import type { ChurnCustomersResponse, ChurnResponse } from "@/lib/adminChurn";
 import type { CohortsResponse } from "@/lib/adminCohorts";
 import type { LtvResponse } from "@/lib/adminLtv";
 import type { NotBookedResponse } from "@/lib/adminNotBooked";
+import type { ReconciliationResponse } from "@/lib/adminReconciliation";
 import { type LiveSessionsResponse, liveStatusCounts, splitLiveSessions } from "@/lib/liveSessions";
 import { useNow } from "@/hooks/useNow";
 import { type ReceiptsResponse, type SendResponse, withSendResults } from "@/lib/adminReceipts";
@@ -1036,6 +1037,56 @@ export function useLiveSessions() {
     refetchIntervalInBackground: true,
     retry: 1,
   });
+}
+
+const RECONCILIATION_QUERY_KEY = ["admin-reconciliation"];
+
+/** Every booked session in the last 13 months and the next 60 days, checked against Stripe. */
+export function useReconciliation() {
+  const { data: isAdmin } = useIsAdmin();
+  return useQuery<ReconciliationResponse, ApiError>({
+    queryKey: RECONCILIATION_QUERY_KEY,
+    queryFn: () => fetchAdminFunction("admin-reconciliation"),
+    enabled: isAdmin === true,
+    staleTime: 1000 * 60 * 5,
+    retry: 1,
+  });
+}
+
+export interface RescheduleInput {
+  appointmentId: number;
+  datetime: string;
+  emailClient: boolean;
+}
+
+export interface CancelInput {
+  appointmentId: number;
+  emailClient: boolean;
+  reason?: string;
+}
+
+/** Open dates (no `date`) or times on a date for a session's therapist and type, from Acuity. */
+export function fetchRescheduleSlots(appointmentId: number, date?: string): Promise<{ dates?: string[]; times?: string[] }> {
+  return postAdminFunction("admin-reconciliation", { action: "slots", appointmentId, ...(date ? { date } : {}) });
+}
+
+/** Moves or cancels a session in Acuity, then reloads the Live and Reconciliation pages. */
+export function useSessionActions() {
+  const queryClient = useQueryClient();
+  const reload = () => {
+    void queryClient.invalidateQueries({ queryKey: LIVE_SESSIONS_QUERY_KEY });
+    void queryClient.invalidateQueries({ queryKey: RECONCILIATION_QUERY_KEY });
+  };
+  const reschedule = useMutation({
+    mutationFn: (input: RescheduleInput) =>
+      postAdminFunction<{ ok: true; datetime: string }>("admin-reconciliation", { action: "reschedule", ...input }),
+    onSuccess: reload,
+  });
+  const cancel = useMutation({
+    mutationFn: (input: CancelInput) => postAdminFunction<{ ok: true }>("admin-reconciliation", { action: "cancel", ...input }),
+    onSuccess: reload,
+  });
+  return { reschedule, cancel };
 }
 
 /** Reads the follow-ups again, to pick up what colleagues have logged. */

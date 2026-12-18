@@ -14,8 +14,17 @@
 // logs must stay counts-only: never log names, emails, phones or appointments.
 // The rules live in ./logic.ts (tested).
 //
-// DEPLOY: imports ../admin-customer-insights/logic.ts, so deploy with the
-// Supabase CLI (`supabase functions deploy admin-live-sessions`), which bundles it.
+// Payments: sessions starting in the next UPCOMING_HOURS get a payment status
+// (admin-reconciliation's rules). The booking's payment fields come from
+// Acuity as listed now, the client's earlier sessions and payments from the
+// copies, and Stripe payments from the last RECENT_PAYMENT_DAYS straight
+// from Stripe, so a payment made minutes ago counts. If any of that fails,
+// paymentCheck is "unavailable" and nobody is shown as unpaid.
+//
+// DEPLOY: imports ../admin-customer-insights, ../admin-reconciliation and the
+// two mirrors' logic, so deploy with the Supabase CLI
+// (`supabase functions deploy admin-live-sessions`), which bundles them. Reads
+// Stripe with RESTRICTED_API_KEY. Needs the payment_reconciliation migration.
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -27,7 +36,9 @@ import {
   isSession,
   toDateString,
 } from "../admin-customer-insights/logic.ts";
-import { type LiveSessionsResponse, buildLiveSessions } from "./logic.ts";
+import { type LiveSession, type LiveSessionsResponse, attachPayments, buildLiveSessions, startingSoon } from "./logic.ts";
+import { type ReconPayment, parseReconData } from "../admin-reconciliation/logic.ts";
+import { type StripePaymentIntent, toPaymentRow } from "../stripe-payments-mirror/logic.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -44,6 +55,13 @@ const PAST_DAYS = 2;
 const FUTURE_DAYS = 180;
 const CACHE_MS = 20_000;
 const PAGE = 1000;
+const DAY_MS = 86_400_000;
+/** Stripe payments read live, on top of the copy (which is refreshed every 30 minutes). */
+const RECENT_PAYMENT_DAYS = 2;
+const STRIPE_CACHE_MS = 60_000;
+const CALENDAR_CACHE_MS = 10 * 60_000;
+/** The client's earlier sessions and payments the matching looks at. */
+const PAYMENT_CONTEXT_DAYS = 150;
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -103,7 +121,17 @@ async function load(acuityAuth: string): Promise<LiveSessionsResponse> {
     appointments.filter((a) => isSession(a) && a.datetime.slice(0, 10) < upTo).map(customerKey)
   );
   const earlier = await earlierTherapyCounts([...keys], from);
-  const sessions = buildLiveSessions(appointments, earlier, now);
+  const built = buildLiveSessions(appointments, earlier, now);
+  let paymentCheck: LiveSessionsResponse["paymentCheck"] = "ok";
+  let sessions = built;
+  try {
+    sessions = await withPayments(built, appointments, now, acuityAuth);
+  } catch (error) {
+    paymentCheck = "unavailable";
+    console.error("admin-live-sessions: payment check unavailable", {
+      error: (error instanceof Error ? error.message : String(error)).slice(0, 120),
+    });
+  }
 
   console.log("admin-live-sessions refreshed", {
     appointments: appointments.length,
@@ -111,9 +139,108 @@ async function load(acuityAuth: string): Promise<LiveSessionsResponse> {
     sessionNumbers: earlier !== null,
     incompleteDates: incompleteDates.length,
     acuityRequests,
+    paymentCheck,
+    notPaidSoon: sessions.filter((s) => s.payment?.colour === "red").length,
     durationMs: Date.now() - now,
   });
-  return { generatedAt: new Date(now).toISOString(), sessions, incompleteDates };
+  return { generatedAt: new Date(now).toISOString(), sessions, incompleteDates, paymentCheck };
+}
+
+// ---------------------------------------------------------------------------
+// Payments for sessions starting soon
+// ---------------------------------------------------------------------------
+
+let stripeCache: { at: number; payments: ReconPayment[] } | null = null;
+
+/** Stripe payments from the last RECENT_PAYMENT_DAYS, read now (cached briefly). Throws if Stripe can't be read. */
+async function recentStripePayments(now: number): Promise<ReconPayment[]> {
+  if (stripeCache && now - stripeCache.at < STRIPE_CACHE_MS) return stripeCache.payments;
+  const key = Deno.env.get("RESTRICTED_API_KEY");
+  if (!key) throw new Error("Stripe key not configured");
+  const since = Math.floor((now - RECENT_PAYMENT_DAYS * DAY_MS) / 1000);
+  const payments: ReconPayment[] = [];
+  let startingAfter: string | null = null;
+  for (let page = 0; page < 5; page++) {
+    const params = new URLSearchParams({ "created[gte]": String(since), limit: "100" });
+    if (startingAfter) params.set("starting_after", startingAfter);
+    const response = await fetch(`https://api.stripe.com/v1/payment_intents?${params}`, {
+      headers: { Authorization: `Bearer ${key}` },
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`Stripe API error: ${response.status}`);
+    }
+    const body = (await response.json()) as { data?: StripePaymentIntent[]; has_more?: boolean };
+    const list = body.data ?? [];
+    for (const pi of list) {
+      const row = toPaymentRow(pi, new Date(now).toISOString());
+      if (!row) continue;
+      payments.push({
+        id: row.id,
+        created: Date.parse(row.created),
+        email: row.email,
+        amountCents: row.amount_received - row.amount_refunded,
+        kind: row.kind,
+        origin: row.origin,
+        appointmentId: row.acuity_appointment_id,
+      });
+    }
+    if (!body.has_more || list.length === 0) break;
+    startingAfter = list[list.length - 1].id;
+  }
+  stripeCache = { at: now, payments };
+  return payments;
+}
+
+let calendarCache: { at: number; emails: Map<number, string> } | null = null;
+
+/** Each Acuity calendar's (therapist's) email; empty if Acuity can't say. */
+async function therapistEmails(acuityAuth: string, now: number): Promise<Map<number, string>> {
+  if (calendarCache && now - calendarCache.at < CALENDAR_CACHE_MS) return calendarCache.emails;
+  const emails = new Map<number, string>();
+  try {
+    const response = await fetch(`${ACUITY_API_BASE}/calendars`, {
+      headers: { Authorization: acuityAuth, "Content-Type": "application/json" },
+    });
+    if (response.ok) {
+      for (const c of (await response.json()) as { id?: number; email?: string | null }[]) {
+        const email = (c.email ?? "").trim();
+        if (typeof c.id === "number" && /^[^\s@]+@[^\s@]+$/.test(email)) emails.set(c.id, email);
+      }
+    } else {
+      await response.body?.cancel();
+    }
+  } catch {
+    // Therapist emails are a convenience: leave them out.
+  }
+  calendarCache = { at: now, emails };
+  return emails;
+}
+
+/** The sessions, with a payment status on each one starting in the next UPCOMING_HOURS. Throws if it can't tell. */
+async function withPayments(
+  sessions: LiveSession[],
+  appointments: AcuityAppointment[],
+  now: number,
+  acuityAuth: string
+): Promise<LiveSession[]> {
+  const soon = startingSoon(sessions, now);
+  if (soon.length === 0) return sessions;
+
+  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const [{ data, error }, recent, emails] = await Promise.all([
+    db.rpc("admin_reconciliation_data", {
+      p_from: new Date(now - PAYMENT_CONTEXT_DAYS * DAY_MS).toISOString(),
+      p_to: new Date(now + 2 * DAY_MS).toISOString(),
+      p_pay_from: new Date(now - 2 * PAYMENT_CONTEXT_DAYS * DAY_MS).toISOString(),
+      p_pay_to: new Date(now + 60_000).toISOString(),
+      p_keys: [...new Set(soon.map((s) => s.customerKey))],
+    }),
+    recentStripePayments(now),
+    therapistEmails(acuityAuth, now),
+  ]);
+  if (error) throw new Error(`admin_reconciliation_data failed: ${error.code}`);
+  return attachPayments({ sessions, appointments, stored: parseReconData(data), recent, now, therapistEmails: emails });
 }
 
 /**
