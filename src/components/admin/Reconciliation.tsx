@@ -23,7 +23,6 @@ import {
   type ReconRow,
   type ReconciliationResponse,
   RECON_FILTERS,
-  STATUS_LABELS,
   chartMonths,
   dublinDay,
   euros,
@@ -32,6 +31,7 @@ import {
   paidLine,
   pastRows,
   percent,
+  statusLabel,
   reconciliationCsv,
   sessionWhen,
   totalsOf,
@@ -146,12 +146,12 @@ export function ReconciliationBody({ data }: { data: ReconciliationResponse }) {
   );
 }
 
-export function StatusBadge({ row }: { row: Pick<ReconRow, "colour" | "status" | "check"> }) {
+export function StatusBadge({ row }: { row: Pick<ReconRow, "colour" | "status" | "check" | "paidBy"> }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
       <Badge variant="outline" className={cn("gap-1.5 font-normal", COLOUR_CLASSES[row.colour])}>
         <span className={cn("h-1.5 w-1.5 rounded-full", DOT_CLASSES[row.colour])} aria-hidden />
-        {STATUS_LABELS[row.status]}
+        {statusLabel(row)}
       </Badge>
       {row.check && (
         <Badge variant="outline" className="font-normal border-amber-200 bg-amber-50 text-amber-700">
@@ -225,7 +225,7 @@ function ComingUp({ rows, now }: { rows: ReconRow[]; now: number }) {
 const CHART_SERIES = [
   { key: "paidOnTime", label: "Paid on time", color: SERIES_COLORS[2] },
   { key: "paidLate", label: "Paid late", color: SERIES_COLORS[3] },
-  { key: "paidOther", label: "Bundle or credit", color: SERIES_COLORS[0] },
+  { key: "paidOther", label: "Bundle, credit or noted in Acuity", color: SERIES_COLORS[0] },
   { key: "neverPaid", label: "Held, never paid", color: "hsl(var(--destructive))" },
   { key: "notPaidYet", label: "Not paid yet", color: SERIES_COLORS[1] },
 ] as const satisfies readonly { key: keyof ChartMonth; label: string; color: string }[];

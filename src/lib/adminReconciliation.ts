@@ -51,6 +51,11 @@ export function matchesFilter(row: ReconRow, filter: ReconFilter): boolean {
   }
 }
 
+/** The status as shown: "Paid (noted in Acuity)" when Acuity is the only record of the payment. */
+export function statusLabel(row: { status: PaymentStatus; paidBy?: ReconRow["paidBy"] | null }): string {
+  return row.status === "paid" && row.paidBy === "acuity" ? "Paid (noted in Acuity)" : STATUS_LABELS[row.status];
+}
+
 /** Not paid (Live page): red past the 48-hour deadline, orange for late bookings still in time. */
 export function isUnpaidSoon(s: { payment?: { status: PaymentStatus } | null }): boolean {
   const status = s.payment?.status;
@@ -97,7 +102,8 @@ export function pastRows(rows: readonly ReconRow[], range: DayRange, now: number
 
 /** How it was paid, in a line: "Card, matched by the client's email · 12 Dec 2026, late". */
 export function paidLine(row: ReconRow): string | null {
-  if (row.status !== "paid" || !row.paidBy) return null;
+  // "Noted in Acuity" is already in the status.
+  if (row.status !== "paid" || !row.paidBy || row.paidBy === "acuity") return null;
   const parts: string[] = [PAID_BY_LABELS[row.paidBy]];
   if (row.paidAt !== null) parts.push(`${shortDate(row.paidAt)}${row.onTime === false ? ", late" : ""}`);
   return parts.join(" · ");
@@ -172,7 +178,7 @@ export function reconciliationCsv(rows: readonly ReconRow[]): string {
       r.therapist,
       r.type,
       r.priceCents === null ? null : (r.priceCents / 100).toFixed(2),
-      STATUS_LABELS[r.status],
+      statusLabel(r),
       r.paidBy ? PAID_BY_LABELS[r.paidBy] : null,
       r.paidAt === null ? null : new Date(r.paidAt).toLocaleString("en-IE", { timeZone: TIME_ZONE }),
       r.onTime === null ? null : r.onTime ? "Yes" : "No",

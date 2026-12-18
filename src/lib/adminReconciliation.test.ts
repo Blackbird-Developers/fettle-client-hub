@@ -9,6 +9,7 @@ import {
   pastRows,
   percent,
   reconciliationCsv,
+  statusLabel,
   totalsOf,
   upcomingRows,
 } from "./adminReconciliation";
@@ -46,21 +47,22 @@ function row(patch: Partial<ReconRow> = {}): ReconRow {
 
 const paidLate = row({ id: 2, status: "paid", colour: "green", paidBy: "stripe_email", paidAt: NOW - 2 * DAY, onTime: false });
 const paidOnTime = row({ id: 3, status: "paid", colour: "green", paidBy: "stripe_booking", paidAt: NOW - 5 * DAY, onTime: true });
-const acuityOnly = row({ id: 4, status: "paid", colour: "green", paidBy: "acuity", check: true });
+const acuityOnly = row({ id: 4, status: "paid", colour: "green", paidBy: "acuity" });
+const noteMissing = row({ id: 8, status: "paid", colour: "green", paidBy: "stripe_note", check: true });
 const free = row({ id: 5, status: "no_charge", colour: "grey", priceCents: 0 });
 const insurer = row({ id: 6, status: "insurer", colour: "grey" });
 const neverPaid = row({ id: 7 });
 
 describe("matchesFilter", () => {
   it("sorts each session into the page's tabs", () => {
-    const all = [neverPaid, paidLate, paidOnTime, acuityOnly, free, insurer];
+    const all = [neverPaid, paidLate, paidOnTime, acuityOnly, free, insurer, noteMissing];
     const ids = (filter: Parameters<typeof matchesFilter>[1]) => all.filter((r) => matchesFilter(r, filter)).map((r) => r.id);
     expect(ids("not_paid")).toEqual([7]);
     expect(ids("paid_late")).toEqual([2]);
-    expect(ids("check")).toEqual([4]);
-    expect(ids("paid")).toEqual([2, 3, 4]);
+    expect(ids("check")).toEqual([8]);
+    expect(ids("paid")).toEqual([2, 3, 4, 8]);
     expect(ids("no_charge")).toEqual([5, 6]);
-    expect(ids("all")).toHaveLength(6);
+    expect(ids("all")).toHaveLength(7);
   });
 });
 
@@ -85,6 +87,16 @@ describe("paidLine", () => {
   it("says how and when it was paid, and if it was late", () => {
     expect(paidLine(paidLate)).toBe("Card, matched by the client's email · 16 Dec 2026, late");
     expect(paidLine(neverPaid)).toBeNull();
+    // Already in the status.
+    expect(paidLine(acuityOnly)).toBeNull();
+  });
+});
+
+describe("statusLabel", () => {
+  it("says when Acuity is the only record of the payment", () => {
+    expect(statusLabel(acuityOnly)).toBe("Paid (noted in Acuity)");
+    expect(statusLabel(paidOnTime)).toBe("Paid");
+    expect(statusLabel(neverPaid)).toBe("Held, never paid");
   });
 });
 
@@ -143,5 +155,6 @@ describe("reconciliationCsv", () => {
     expect(lines[1]).toContain("95.00,\"Held, never paid\"");
     expect(lines[1]).toContain("Card Declined");
     expect(lines[2]).toContain(",No,");
+    expect(reconciliationCsv([acuityOnly]).split("\n")[1]).toContain("Paid (noted in Acuity),Noted as paid in Acuity");
   });
 });

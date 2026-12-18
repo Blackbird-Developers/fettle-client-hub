@@ -121,13 +121,15 @@ describe("UnpaidSoonCard", () => {
 });
 
 describe("PaymentBadge", () => {
-  it("says paid, not paid, or to check", () => {
+  it("says paid, noted in Acuity, not paid, or to check", () => {
     const { rerender } = render(<PaymentBadge session={paid} />);
     expect(screen.getByText("Paid")).toBeTruthy();
     rerender(<PaymentBadge session={unpaid} />);
     expect(screen.getByText("Not paid")).toBeTruthy();
-    rerender(<PaymentBadge session={{ ...paid, payment: { ...paid.payment!, paidBy: "acuity", check: true } }} />);
-    expect(screen.getByText("Paid in Acuity, check")).toBeTruthy();
+    rerender(<PaymentBadge session={{ ...paid, payment: { ...paid.payment!, paidBy: "acuity" } }} />);
+    expect(screen.getByText("Paid (noted in Acuity)")).toBeTruthy();
+    rerender(<PaymentBadge session={{ ...paid, payment: { ...paid.payment!, paidBy: "stripe_note", check: true } }} />);
+    expect(screen.getByText("Paid, check")).toBeTruthy();
     rerender(<PaymentBadge session={session(3, "Cy")} />);
     expect(screen.queryByText(/Paid|Not paid/)).toBeNull();
   });

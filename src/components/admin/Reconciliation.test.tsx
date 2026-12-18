@@ -115,3 +115,14 @@ describe("ReconciliationBody", () => {
     expect(screen.getByText(/from 2026-03-01 onwards so far/)).toBeTruthy();
   });
 });
+
+describe("ReconciliationBody, payments noted in Acuity", () => {
+  it("shows them as paid, noted in Acuity, not as something to check", () => {
+    const noted = row(9, "Gus Grant", { status: "paid", colour: "green", paidBy: "acuity" });
+    render(<ReconciliationBody data={data({ rows: [...rows, noted] })} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Paid (3)" }));
+    const table = within(screen.getByRole("table", { name: "Past sessions" }));
+    expect(table.getByText("Paid (noted in Acuity)")).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "To check (0)" })).toBeTruthy();
+  });
+});
