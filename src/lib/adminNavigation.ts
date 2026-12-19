@@ -337,7 +337,8 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     name: "Reviews",
     href: "/admin/reviews",
     icon: Star,
-    description: "What clients said about their therapist after a session. Therapists don't see these.",
+    description:
+      "What clients said about their therapist after a session (therapists don't see these), and the Trustpilot texts.",
   },
   {
     id: "activity",
