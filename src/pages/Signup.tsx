@@ -15,6 +15,7 @@ import { BundleFunnelNotice } from "@/components/onboarding/BundleFunnelNotice";
 import { SocialSignInButtons } from "@/components/auth/SocialSignInButtons";
 import { type OAuthProvider, PROVIDER_NAMES } from "@/lib/lastSignInMethod";
 import { rememberReturnTo, safeReturnTo, takeRememberedReturnTo, withReturnTo } from "@/lib/returnTo";
+import { saveVisitForNewTab } from "@/lib/booking/visitHandoff";
 
 export default function Signup() {
   const [firstName, setFirstName] = useState("");
@@ -82,8 +83,10 @@ export default function Signup() {
     }
     
     setIsLoading(true);
-    // The verification link comes back to /; ReturnToResume goes on from there.
+    // The verification link comes back to / in a new tab; ReturnToResume goes on from there.
     rememberReturnTo(returnTo);
+    // ...and that tab takes over this visit's campaign and funnel session.
+    saveVisitForNewTab();
     
     // No session until the email is verified, so the sign-up trigger records
     // the consent from this metadata (src/lib/signupConsent.ts).
