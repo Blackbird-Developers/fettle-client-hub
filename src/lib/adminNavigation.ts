@@ -16,6 +16,7 @@ import {
   ListChecks,
   Mail,
   MessageSquare,
+  Milestone,
   MonitorSmartphone,
   Phone,
   PhoneCall,
@@ -47,6 +48,7 @@ export type AdminSectionId =
   | "receipts"
   | "reconciliation"
   | "revenue"
+  | "changes"
   | "inbox"
   | "availability"
   | "therapist-pay"
@@ -220,6 +222,14 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     icon: TrendingUp,
     description:
       "Stripe revenue less refunds: new clients against recurring, this month so far and its run rate against the monthly target.",
+  },
+  {
+    id: "changes",
+    name: "Changes",
+    href: "/admin/changes",
+    icon: Milestone,
+    description:
+      "Every website and My Fettle change, with how new clients, bookings, booking forms, revenue and ad spend moved in the 14 days after it.",
   },
   {
     id: "reconciliation",
@@ -432,7 +442,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     id: "reports",
     name: "Reports",
     icon: ChartColumn,
-    sectionIds: ["revenue", "churn", "progression", "therapists", "bundles", "reconciliation", "insurance", "adoption", "email"],
+    sectionIds: ["revenue", "changes", "churn", "progression", "therapists", "bundles", "reconciliation", "insurance", "adoption", "email"],
   },
   {
     id: "admin",

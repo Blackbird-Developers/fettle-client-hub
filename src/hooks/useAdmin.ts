@@ -15,6 +15,7 @@ import type { ChurnCustomersResponse, ChurnResponse } from "@/lib/adminChurn";
 import type { CohortsResponse } from "@/lib/adminCohorts";
 import type { LtvResponse } from "@/lib/adminLtv";
 import type { RevenueResponse } from "@/lib/adminRevenue";
+import type { ChangesResponse, NewChange, SiteChange } from "../../supabase/functions/admin-changes/readout.ts";
 import type { NotBookedResponse } from "@/lib/adminNotBooked";
 import type { ReconciliationResponse } from "@/lib/adminReconciliation";
 import { type LiveSessionsResponse, liveStatusCounts, splitLiveSessions } from "@/lib/liveSessions";
@@ -823,6 +824,55 @@ export function useAdminRevenue(query: string) {
     staleTime: 1000 * 60 * 5,
     refetchOnWindowFocus: false,
     retry: ACUITY_QUERY_OPTIONS.retry,
+  });
+}
+
+// Admin > Changes: the change log and its daily figures (admin-changes).
+export function useAdminChanges() {
+  const { data: isAdmin } = useIsAdmin();
+  return useQuery<ChangesResponse, ApiError>({
+    queryKey: ["admin-changes"],
+    queryFn: () => fetchAdminFunction("admin-changes"),
+    enabled: isAdmin === true,
+    staleTime: 1000 * 60 * 5,
+    refetchOnWindowFocus: false,
+    retry: ACUITY_QUERY_OPTIONS.retry,
+  });
+}
+
+/** Logs a change; it appears in the list straight away. */
+export function useLogChange() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (change: NewChange) =>
+      postAdminFunction<{ change: SiteChange | null }>("admin-changes", { action: "add", change }),
+    onSuccess: ({ change }) => {
+      if (change) {
+        queryClient.setQueryData<ChangesResponse>(["admin-changes"], (old) =>
+          old
+            ? {
+                ...old,
+                changes: [change, ...old.changes].sort((a, b) =>
+                  b.changedOn.localeCompare(a.changedOn) || b.createdAt.localeCompare(a.createdAt)
+                ),
+              }
+            : old
+        );
+      }
+      queryClient.invalidateQueries({ queryKey: ["admin-changes"] });
+    },
+  });
+}
+
+/** Takes a change off the log. */
+export function useRemoveChange() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => postAdminFunction<{ removed: string }>("admin-changes", { action: "remove", id }),
+    onSuccess: (_, id) =>
+      queryClient.setQueryData<ChangesResponse>(["admin-changes"], (old) =>
+        old ? { ...old, changes: old.changes.filter((c) => c.id !== id) } : old
+      ),
   });
 }
 

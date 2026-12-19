@@ -118,7 +118,7 @@ describe("admin sidebar layout", () => {
     expect(ADMIN_NAV_TOP).toEqual(["overview", "live", "inbox", "availability"]);
     expect(ADMIN_NAV_GROUPS.map((group) => [group.name, group.sectionIds])).toEqual([
       ["Call lists", ["sales-tasks", "leads", "no-answer", "followups", "not-booked", "psychiatry", "assessments"]],
-      ["Reports", ["revenue", "churn", "progression", "therapists", "bundles", "reconciliation", "insurance", "adoption", "email"]],
+      ["Reports", ["revenue", "changes", "churn", "progression", "therapists", "bundles", "reconciliation", "insurance", "adoption", "email"]],
       ["Admin", ["receipts", "feedback", "reviews", "therapist-pay", "team", "therapist-access", "activity"]],
     ]);
   });

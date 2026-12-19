@@ -119,6 +119,9 @@ verify_jwt = false
 [functions.admin-reconciliation]
 verify_jwt = false
 
+[functions.admin-changes]
+verify_jwt = false
+
 [functions.admin-klaviyo]
 verify_jwt = false
 
