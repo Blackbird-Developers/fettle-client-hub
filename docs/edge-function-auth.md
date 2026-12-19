@@ -61,6 +61,10 @@ Functions the app calls also check `x-app-version` (`_shared/appVersion.ts`). Th
 | `checkin-emails` | Cron secret or Service role | Emails clients a week after a session with nothing booked since (the day-7 check-in), and holds 1 in 5 out. Off unless `CHECKIN_EMAILS_LIVE` is `true`. |
 | `first-session-emails` | Cron secret or Service role | Emails new clients their therapist's next free times soon after their first session, when nothing is booked since, and holds 1 in 5 out. Off unless `FIRST_SESSION_EMAILS_LIVE` is `true`. |
 | `checkin-response` | Token (random, one per check-in email) | Opened by people who aren't signed in. Can only set the choice and reason of its own check-in. |
+| `review-sms` | Cron secret or Service role | Texts clients through Sendmode the day after their third paid session, asking for a Trustpilot review, once per client. Off unless `REVIEW_SMS_LIVE` is `true`. |
+| `sendmode-delivery` | Secret in the URL (`SENDMODE_CALLBACK_SECRET`) | Sendmode's delivery reports for those texts. Sendmode signs nothing, so the secret is the check. Never reads the phone number in the report. |
+| `sms-optout` | Token (random, one per text) | Opened by people who aren't signed in. Can only opt out the number its own text went to. |
+| `admin-review-sms` | Admin | Admin > Reviews: whether the texts are live, what's set up (true or false only), the Sendmode credit balance, and the texts' dates and statuses. No numbers or keys. |
 | `send-password-reset` | Public | It has to work for people who aren't signed in. GoTrue only accepts a `redirectTo` that is on the Auth redirect allow-list. |
 | `chat-reply-emails` | Cron secret or Service role | Run every 5 minutes by the chat-reply-emails workflow. Emails visitors staff replies they haven't seen. See `LIVE_CHAT.md`. |
 | `chat-visitor` | Public (fettle.ie origins only) | The live chat widget. A conversation can only be read or written with the secret created for it; rate-limited per IP and per conversation. See `LIVE_CHAT.md`. |

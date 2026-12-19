@@ -236,3 +236,23 @@ verify_jwt = false
 # or the service-role key), or by an admin's "Run check now".
 [functions.email-delivery-check]
 verify_jwt = false
+
+# Trustpilot review texts: invoked by pg_cron on weekdays and authenticated by
+# the x-cron-secret header (or the service-role key). Off unless
+# REVIEW_SMS_LIVE is "true".
+[functions.review-sms]
+verify_jwt = false
+
+# Sendmode's delivery reports for those texts. Sendmode signs nothing, so the
+# secret in the URL (SENDMODE_CALLBACK_SECRET) is checked instead.
+[functions.sendmode-delivery]
+verify_jwt = false
+
+# The hub's /stop page records an opt-out here. No sign-in: the random token
+# in the text's link is the key.
+[functions.sms-optout]
+verify_jwt = false
+
+# Admin > Reviews: the Trustpilot texts. The admin JWT is checked in the function.
+[functions.admin-review-sms]
+verify_jwt = false
