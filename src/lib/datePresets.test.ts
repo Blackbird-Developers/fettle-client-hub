@@ -79,6 +79,8 @@ describe("compareRange", () => {
       from: "2024-12-04",
       to: "2025-01-03",
     });
+    expect(compareRange({ from: "2026-12-01", to: "2026-12-18" }, "previousMonth")).toEqual({ from: "2026-11-01", to: "2026-11-18" });
+    expect(compareRange({ from: "2026-03-01", to: "2026-03-31" }, "previousMonth")).toEqual({ from: "2026-02-01", to: "2026-02-28" });
     expect(compareRange({ from: "2026-11-01", to: "2026-11-07" }, "previousYearWeekday")).toEqual({
       from: "2025-11-02",
       to: "2025-11-08",

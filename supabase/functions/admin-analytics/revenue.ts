@@ -1,12 +1,13 @@
-// Revenue page (admin-analytics?action=revenue): the cash Fettle takes, split
-// between new and existing clients, this month so far against the monthly
-// target, month by month, and any period against another.
+// Revenue page (admin-analytics?action=revenue): Fettle's net revenue for any
+// dates, split between new and existing clients, against the monthly target,
+// with this month tracked live against it.
 //
-//   Revenue:      succeeded Stripe payments less refunds (Stripe's "net
-//                 volume"), counted on the Dublin day they were taken.
-//                 Website, hub and Acuity checkout payments all go through
-//                 Stripe. Insurer-billed sessions and anything paid outside
-//                 Stripe aren't in it.
+//   Net revenue:  succeeded Stripe payments less refunds and Stripe's fees,
+//                 counted on the Dublin day the payment was taken. Website,
+//                 hub and Acuity checkout payments all go through Stripe.
+//                 Insurer-billed sessions and anything paid outside Stripe
+//                 aren't in it. A payment whose fee the Stripe copy hasn't
+//                 read yet counts without one (feesMissing says how many).
 //   Client:       the payment's email. Acuity's own checkout (mostly bundles)
 //                 gives Stripe no email, so such a payment takes the email of
 //                 the Acuity order for the same amount made within
@@ -19,16 +20,19 @@
 //                 assessment session, whichever came first (any year, so a
 //                 client back after a break is not new). Every later month's
 //                 payments are recurring revenue.
+//   Target:       MONTHLY_TARGET euros of net revenue a month, spread evenly
+//                 over each month's days, so any dates have a target.
 //   Run rate:     this month so far ÷ the share of the month gone (Dublin
 //                 time): where the month ends if it carries on at that pace.
-//   Target:       MONTHLY_TARGET euros of revenue a month.
+//   Monthly pace: net revenue ÷ the days of the dates gone × an average
+//                 month, to set any dates against the monthly target.
 //
 // Pure functions, tested in revenue.test.ts.
 
-import { type CustomerHistory, type DateRange, MAX_RANGE_DAYS, daysInRange, dublinDate, isDate, monthStart } from "./logic.ts";
+import { type CustomerHistory, type DateRange, MAX_RANGE_DAYS, daysInRange, dublinDate, isDate, monthStart, weekStart } from "./logic.ts";
 import { REPORTING_CURRENCY } from "./marketing.ts";
 
-/** Fettle's revenue target a month, euros net (Art, 18 Dec 2026). */
+/** Fettle's target a month, euros of net revenue (after refunds and Stripe fees; Art, 18 Dec 2026). */
 export const MONTHLY_TARGET = 60_000;
 /** An Acuity order and its Stripe payment are made within this of each other. */
 export const ORDER_MATCH_MS = 5 * 60 * 1000;
@@ -38,8 +42,9 @@ export const ORDER_MATCH_MS = 5 * 60 * 1000;
  * up with its Stripe payment; as Chicago time, they're seconds apart).
  */
 export const ACUITY_ORDER_TIME_ZONE = "America/Chicago";
-/** Months in the month-by-month chart, this one included. */
-export const TREND_MONTHS = 13;
+/** Ranges up to this many days are charted by day, then by week up to WEEKLY_MAX_DAYS, then by month. */
+export const DAILY_MAX_DAYS = 35;
+export const WEEKLY_MAX_DAYS = 120;
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -51,22 +56,33 @@ export interface RevenuePayment {
   at: number;
   /** Normalised email, or null when Stripe has none. */
   email: string | null;
-  /** Euro cents, refunds taken off. */
-  amount: number;
+  /** Euro cents taken. */
+  gross: number;
+  /** Euro cents refunded. */
+  refunded: number;
+  /** Stripe's fee in cents; null until the Stripe copy has read it. */
+  fee: number | null;
 }
 
-/** admin_stripe_payments() rows: [created ms, email, currency, net cents, kind, origin]. EUR only, email optional. */
+/** Cents kept: taken, less refunds and the fee. Stripe keeps its fee on a refunded payment. */
+export const netCents = (p: RevenuePayment) => p.gross - p.refunded - (p.fee ?? 0);
+
+const cents = (value: unknown): number | null =>
+  typeof value === "number" && Number.isFinite(value) ? Math.max(Math.round(value), 0) : null;
+
+/** admin_stripe_revenue() rows: [created ms, email, currency, received, refunded, fee] (cents). EUR only, email optional. */
 export function parseRevenuePayments(raw: unknown): RevenuePayment[] {
   if (!Array.isArray(raw)) return [];
   const payments: RevenuePayment[] = [];
   for (const row of raw) {
     if (!Array.isArray(row)) continue;
-    const [at, email, currency, amount] = row;
+    const [at, email, currency, received, refunded, fee] = row;
     if (typeof at !== "number" || !Number.isFinite(at)) continue;
     if (typeof currency !== "string" || currency.toUpperCase() !== REPORTING_CURRENCY) continue;
-    if (typeof amount !== "number" || !(amount > 0)) continue;
+    const gross = cents(received);
+    if (!gross) continue;
     const tidy = typeof email === "string" ? email.trim().toLowerCase() : "";
-    payments.push({ at, email: tidy || null, amount: Math.round(amount) });
+    payments.push({ at, email: tidy || null, gross, refunded: Math.min(cents(refunded) ?? 0, gross), fee: cents(fee) });
   }
   return payments;
 }
@@ -127,8 +143,8 @@ export function parseAcuityOrders(raw: unknown): AcuityOrder[] {
 }
 
 /**
- * Gives payments with no email the email of the Acuity order for the same
- * amount made closest in time (within ORDER_MATCH_MS). Each order is used once.
+ * Gives payments with no email the email of the Acuity order for the amount
+ * taken made closest in time (within ORDER_MATCH_MS). Each order is used once.
  */
 export function matchOrderEmails(
   payments: RevenuePayment[],
@@ -144,7 +160,7 @@ export function matchOrderEmails(
   const out = payments.map((p) => {
     if (p.email) return p;
     let best: { order: AcuityOrder; used: boolean } | null = null;
-    for (const candidate of byTotal.get(p.amount) ?? []) {
+    for (const candidate of byTotal.get(p.gross) ?? []) {
       if (candidate.used) continue;
       const gap = Math.abs(candidate.order.at - p.at);
       if (gap > ORDER_MATCH_MS) continue;
@@ -174,11 +190,10 @@ export function clientStarts(payments: RevenuePayment[], histories: CustomerHist
   return starts;
 }
 
-export interface Classified {
-  at: number;
-  email: string | null;
-  amount: number;
+export interface Classified extends RevenuePayment {
   group: RevenueGroup;
+  /** Set when the email came from an Acuity order. */
+  fromOrder?: boolean;
 }
 
 /** New when paid in the month the client started; recurring after; unmatched without an email. */
@@ -191,12 +206,18 @@ export function classifyPayments(payments: RevenuePayment[], starts: Map<string,
 }
 
 export interface RevenueTotals {
-  /** Euros. */
-  total: number;
+  /** Net revenue, euros: taken less refunds and fees. */
+  net: number;
   new: number;
   recurring: number;
   unmatched: number;
+  /** Euros taken, before refunds and fees. */
+  gross: number;
+  refunds: number;
+  fees: number;
   payments: number;
+  /** Payments whose Stripe fee isn't known yet (counted without one). */
+  feesMissing: number;
   /** Clients with new-client revenue. */
   newClients: number;
   /** Clients with recurring revenue. */
@@ -207,23 +228,35 @@ export const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Totals of the payments taken from `fromMs` up to (not including) `toMs`. */
 export function totalsBetween(payments: Classified[], fromMs: number, toMs: number): RevenueTotals {
-  const cents: Record<RevenueGroup, number> = { new: 0, recurring: 0, unmatched: 0 };
+  const net: Record<RevenueGroup, number> = { new: 0, recurring: 0, unmatched: 0 };
+  let gross = 0;
+  let refunds = 0;
+  let fees = 0;
+  let count = 0;
+  let feesMissing = 0;
   const newClients = new Set<string>();
   const returning = new Set<string>();
-  let count = 0;
   for (const p of payments) {
     if (p.at < fromMs || p.at >= toMs) continue;
-    cents[p.group] += p.amount;
+    net[p.group] += netCents(p);
+    gross += p.gross;
+    refunds += p.refunded;
+    fees += p.fee ?? 0;
     count++;
+    if (p.fee === null) feesMissing++;
     if (p.group === "new" && p.email) newClients.add(p.email);
     if (p.group === "recurring" && p.email) returning.add(p.email);
   }
   return {
-    total: round2((cents.new + cents.recurring + cents.unmatched) / 100),
-    new: round2(cents.new / 100),
-    recurring: round2(cents.recurring / 100),
-    unmatched: round2(cents.unmatched / 100),
+    net: round2((net.new + net.recurring + net.unmatched) / 100),
+    new: round2(net.new / 100),
+    recurring: round2(net.recurring / 100),
+    unmatched: round2(net.unmatched / 100),
+    gross: round2(gross / 100),
+    refunds: round2(refunds / 100),
+    fees: round2(fees / 100),
     payments: count,
+    feesMissing,
     newClients: newClients.size,
     returningClients: returning.size,
   };
@@ -240,25 +273,155 @@ export function dublinStartMs(date: string): number {
   return dublinDate(utc - HOUR_MS) === date ? utc - HOUR_MS : utc;
 }
 
+/** The day `days` after (or before) `date`. */
+export function shiftDays(date: string, days: number): string {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
 /** First day of the month `months` after (or before) `month`'s. */
 export function addMonths(month: string, months: number): string {
   const [y, m] = month.split("-").map(Number);
-  const d = new Date(Date.UTC(y, m - 1 + months, 1));
-  return d.toISOString().slice(0, 10);
+  return new Date(Date.UTC(y, m - 1 + months, 1)).toISOString().slice(0, 10);
 }
 
-function nextDay(date: string): string {
-  const [y, m, d] = date.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+function daysInMonth(date: string): number {
+  const [y, m] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
 }
 
 /** Payments taken on the Dublin days `from` to `to`, both included. */
 export function totalsForRange(payments: Classified[], range: DateRange): RevenueTotals {
-  return totalsBetween(payments, dublinStartMs(range.from), dublinStartMs(nextDay(range.to)));
+  return totalsBetween(payments, dublinStartMs(range.from), dublinStartMs(shiftDays(range.to, 1)));
+}
+
+/**
+ * The target for the days of `range` (each day a share of its month's
+ * target) and how many of those days have gone by `now`, with today counted
+ * by the share of it gone. Without `now`, every day counts in full.
+ */
+export function rangeTarget(
+  range: DateRange,
+  target: number,
+  now?: number
+): { target: number; byNow: number; days: number; daysGone: number; monthsGone: number } {
+  let full = 0;
+  let byNow = 0;
+  let daysGone = 0;
+  // Each day is 1/(days in its month) of a month: 18 of December's 31 days
+  // is 0.58 of a month, the whole of November is 1.
+  let monthsGone = 0;
+  for (let day = range.from; day <= range.to; day = shiftDays(day, 1)) {
+    const share = 1 / daysInMonth(day);
+    const start = dublinStartMs(day);
+    const end = dublinStartMs(shiftDays(day, 1));
+    const gone = now === undefined ? 1 : Math.min(Math.max((now - start) / (end - start), 0), 1);
+    full += share;
+    monthsGone += share * gone;
+    daysGone += gone;
+  }
+  byNow = target * monthsGone;
+  return { target: round2(target * full), byNow: round2(byNow), days: daysInRange(range), daysGone, monthsGone };
 }
 
 // ---------------------------------------------------------------------------
-// This month, month by month
+// The picked dates
+// ---------------------------------------------------------------------------
+
+export interface PeriodSummary {
+  range: DateRange;
+  totals: RevenueTotals;
+  /** The target for these dates, euros. */
+  target: number;
+  /** The target up to now (the whole target for dates already past). */
+  targetByNow: number;
+  days: number;
+  /** Days of the dates gone by now, today counted in part. */
+  daysGone: number;
+  /**
+   * Net revenue a month at this pace: net divided by the months gone (each
+   * day a share of its own month), so for dates in this month it is the run
+   * rate, and for a whole month that month's net. Null before the dates start.
+   */
+  monthlyPace: number | null;
+}
+
+export function periodSummary(payments: Classified[], range: DateRange, now: number, target = MONTHLY_TARGET): PeriodSummary {
+  const totals = totalsForRange(payments, range);
+  const t = rangeTarget(range, target, now);
+  return {
+    range,
+    totals,
+    target: t.target,
+    targetByNow: t.byNow,
+    days: t.days,
+    daysGone: round2(t.daysGone),
+    monthlyPace: t.monthsGone > 0 ? round2(totals.net / t.monthsGone) : null,
+  };
+}
+
+export type Grouping = "day" | "week" | "month";
+
+export function groupingFor(range: DateRange): Grouping {
+  const days = daysInRange(range);
+  return days <= DAILY_MAX_DAYS ? "day" : days <= WEEKLY_MAX_DAYS ? "week" : "month";
+}
+
+export interface RevenueBucket {
+  /** First and last day shown (cut to the picked dates). */
+  start: string;
+  end: string;
+  totals: RevenueTotals;
+  /** The target for the days shown. */
+  target: number;
+  /** False while the bucket's days aren't over. */
+  complete: boolean;
+  /**
+   * For the week or month still going, when the bucket starts on its first
+   * day: what it adds by its end at this pace, euros. 0 otherwise.
+   */
+  projected: number;
+  /** That week or month's whole target, for setting the projection against. */
+  fullTarget: number;
+}
+
+function naturalPeriod(day: string, grouping: Grouping): { start: string; end: string } {
+  if (grouping === "day") return { start: day, end: day };
+  if (grouping === "week") {
+    const start = weekStart(day);
+    return { start, end: shiftDays(start, 6) };
+  }
+  const start = monthStart(day);
+  return { start, end: shiftDays(addMonths(start, 1), -1) };
+}
+
+/** The picked dates by day, week or month. */
+export function revenueBuckets(payments: Classified[], range: DateRange, now: number, target = MONTHLY_TARGET): RevenueBucket[] {
+  const grouping = groupingFor(range);
+  const buckets: RevenueBucket[] = [];
+  for (let day = range.from; day <= range.to; ) {
+    const natural = naturalPeriod(day, grouping);
+    const start = day;
+    const end = natural.end < range.to ? natural.end : range.to;
+    const totals = totalsForRange(payments, { from: start, to: end });
+    const endMs = dublinStartMs(shiftDays(end, 1));
+    const complete = endMs <= now;
+    const fullTarget = rangeTarget({ from: natural.start, to: natural.end }, target).target;
+    let projected = 0;
+    if (!complete && grouping !== "day" && start === natural.start) {
+      const naturalStart = dublinStartMs(natural.start);
+      const naturalEnd = dublinStartMs(shiftDays(natural.end, 1));
+      const share = (now - naturalStart) / (naturalEnd - naturalStart);
+      if (share > 0 && share < 1) projected = Math.max(round2(totals.net / share - totals.net), 0);
+    }
+    buckets.push({ start, end, totals, target: rangeTarget({ from: start, to: end }, target).target, complete, projected, fullTarget });
+    day = shiftDays(end, 1);
+  }
+  return buckets;
+}
+
+// ---------------------------------------------------------------------------
+// This month, live
 // ---------------------------------------------------------------------------
 
 export interface SamePoint {
@@ -281,8 +444,8 @@ export interface ThisMonth {
   /** Days (and part of today) still to go. */
   daysLeft: number;
   soFar: RevenueTotals;
-  /** Where the month ends at this pace, euros. */
-  runRate: { total: number; new: number; recurring: number; unmatched: number };
+  /** Where the month ends at this pace, euros net. */
+  runRate: { net: number; new: number; recurring: number; unmatched: number };
   target: number;
   /** What the target needs by now at an even pace. */
   targetByNow: number;
@@ -312,7 +475,7 @@ export function thisMonth(payments: Classified[], now: number, target = MONTHLY_
   const share = Math.min(Math.max((now - start) / (end - start), 0), 1);
   const soFar = totalsBetween(payments, start, now + 1);
   const pace = (n: number) => (share > 0 ? round2(n / share) : 0);
-  const toGo = round2(Math.max(target - soFar.total, 0));
+  const toGo = round2(Math.max(target - soFar.net, 0));
   const daysLeft = Math.max((end - now) / DAY_MS, 0);
   const offset = now - start;
   return {
@@ -322,7 +485,7 @@ export function thisMonth(payments: Classified[], now: number, target = MONTHLY_
     share,
     daysLeft: round2(daysLeft),
     soFar,
-    runRate: { total: pace(soFar.total), new: pace(soFar.new), recurring: pace(soFar.recurring), unmatched: pace(soFar.unmatched) },
+    runRate: { net: pace(soFar.net), new: pace(soFar.new), recurring: pace(soFar.recurring), unmatched: pace(soFar.unmatched) },
     target,
     targetByNow: round2(target * share),
     toGo,
@@ -330,27 +493,6 @@ export function thisMonth(payments: Classified[], now: number, target = MONTHLY_
     lastMonth: samePoint(payments, addMonths(month, -1), offset),
     lastYear: samePoint(payments, addMonths(month, -12), offset),
   };
-}
-
-export interface RevenueMonth {
-  /** First day of the month. */
-  month: string;
-  totals: RevenueTotals;
-  /** False for this month (still going). */
-  complete: boolean;
-}
-
-/** The last `count` months, this one (so far) last. */
-export function monthlyRevenue(payments: Classified[], now: number, count = TREND_MONTHS): RevenueMonth[] {
-  const current = monthStart(dublinDate(now));
-  const months: RevenueMonth[] = [];
-  for (let i = count - 1; i >= 0; i--) {
-    const month = addMonths(current, -i);
-    const start = dublinStartMs(month);
-    const end = i === 0 ? now + 1 : dublinStartMs(addMonths(month, 1));
-    months.push({ month, totals: totalsBetween(payments, start, end), complete: i > 0 });
-  }
-  return months;
 }
 
 // ---------------------------------------------------------------------------
@@ -379,14 +521,14 @@ export function parseRevenueParams(search: URLSearchParams): RevenueParams | str
 }
 
 export interface RevenueReport {
+  /** The monthly target, euros net. */
   target: number;
+  period: PeriodSummary;
+  compare: PeriodSummary | null;
+  grouping: Grouping;
+  buckets: RevenueBucket[];
   thisMonth: ThisMonth;
-  months: RevenueMonth[];
-  range: DateRange;
-  totals: RevenueTotals;
-  compareRange: DateRange | null;
-  compareTotals: RevenueTotals | null;
-  /** How payments were matched to clients, over the months in the chart. */
+  /** How the picked dates' payments were matched to clients. */
   matching: {
     /** False when Acuity's orders couldn't be read: more is "not matched". */
     ordersRead: boolean;
@@ -406,25 +548,27 @@ export function revenueReport(input: {
   now: number;
   target?: number;
 }): RevenueReport {
+  const target = input.target ?? MONTHLY_TARGET;
   const { payments: withOrders } = matchOrderEmails(input.payments, input.orders ?? []);
-  const classified = classifyPayments(withOrders, clientStarts(withOrders, input.histories));
-  const months = monthlyRevenue(classified, input.now);
-  const windowStart = dublinStartMs(months[0]!.month);
-  const inWindow = (at: number) => at >= windowStart && at <= input.now;
-  const matchedInWindow = withOrders.filter((p, i) => inWindow(p.at) && p.email && !input.payments[i]!.email).length;
+  const classified = classifyPayments(withOrders, clientStarts(withOrders, input.histories)).map((p, i) =>
+    p.email && !input.payments[i]!.email ? { ...p, fromOrder: true } : p
+  );
+  const { range, compareRange } = input.params;
+  const startMs = dublinStartMs(range.from);
+  const endMs = dublinStartMs(shiftDays(range.to, 1));
+  const inRange = classified.filter((p) => p.at >= startMs && p.at < endMs);
   return {
-    target: input.target ?? MONTHLY_TARGET,
-    thisMonth: thisMonth(classified, input.now, input.target),
-    months,
-    range: input.params.range,
-    totals: totalsForRange(classified, input.params.range),
-    compareRange: input.params.compareRange,
-    compareTotals: input.params.compareRange ? totalsForRange(classified, input.params.compareRange) : null,
+    target,
+    period: periodSummary(classified, range, input.now, target),
+    compare: compareRange ? periodSummary(classified, compareRange, input.now, target) : null,
+    grouping: groupingFor(range),
+    buckets: revenueBuckets(classified, range, input.now, target),
+    thisMonth: thisMonth(classified, input.now, target),
     matching: {
       ordersRead: input.orders !== null,
-      fromOrders: matchedInWindow,
-      unmatched: classified.filter((p) => inWindow(p.at) && p.group === "unmatched").length,
-      payments: classified.filter((p) => inWindow(p.at)).length,
+      fromOrders: inRange.filter((p) => p.fromOrder).length,
+      unmatched: inRange.filter((p) => p.group === "unmatched").length,
+      payments: inRange.length,
     },
   };
 }

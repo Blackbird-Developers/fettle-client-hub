@@ -63,7 +63,7 @@ async function callStep(label, payload) {
 }
 
 const started = Date.now();
-const summary = { refreshed: 0, backfillRanges: 0, backfilled: 0, refundsRead: true };
+const summary = { refreshed: 0, backfillRanges: 0, backfilled: 0, refundsRead: true, feesRead: true };
 
 try {
   const plan = await callStep("plan", { step: "plan" });
@@ -73,6 +73,7 @@ try {
     const part = await callStep(`refresh ${minDate} to ${maxDate}`, { step: "range", minDate, maxDate });
     summary.refreshed += part.saved;
     if (!part.refundsRead) summary.refundsRead = false;
+    if (part.feesRead === false) summary.feesRead = false;
   }
   await callStep("mark refreshed", { step: "state", refreshed: true });
 
@@ -81,6 +82,7 @@ try {
     summary.backfillRanges++;
     summary.backfilled += part.saved;
     if (!part.refundsRead) summary.refundsRead = false;
+    if (part.feesRead === false) summary.feesRead = false;
   }
 
   summary.durationMs = Date.now() - started;

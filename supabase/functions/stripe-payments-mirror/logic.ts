@@ -20,6 +20,11 @@ export const RECENT_DAYS = 3;
  * year, plus the months its matching looks back over).
  */
 export const APPOINTMENT_HISTORY_START = "2025-06-01";
+/**
+ * The fee was added on 18 Dec 2026. Payments copied before then get it from
+ * a one-off refill back to HISTORY_START_DATE, after the appointment refill.
+ */
+export const FEE_HISTORY_START = HISTORY_START_DATE;
 
 export type PaymentOrigin = "website" | "hub" | "other";
 export type PaymentKind = "session" | "bundle" | "assessment" | "psychiatry" | "other";
@@ -35,7 +40,15 @@ export interface StripePaymentIntent {
   description?: string | null;
   receipt_email?: string | null;
   metadata?: Record<string, string> | null;
-  latest_charge?: string | { amount_refunded?: number | null; billing_details?: { email?: string | null } | null } | null;
+  latest_charge?:
+    | string
+    | {
+        amount_refunded?: number | null;
+        billing_details?: { email?: string | null } | null;
+        /** Expanded when the key can read balance transactions. */
+        balance_transaction?: string | { fee?: number | null } | null;
+      }
+    | null;
 }
 
 export interface PaymentRow {
@@ -49,6 +62,8 @@ export interface PaymentRow {
   kind: PaymentKind;
   /** The Acuity appointment a My Fettle payment says it paid for (metadata). */
   acuity_appointment_id: number | null;
+  /** Stripe's fee in cents; null when it wasn't read. */
+  fee: number | null;
   synced_at: string;
 }
 
@@ -93,6 +108,8 @@ export function toPaymentRow(pi: StripePaymentIntent, syncedAt: string): Payment
   const metadata = pi.metadata ?? {};
   const charge = typeof pi.latest_charge === "object" && pi.latest_charge !== null ? pi.latest_charge : null;
   const refunded = Math.min(Math.max(charge?.amount_refunded ?? 0, 0), pi.amount_received);
+  const balance = typeof charge?.balance_transaction === "object" ? charge.balance_transaction : null;
+  const fee = typeof balance?.fee === "number" && Number.isFinite(balance.fee) ? Math.max(Math.round(balance.fee), 0) : null;
   return {
     id: pi.id,
     created: new Date(pi.created * 1000).toISOString(),
@@ -103,6 +120,7 @@ export function toPaymentRow(pi: StripePaymentIntent, syncedAt: string): Payment
     origin: paymentOrigin(description, metadata),
     kind: paymentKind(description, metadata),
     acuity_appointment_id: appointmentIdFromMetadata(metadata),
+    fee,
     synced_at: syncedAt,
   };
 }
@@ -159,6 +177,22 @@ export function appointmentRefillRanges(
   while (to >= APPOINTMENT_HISTORY_START && ranges.length < limit) {
     const candidate = addDays(to, -(RANGE_DAYS - 1));
     const from = candidate > APPOINTMENT_HISTORY_START ? candidate : APPOINTMENT_HISTORY_START;
+    ranges.push([from, to]);
+    to = addDays(from, -1);
+  }
+  return ranges;
+}
+
+/**
+ * The one-off fee refill: history ranges, newest first, from where it got to
+ * (or the start of the refresh window) back to FEE_HISTORY_START.
+ */
+export function feeRefillRanges(filledFrom: string | null, today: string, limit = BACKFILL_RANGES_PER_RUN): [string, string][] {
+  let to = addDays(filledFrom ?? refreshWindow(today).minDate, -1);
+  const ranges: [string, string][] = [];
+  while (to >= FEE_HISTORY_START && ranges.length < limit) {
+    const candidate = addDays(to, -(RANGE_DAYS - 1));
+    const from = candidate > FEE_HISTORY_START ? candidate : FEE_HISTORY_START;
     ranges.push([from, to]);
     to = addDays(from, -1);
   }

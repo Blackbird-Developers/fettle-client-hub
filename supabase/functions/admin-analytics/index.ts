@@ -20,11 +20,12 @@
 //         paid in their first 30 days (stripe_payments, filled by
 //         stripe-payments-mirror) and the ad spend per new client (./value.ts)
 //   GET ?action=revenue&from&to[&cfrom&cto]
-//       → the Revenue page: Stripe revenue less refunds, new clients against
-//         recurring, this month so far, its run rate and the monthly target,
-//         month by month, and the period against another (totals only; see
-//         ./revenue.ts). Reads Acuity's orders to match Acuity checkout
-//         payments, which carry no email, to clients.
+//       → the Revenue page: net revenue (Stripe, less refunds and Stripe
+//         fees) for the dates and the comparison, new clients against
+//         recurring, by day, week or month, against the monthly target, and
+//         this month's run rate (totals only; see ./revenue.ts). Reads
+//         Acuity's orders to match Acuity checkout payments, which carry no
+//         email, to clients.
 //   GET ?action=churn&from&to[&compare]
 //       → the Churn tab (counts only; see ./churn.ts)
 //   GET ?action=churn-customers&from&to
@@ -442,7 +443,7 @@ serve(async (req) => {
           .eq("id", true)
           .maybeSingle(),
         db.rpc("admin_analytics_sessions"),
-        db.rpc("admin_stripe_payments"),
+        db.rpc("admin_stripe_revenue"),
         acuityOrders(),
       ]);
       if (acuityStateError) throw new Error(`Failed to read sync state: ${acuityStateError.code}`);
@@ -462,12 +463,13 @@ serve(async (req) => {
         params: revenueParams,
         now: Date.now(),
       });
-      const summary = paymentsState.last_run_summary as { refundsRead?: boolean } | null;
+      const summary = paymentsState.last_run_summary as { refundsRead?: boolean; feesRead?: boolean } | null;
       console.log("admin-analytics revenue", {
         payments: payments.length,
         ordersRead: report.matching.ordersRead,
         fromOrders: report.matching.fromOrders,
         unmatched: report.matching.unmatched,
+        feesMissing: report.period.totals.feesMissing,
         durationMs: Date.now() - startedAt,
       });
       return json({
@@ -477,6 +479,7 @@ serve(async (req) => {
           lastRefreshedAt: paymentsState.last_refreshed_at,
           copiedFrom: paymentsState.backfill_complete ? null : paymentsState.backfilled_from,
           refundsIncluded: summary?.refundsRead !== false,
+          feesRead: summary?.feesRead !== false,
         },
       });
     }
