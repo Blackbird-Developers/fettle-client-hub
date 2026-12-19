@@ -12,7 +12,6 @@ import {
   irishMobile,
   isSendingHour,
   maxPerRun,
-  nationalNumber,
   newOptOutToken,
   optOutUrl,
   parseAudience,
@@ -35,8 +34,8 @@ import {
 // (REMINDER_CRON_SECRET, sent by pg_cron on weekdays at 11:00 UTC) or the
 // service-role key. It texts clients, so nothing else may call it.
 //   {}                     the daily run
-//   { testPhone: "087..." } one sample text, with a made-up name, to that
-//                          Irish mobile; not recorded
+//   { testPhone: "353..." } one sample text, with a made-up name, to that
+//                          Irish mobile (any usual form); not recorded
 //
 // LIVE SWITCH: env REVIEW_SMS_LIVE === "true" sends and records. Otherwise
 // dry run: the log and the response say who would have been texted (Acuity
@@ -273,7 +272,7 @@ async function run(db: SupabaseClient, env: Env, now: number): Promise<RunSummar
 
     const text = reviewText({ firstName: detail.firstName, trustpilotUrl: env.trustpilotUrl!, optOutUrl: optOutUrl(token) });
     const result = await sendSms(env.accessKey!, {
-      to: nationalNumber(detail.mobile!),
+      to: detail.mobile!,
       text: text.text,
       senderId: env.senderId,
       customerId: claimed.id,
@@ -297,7 +296,7 @@ async function run(db: SupabaseClient, env: Env, now: number): Promise<RunSummar
 async function sendTest(env: Env, mobile: string): Promise<{ sent: boolean; error: string | null; parts: number }> {
   const text = reviewText({ firstName: "Sam", trustpilotUrl: env.trustpilotUrl!, optOutUrl: optOutUrl(newOptOutToken()) });
   const result = await sendSms(env.accessKey!, {
-    to: nationalNumber(mobile),
+    to: mobile,
     text: text.text,
     senderId: env.senderId,
     customerId: "test",

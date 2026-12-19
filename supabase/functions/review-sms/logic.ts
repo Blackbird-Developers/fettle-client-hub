@@ -127,11 +127,6 @@ export function irishMobile(raw: string | null | undefined): string | null {
   return /^3538[3-9]\d{7}$/.test(digits) ? digits : null;
 }
 
-/** The number as Sendmode's examples write it: 0871234567. */
-export function nationalNumber(mobile353: string): string {
-  return `0${mobile353.slice(3)}`;
-}
-
 /** SHA-256 of the number in 353... form, as hex. Lets an opt-out match later texts without storing the number. */
 export async function phoneHash(mobile353: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(mobile353));

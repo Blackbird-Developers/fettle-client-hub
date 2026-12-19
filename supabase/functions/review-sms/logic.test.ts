@@ -12,7 +12,6 @@ import {
   isOptOutToken,
   isSendingHour,
   maxPerRun,
-  nationalNumber,
   newOptOutToken,
   optOutUrl,
   parseAudience,
@@ -142,12 +141,11 @@ describe("reviewCandidates", () => {
   });
 });
 
-describe("irishMobile and nationalNumber", () => {
+describe("irishMobile", () => {
   it("reads the usual ways of writing an Irish mobile", () => {
     for (const raw of ["087 123 4567", "0871234567", "+353 87 123 4567", "00353871234567", "+353 (0)87 123 4567", "353-87-1234567"]) {
       expect(irishMobile(raw)).toBe("353871234567");
     }
-    expect(nationalNumber("353871234567")).toBe("0871234567");
   });
 
   it("refuses landlines, foreign numbers and nonsense", () => {

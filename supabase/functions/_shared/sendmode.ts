@@ -12,7 +12,7 @@ const SENDMODE_BASE = "https://rest.sendmode.com/v2";
 const TIMEOUT_MS = 15_000;
 
 export interface SendmodeMessage {
-  /** In Sendmode's own example form: 0871234567. */
+  /** In international form without the plus, as Fettle's Sendmode account takes it: 353871234567. */
   to: string;
   text: string;
   senderId: string;
