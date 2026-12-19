@@ -330,14 +330,26 @@ export function offeredTimes(sessionAt: number, slots: string[], now: number): O
 
 // ---- Links ----
 
+/**
+ * Campaign tags on every link in the email. The booking page keeps them for
+ * the visit and the booking funnel stores them with the finished booking, so
+ * Admin > Email can count bookings made through the email's own links
+ * (admin-hub-emails/firstSession.ts). utm_content says which link: a time, or
+ * all times.
+ */
+export const FIRST_SESSION_CAMPAIGN = "first_session";
+const LINK_TAGS = { utm_source: "email", utm_medium: "email", utm_campaign: FIRST_SESSION_CAMPAIGN } as const;
+
 /** Opens the booking page on the time step with this time chosen. */
 export function slotLink(calendarId: number, service: FirstSessionService, slot: string): string {
-  return `${HUB_URL}/book?${new URLSearchParams({ therapist: String(calendarId), service, slot, step: "slot" })}`;
+  const params = { therapist: String(calendarId), service, slot, step: "slot", ...LINK_TAGS, utm_content: "time" };
+  return `${HUB_URL}/book?${new URLSearchParams(params)}`;
 }
 
 /** All of the therapist's times on the booking page. */
 export function allTimesLink(calendarId: number, service: FirstSessionService): string {
-  return `${HUB_URL}/book?${new URLSearchParams({ therapist: String(calendarId), service })}`;
+  const params = { therapist: String(calendarId), service, ...LINK_TAGS, utm_content: "all_times" };
+  return `${HUB_URL}/book?${new URLSearchParams(params)}`;
 }
 
 // ---- Run summary ----
