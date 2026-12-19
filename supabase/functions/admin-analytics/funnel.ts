@@ -458,7 +458,7 @@ function furthestIn(steps: readonly FunnelStep[], markers: string[]): number {
   return best;
 }
 
-interface Milestones {
+export interface Milestones {
   opened: boolean;
   /** Reached the payment form (or booked, for a form that reports no payment form). */
   pay: boolean;
@@ -466,7 +466,7 @@ interface Milestones {
 }
 
 /** What every form has, counted by the visit's own form. */
-function milestones(s: FunnelSession): Milestones {
+export function visitMilestones(s: FunnelSession): Milestones {
   const { steps } = formSteps(sessionForm(s));
   const furthest = furthestIn(steps, s.markers);
   const at = (id: string) => {
@@ -706,7 +706,7 @@ export function funnelReport(all: FunnelSession[], params: FunnelParams): Funnel
   const ms = (s: FunnelSession) => {
     let m = own.get(s);
     if (!m) {
-      m = milestones(s);
+      m = visitMilestones(s);
       own.set(s, m);
     }
     return m;

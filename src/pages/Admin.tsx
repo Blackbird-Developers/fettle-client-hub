@@ -33,6 +33,7 @@ import { MemberInsurance } from "@/components/admin/MemberInsurance";
 import { Receipts } from "@/components/admin/Receipts";
 import { Reconciliation } from "@/components/admin/Reconciliation";
 import { Revenue } from "@/components/admin/Revenue";
+import { Changes } from "@/components/admin/Changes";
 import { useIsAdmin, usePreloadAdminData } from "@/hooks/useAdmin";
 import { useContactSync } from "@/hooks/useContactSync";
 import {
@@ -57,6 +58,7 @@ const SECTION_CONTENT: Record<AdminSectionId, (props: { subsectionId?: string })
   receipts: Receipts,
   reconciliation: Reconciliation,
   revenue: Revenue,
+  changes: Changes,
   inbox: Inbox,
   availability: Availability,
   "therapist-pay": TherapistPay,
