@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   type HubEmailCoverage,
+  useFirstSessionBookings,
   useHubEmailCoverage,
   useHubEmailImpact,
   useHubEmailStats,
@@ -24,6 +25,7 @@ import {
   isMeasured,
 } from "@/lib/hubEmailImpact";
 import { formatDate } from "@/lib/customerInsights";
+import { type FirstSessionBookings, bookingFigures, bookingLines } from "@/lib/firstSessionBookings";
 import {
   EMPTY_STATS,
   type HubEmailStats,
@@ -209,6 +211,41 @@ function ImpactBlock({ email, state }: { email: HubEmail; state: ImpactState }) 
   );
 }
 
+export type FirstSessionState =
+  | { kind: "loading" }
+  | { kind: "error" }
+  | { kind: "ready"; bookings: FirstSessionBookings };
+
+/** The email that comes with this block of booking figures. */
+const FIRST_SESSION = "first_session";
+
+/** "After a first session": who booked again, and the group that got no email. */
+function FirstSessionBlock({ state }: { state: FirstSessionState }) {
+  if (state.kind === "loading") return <p className="text-xs text-muted-foreground">Counting bookings…</p>;
+  if (state.kind === "error") return <p className="text-xs text-muted-foreground">Bookings aren't available right now.</p>;
+  const b = state.bookings;
+  return (
+    <section aria-label="Bookings after this email" className="space-y-2">
+      <h4 className="text-sm font-medium">Bookings after this email</h4>
+      <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
+        {bookingFigures(b).map((figure) => (
+          <Figure key={figure.label} label={figure.label} value={figure.value} hint={figure.hint} />
+        ))}
+      </div>
+      <ul className="space-y-1 text-xs text-muted-foreground">
+        {bookingLines(b).map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+        {b.dataAsOf && (
+          <li>
+            Bookings count up to {dublinTime.format(new Date(b.dataAsOf))}, when the hub last copied them from Acuity.
+          </li>
+        )}
+      </ul>
+    </section>
+  );
+}
+
 export type FiguresState =
   | { kind: "loading" }
   | { kind: "error" }
@@ -219,12 +256,14 @@ function EmailFigures({
   periodLabel,
   state,
   impact,
+  firstSession,
   coverage,
 }: {
   email: HubEmail;
   periodLabel: string;
   state: FiguresState;
   impact: ImpactState;
+  firstSession: FirstSessionState;
   coverage: HubEmailCoverage | undefined;
 }) {
   if (email.status === "supabase") {
@@ -262,7 +301,11 @@ function EmailFigures({
         <Figure label="Bounced" value={formatCount(s.bounced)} />
         <Figure label="Marked as spam" value={formatCount(s.complained)} />
       </div>
-      <ImpactBlock email={email} state={impact} />
+      {email.id === FIRST_SESSION ? (
+        <FirstSessionBlock state={firstSession} />
+      ) : (
+        <ImpactBlock email={email} state={impact} />
+      )}
       <ul className="space-y-1 text-xs text-muted-foreground">
         <li>
           Opened and clicked are shares of delivered emails. Opens are a guide only: some email apps load images by
@@ -344,6 +387,7 @@ function EmailDetail({
   periodLabel,
   figures,
   impact,
+  firstSession,
   coverage,
   switches,
 }: {
@@ -351,6 +395,7 @@ function EmailDetail({
   periodLabel: string;
   figures: FiguresState;
   impact: ImpactState;
+  firstSession: FirstSessionState;
   coverage: HubEmailCoverage | undefined;
   switches: SwitchesState;
 }) {
@@ -371,7 +416,14 @@ function EmailDetail({
         </div>
       </CardHeader>
       <CardContent className="space-y-6">
-        <EmailFigures email={email} periodLabel={periodLabel} state={figures} impact={impact} coverage={coverage} />
+        <EmailFigures
+          email={email}
+          periodLabel={periodLabel}
+          state={figures}
+          impact={impact}
+          firstSession={firstSession}
+          coverage={coverage}
+        />
         <dl className="space-y-3">
           <Fact label="Subject">{rendered ? rendered.subject : email.subjectPattern}</Fact>
           {rendered && rendered.subject !== email.subjectPattern && (
@@ -465,12 +517,14 @@ function CompareTable({
   byType,
   statsState,
   impact,
+  firstSession,
   onOpen,
 }: {
   emails: HubEmail[];
   byType: Map<string, HubEmailStats>;
   statsState: "loading" | "error" | "ready";
   impact: ImpactState;
+  firstSession: FirstSessionState;
   onOpen: (id: string) => void;
 }) {
   const rows = emails.filter(hasFigures);
@@ -497,9 +551,18 @@ function CompareTable({
             const measured = isMeasured(email.id);
             const result = impact.kind === "ready" ? impact.byType.get(email.id) : undefined;
             let rate = "n/a";
+            let pending = result?.waiting ?? 0;
+            let goal = measured ? impactGoal(email.id, result) : "Not measured (staff alert)";
             if (measured && impact.kind === "loading") rate = "…";
             else if (result) rate = impactRate(result);
-            const pending = result?.waiting ?? 0;
+            if (email.id === FIRST_SESSION) {
+              const b = firstSession.kind === "ready" ? firstSession.bookings : null;
+              rate = firstSession.kind === "loading" ? "…" : b ? percent(b.email.booked, b.email.clients) : "n/a";
+              pending = b?.email.waiting ?? 0;
+              goal = `booked again within ${b?.outcomeDays ?? 30} days (see the email for the group without it)`;
+            } else if (NOT_MEASURED[email.id] && email.audience !== "staff") {
+              goal = "Not measured here";
+            }
             return (
               <TableRow key={email.id}>
                 <TableCell>
@@ -521,9 +584,7 @@ function CompareTable({
                     <span className="block text-xs text-muted-foreground">{formatCount(pending)} still counting</span>
                   )}
                 </TableCell>
-                <TableCell className="text-xs text-muted-foreground">
-                  {measured ? impactGoal(email.id, result) : "Not measured (staff alert)"}
-                </TableCell>
+                <TableCell className="text-xs text-muted-foreground">{goal}</TableCell>
               </TableRow>
             );
           })}
@@ -645,6 +706,9 @@ export function HubEmails() {
   const view: View = params.get("view") === "compare" ? "compare" : "emails";
   const stats = useHubEmailStats(period);
   const impactQuery = useHubEmailImpact(period);
+  const showsFirstSession =
+    view === "compare" ? shown.some((email) => email.id === FIRST_SESSION) : selected?.id === FIRST_SESSION;
+  const firstSessionQuery = useFirstSessionBookings(period, showsFirstSession);
   const coverage = useHubEmailCoverage();
   const byType = useMemo(() => statsByType(stats.data ?? []), [stats.data]);
   const statsState: "loading" | "error" | "ready" = stats.isError ? "error" : stats.data ? "ready" : "loading";
@@ -670,6 +734,12 @@ export function HubEmails() {
     if (!impactQuery.data) return { kind: "loading" };
     return { kind: "ready", byType: impactByType(impactQuery.data) };
   }, [impactQuery.data, impactQuery.isError]);
+
+  const firstSession: FirstSessionState = firstSessionQuery.isError
+    ? { kind: "error" }
+    : firstSessionQuery.data
+      ? { kind: "ready", bookings: firstSessionQuery.data }
+      : { kind: "loading" };
 
   const select = (id: string) => {
     const next = new URLSearchParams(params);
@@ -720,7 +790,14 @@ export function HubEmails() {
       />
 
       {view === "compare" ? (
-        <CompareTable emails={shown} byType={byType} statsState={statsState} impact={impact} onOpen={select} />
+        <CompareTable
+          emails={shown}
+          byType={byType}
+          statsState={statsState}
+          impact={impact}
+          firstSession={firstSession}
+          onOpen={select}
+        />
       ) : (
         <div className="grid gap-6 lg:grid-cols-[18rem_1fr] xl:grid-cols-[20rem_1fr]">
           <div className="lg:sticky lg:top-4 lg:self-start">
@@ -738,6 +815,7 @@ export function HubEmails() {
               periodLabel={periodLabel}
               figures={figures}
               impact={impact}
+              firstSession={firstSession}
               coverage={coverage.data}
               switches={switchesState}
             />

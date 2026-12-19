@@ -4,6 +4,9 @@
 // POST { action: "switches" } says which emails' on/off settings are on
 // (switches.ts), as true or false only, so the page shows each email's real
 // state.
+// POST { action: "first_session", from, to } counts the bookings after the
+// first-session email for emails sent in those dates, next to the 1 in 5 who
+// got none (firstSession.ts). Counts only.
 //
 // Safe to run again: emails already recorded are left as they are. It works
 // through Resend's list for up to TIME_BUDGET_MS; if there's more, the answer
@@ -14,8 +17,11 @@
 // classify; neither is stored or logged. Logs carry counts only.
 
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import { getCaller, unauthorized } from "../_shared/auth.ts";
+import { buildHistories, parseSessionRows } from "../admin-analytics/logic.ts";
+import { FIRST_SESSION_CAMPAIGN } from "../first-session-emails/logic.ts";
+import { firstSessionBookings, parseFirstSessionRows, taggedBookingIds } from "./firstSession.ts";
 import { emptyTally, IMPORT_DAYS, type ResendListedEmail, rowsFromPage } from "./logic.ts";
 import { readEmailSwitches } from "./switches.ts";
 
@@ -65,6 +71,75 @@ async function listPage(apiKey: string, after: string | null): Promise<{ data: R
   throw new ResendError(429);
 }
 
+const MAX_RANGE_MS = 400 * 86_400_000;
+
+/** Reads every page of a query (PostgREST returns at most 1000 rows a time). */
+async function allRows(
+  page: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { code?: string } | null }>,
+  what: string,
+): Promise<unknown[]> {
+  const rows: unknown[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await page(offset, offset + 999);
+    if (error) throw new Error(`Failed to read ${what}: ${error.code ?? ""}`);
+    rows.push(...(data ?? []));
+    if (!data || data.length < 1000) return rows;
+  }
+}
+
+/** Bookings after the first-session email, for emails sent from `from` up to `to` (ms). */
+async function firstSessionFigures(db: SupabaseClient, from: number, to: number) {
+  const fromIso = new Date(from).toISOString();
+  const toIso = new Date(to).toISOString();
+  const [records, sessions, tagged, state] = await Promise.all([
+    allRows(
+      (a, b) =>
+        db
+          .from("first_session_emails")
+          .select("session_id, customer_key, calendar_id, arm, status, created_at")
+          .gte("created_at", fromIso)
+          .lt("created_at", toIso)
+          .order("created_at")
+          .range(a, b),
+      "first-session emails",
+    ),
+    db.rpc("admin_analytics_sessions"),
+    // Finished bookings from a visit that came through the email's links.
+    allRows(
+      (a, b) =>
+        db
+          .from("booking_funnel_events")
+          .select("booking_id")
+          .eq("event", "booking_completed")
+          .eq("utm_campaign", FIRST_SESSION_CAMPAIGN)
+          .eq("is_test", false)
+          .not("booking_id", "is", null)
+          .gte("occurred_at", fromIso)
+          .order("occurred_at")
+          .range(a, b),
+      "booking funnel",
+    ),
+    db.from("acuity_sync_state").select("last_refreshed_at").eq("id", true).maybeSingle(),
+  ]);
+  if (sessions.error) throw new Error(`Failed to read sessions: ${sessions.error.code ?? ""}`);
+  if (state.error) throw new Error(`Failed to read sync state: ${state.error.code ?? ""}`);
+  const refreshed = Date.parse(state.data?.last_refreshed_at ?? "");
+  const summary = firstSessionBookings({
+    records: parseFirstSessionRows(records),
+    histories: buildHistories(parseSessionRows(sessions.data)),
+    taggedBookings: taggedBookingIds(tagged),
+    from,
+    to,
+    asOf: Number.isFinite(refreshed) ? Math.min(refreshed, Date.now()) : Date.now(),
+  });
+  console.log("admin-hub-emails first_session", {
+    email: summary.email.clients,
+    holdout: summary.holdout.clients,
+    failed: summary.failed,
+  });
+  return summary;
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -86,6 +161,15 @@ serve(async (req) => {
     if (body?.action === "switches") {
       // Which emails' on/off settings are on: true or false only, never a value.
       return json({ switches: readEmailSwitches((name) => Deno.env.get(name)) });
+    }
+    if (body?.action === "first_session") {
+      const from = Date.parse(typeof body.from === "string" ? body.from : "");
+      const to = Date.parse(typeof body.to === "string" ? body.to : "");
+      if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from || to - from > MAX_RANGE_MS) {
+        return json({ error: "Please choose a period of up to a year." }, 400);
+      }
+      const bookings = await firstSessionFigures(createClient(supabaseUrl, serviceKey), from, to);
+      return json({ bookings });
     }
     if (body?.action !== "import") return json({ error: "Unknown action" }, 400);
     const after = typeof body.after === "string" && /^[A-Za-z0-9-]{1,100}$/.test(body.after) ? body.after : null;

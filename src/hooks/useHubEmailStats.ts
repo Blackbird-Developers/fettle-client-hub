@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { supabase } from "@/integrations/supabase/client";
 import { type HubEmailStatsRow, type StatsPeriod, periodRange } from "@/lib/hubEmailStats";
 import type { HubEmailImpactRow } from "@/lib/hubEmailImpact";
+import { type FirstSessionBookings, parseFirstSessionBookings } from "@/lib/firstSessionBookings";
 import { type EmailSwitches, parseEmailSwitches } from "../../supabase/functions/admin-hub-emails/switches.ts";
 
 // Figures for Admin > Email > Hub emails (admin-only RPCs; counts only).
@@ -13,6 +14,8 @@ const COVERAGE_KEY = ["hub-email-coverage"];
 const IMPACT_KEY = ["hub-email-impact"];
 const SWITCHES_KEY = ["hub-email-switches"];
 const SWITCHES_TIMEOUT_MS = 20_000;
+const FIRST_SESSION_KEY = ["hub-email-first-session"];
+const FIRST_SESSION_TIMEOUT_MS = 45_000;
 
 /** Per email type, for the chosen period. */
 export function useHubEmailStats(period: StatsPeriod) {
@@ -72,6 +75,40 @@ export function useHubEmailSwitches() {
       return switches;
     },
     staleTime: 1000 * 60,
+    retry: false,
+  });
+}
+
+/**
+ * Bookings after the first-session email, for emails sent in the chosen
+ * period (admin-hub-emails, counts only). Only fetched while that email is
+ * on screen, as it reads the whole session copy.
+ */
+export function useFirstSessionBookings(period: StatsPeriod, enabled: boolean) {
+  const { from, to } = periodRange(period);
+  return useQuery<FirstSessionBookings, Error>({
+    queryKey: [...FIRST_SESSION_KEY, from, to],
+    queryFn: async () => {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (!token) throw new Error("Please sign in again.");
+      const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-hub-emails`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "first_session", from, to }),
+        signal: AbortSignal.timeout(FIRST_SESSION_TIMEOUT_MS),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(data && typeof data.error === "string" ? data.error : `Request failed (${response.status})`);
+      }
+      const bookings = parseFirstSessionBookings(data?.bookings);
+      if (!bookings) throw new Error("The figures came back in an unexpected form.");
+      return bookings;
+    },
+    enabled,
+    staleTime: 1000 * 60 * 5,
+    placeholderData: keepPreviousData,
     retry: false,
   });
 }

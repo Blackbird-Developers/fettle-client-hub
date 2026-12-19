@@ -7,6 +7,7 @@ import {
   type SkipContext,
   addDaysToKey,
   allTimesLink,
+  FIRST_SESSION_CAMPAIGN,
   daysToLookUp,
   dublinParts,
   firstSessionArm,
@@ -351,7 +352,19 @@ describe("links", () => {
       service: "couples",
       slot: "2026-12-24T12:00:00+0000",
       step: "slot",
+      utm_source: "email",
+      utm_medium: "email",
+      utm_campaign: "first_session",
+      utm_content: "time",
     });
-    expect(allTimesLink(111, "individual")).toBe("https://my.fettle.ie/book?therapist=111&service=individual");
+    expect(allTimesLink(111, "individual")).toBe(
+      "https://my.fettle.ie/book?therapist=111&service=individual&utm_source=email&utm_medium=email&utm_campaign=first_session&utm_content=all_times",
+    );
+  });
+
+  it("tags every link with the campaign the Email page counts bookings by", () => {
+    for (const link of [slotLink(111, "youth", "2026-12-24T12:00:00+0000"), allTimesLink(111, "youth")]) {
+      expect(new URL(link).searchParams.get("utm_campaign")).toBe(FIRST_SESSION_CAMPAIGN);
+    }
   });
 });

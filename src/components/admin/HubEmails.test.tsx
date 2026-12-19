@@ -4,6 +4,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HubEmailCoverage } from "@/hooks/useHubEmailStats";
+import type { FirstSessionBookings } from "@/lib/firstSessionBookings";
 import type { HubEmailImpactRow } from "@/lib/hubEmailImpact";
 import type { HubEmailStatsRow } from "@/lib/hubEmailStats";
 import { EMAIL_SWITCH_IDS, type EmailSwitches } from "../../../supabase/functions/admin-hub-emails/switches.ts";
@@ -16,6 +17,7 @@ const figures = vi.hoisted(() => ({
   impact: { data: undefined as HubEmailImpactRow[] | undefined, isError: false },
   importer: { mutate: vi.fn(), isPending: false, isSuccess: false, isError: false, data: undefined, error: null },
   switches: { data: undefined as EmailSwitches | undefined, isError: false },
+  firstSession: { data: undefined as FirstSessionBookings | undefined, isError: false },
 }));
 vi.mock("@/hooks/useHubEmailStats", () => ({
   useHubEmailStats: () => figures.stats,
@@ -23,6 +25,7 @@ vi.mock("@/hooks/useHubEmailStats", () => ({
   useHubEmailImpact: () => figures.impact,
   useImportHubEmails: () => figures.importer,
   useHubEmailSwitches: () => figures.switches,
+  useFirstSessionBookings: () => figures.firstSession,
 }));
 
 /** The settings in Supabase, all off apart from those given. */
@@ -84,6 +87,19 @@ beforeEach(() => {
   };
   figures.importer.mutate.mockReset();
   figures.switches = { data: undefined, isError: false };
+  figures.firstSession = { data: undefined, isError: false };
+});
+
+/** Made-up bookings after the first-session email. */
+const firstSessionFigures = (over: Partial<FirstSessionBookings> = {}): FirstSessionBookings => ({
+  email: { clients: 2, booked: 1, waiting: 1, viaLinks: 0, sameTherapist: 1, untagged: 2 },
+  holdout: { clients: 0, booked: 0, waiting: 0 },
+  failed: 0,
+  outcomeDays: 30,
+  linksTaggedFrom: "2026-12-19",
+  minToCompare: 30,
+  dataAsOf: "2026-12-19T07:30:00Z",
+  ...over,
 });
 
 function Location() {
@@ -281,6 +297,41 @@ describe("HubEmails", () => {
     expect(screen.getByTestId("location")).toHaveTextContent("?view=compare");
     fireEvent.click(screen.getByRole("radio", { name: "Each email" }));
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("shows the bookings after the first-session email", () => {
+    figures.stats = { data: [row("first_session", 2, { opened: 1 })], isError: false };
+    figures.firstSession = { data: firstSessionFigures(), isError: false };
+    renderPage("/admin/email/hub?email=first_session");
+    const block = screen.getByRole("region", { name: "Bookings after this email" });
+    const tile = (label: string) => within(block).getByText(label).parentElement!;
+    expect(tile("Booked again")).toHaveTextContent(/^1Booked again50% of 2 people so far$/);
+    expect(tile("Through the email")).toHaveTextContent(/^0Through the emailcounted for emails from 19 Dec 2026$/);
+    expect(tile("Same therapist")).toHaveTextContent(/^1Same therapistas their first session$/);
+    expect(tile("Without the email")).toHaveTextContent(/^n\/aWithout the emailno one in this group yet$/);
+    expect(within(block).getByText("1 person who got it is still inside their 30 days.")).toBeInTheDocument();
+    expect(within(block).getByText(/The 1 in 5 who get no email show how many/)).toBeInTheDocument();
+    expect(within(block).getByText(/Bookings count up to 19 Dec, 07:30/)).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Impact" })).not.toBeInTheDocument();
+  });
+
+  it("says so when the first-session bookings can't be loaded", () => {
+    figures.stats = { data: [row("first_session", 2)], isError: false };
+    figures.firstSession = { data: undefined, isError: true };
+    renderPage("/admin/email/hub?email=first_session");
+    expect(screen.getByText("Bookings aren't available right now.")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Figures" })).toHaveTextContent("Sent");
+  });
+
+  it("shows the first-session email's bookings in the comparison", () => {
+    figures.firstSession = { data: firstSessionFigures(), isError: false };
+    renderPage("/admin/email/hub?view=compare");
+    const table = screen.getByRole("table");
+    const first = within(table).getByRole("button", { name: "After a first session" }).closest("tr")!;
+    const cells = within(first).getAllByRole("cell").map((cell) => cell.textContent);
+    expect(cells.slice(-2)).toEqual(["50%1 still counting", "booked again within 30 days (see the email for the group without it)"]);
+    const receipt = within(table).queryByRole("button", { name: /receipt/i })?.closest("tr");
+    if (receipt) expect(receipt).not.toHaveTextContent("staff alert");
   });
 
   it("keeps the figures when impact can't be loaded", () => {
