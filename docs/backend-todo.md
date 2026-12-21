@@ -10,7 +10,7 @@ The background is in `docs/edge-function-auth.md` (who may call each function) a
 
 - The new functions lock down endpoints that used to be open, and three migrations remove write access users had. Do the migrations and all the functions in one go, then test.
 - `stripe-webhook` and the `confirm-*` functions must be deployed **together**. The new confirm functions no longer accept the anon key, and the old webhook sends it.
-- The `Session push reminders` workflow is **switched off** in `.github/workflows/session-push-reminders.yml`. The **old** `session-reminders` function ignores `mode` and emails every inactive client, so running the schedule before the deploy would email them every 15 minutes. Turn it on last (step 7).
+- The 15-minute push reminder schedule is **off** until step 7. The **old** `session-reminders` function ignores `mode` and emails every inactive client, so scheduling it before the deploy would email them every 15 minutes. Turn it on last (step 7).
 
 ## Steps
 
@@ -91,14 +91,13 @@ If a job calls `trigger_monthly_credit_summary()`, it will now get a 401, becaus
 
 ### 7. Turn on push reminders
 
-Do this only after step 4. In `.github/workflows/session-push-reminders.yml`, uncomment these two lines and push to `main`:
+Do this only after step 4, and after the `20261221150000_push_tickets.sql` migration.
 
-```yaml
-  schedule:
-    - cron: "*/15 * * * *"
-```
+1. Run it once by hand: Actions → Session push reminders → Run workflow. It should return 200 with counts (`appUsers`, `sent24h`, `sent1h`, `receiptsChecked`) and send no emails.
+2. Run `supabase/migrations/20261221151000_session_push_reminders_cron.sql` as `postgres` (SQL editor). It schedules the call every 15 minutes in pg_cron; the GitHub workflow has no schedule.
+3. Check it's there: `select jobname, schedule, active from cron.job where jobname = 'session-push-reminders';`
 
-Run it once by hand first: Actions → Session push reminders → Run workflow. It should return 200 and send no emails.
+To switch it off: `select cron.unschedule('session-push-reminders');`
 
 ## Smoke test after deploying
 

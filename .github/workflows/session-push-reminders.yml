@@ -1,20 +1,17 @@
-# Every 15 minutes: push reminders to the MyFettle app 24 hours and 1 hour
-# before each session (session-reminders, mode "upcoming"). The function
-# records every reminder it sends, so each one goes out once. Clients without
-# the app are skipped; Acuity's own reminder emails are unchanged.
+# Push reminders to the MyFettle app 24 hours and 1 hour before each session
+# (session-reminders, mode "upcoming"). The function records every reminder it
+# sends, so each one goes out once. Clients without the app are skipped;
+# Acuity's own reminder emails are unchanged.
 #
-# The schedule is OFF until the new session-reminders function is deployed.
-# The live (old) version ignores "mode" and emails every inactive client, so
-# running it every 15 minutes would email them every 15 minutes. After the
-# deploy, uncomment the two schedule lines (docs/backend-todo.md, step 7).
+# The 15-minute schedule lives in pg_cron (migration 20261221151000), because
+# GitHub starts scheduled runs hours late or skips them. This workflow is for
+# running it by hand ("Run workflow").
 #
 # The log shows only a counts summary of the response, never its body: the
 # repo is public (.github/scripts/call-function.sh).
 name: Session push reminders
 
 on:
-  # schedule:
-  #   - cron: "*/15 * * * *"
   workflow_dispatch: {}
 
 jobs:
