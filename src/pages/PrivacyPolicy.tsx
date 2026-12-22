@@ -300,6 +300,13 @@ export default function PrivacyPolicy() {
                 You do not have to pay anything to exercise your rights. Contact us at hello@fettle.ie or +353 (0)1
                 912 0367. We will respond within 1 month.
               </p>
+              <p>
+                To delete your MyFettle account and its data, see{" "}
+                <Link to="/delete-account" className="text-primary hover:underline">
+                  Delete your MyFettle account
+                </Link>
+                .
+              </p>
             </CardContent>
           </Card>
 

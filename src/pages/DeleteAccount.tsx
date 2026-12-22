@@ -1,0 +1,137 @@
+import { Link } from "react-router-dom";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { ArrowLeft, Archive, Mail, Trash2, UserX } from "lucide-react";
+
+// Public page, no sign-in: Google Play asks for a web address where someone
+// can find out how to delete their MyFettle account and data (MA-55). The
+// address goes in the Play Console, so it must not change.
+//
+// "What is deleted" follows supabase/functions/delete-user-account. "What we
+// keep" repeats the Privacy Policy and must be confirmed by Fettle before any
+// change to it.
+export default function DeleteAccount() {
+  return (
+    <div className="min-h-screen bg-background">
+      <header className="border-b border-border/50 bg-card/50 backdrop-blur-sm sticky top-0 z-50">
+        <div className="container mx-auto px-4 py-4 flex items-center justify-between">
+          <Link to="/" className="flex items-center gap-2">
+            <span className="font-heading text-2xl font-bold text-primary">fettle</span>
+            <span className="text-sm text-muted-foreground">.ie</span>
+          </Link>
+          <Link to="/login">
+            <Button variant="outline" size="sm">
+              <ArrowLeft className="h-4 w-4 mr-2" />
+              Back to Login
+            </Button>
+          </Link>
+        </div>
+      </header>
+
+      <main className="container mx-auto px-4 py-8 max-w-4xl">
+        <div className="mb-8 text-center">
+          <h1 className="font-heading text-4xl font-bold text-foreground mb-2">Delete your MyFettle account</h1>
+          <p className="text-muted-foreground">
+            How to delete your account and data, in the MyFettle app or on my.fettle.ie.
+          </p>
+        </div>
+
+        <div className="space-y-6">
+          <Card className="border-border/50">
+            <CardHeader>
+              <CardTitle className="font-heading flex items-center gap-2">
+                <UserX className="h-5 w-5 text-primary" />
+                Delete it yourself
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="prose prose-sm max-w-none text-muted-foreground">
+              <p>The steps are the same in the MyFettle app and on my.fettle.ie:</p>
+              <ol className="list-decimal list-inside space-y-1">
+                <li>Sign in.</li>
+                <li>Open Profile.</li>
+                <li>Under Danger Zone, choose Delete Account.</li>
+                <li>Type DELETE MY ACCOUNT to confirm.</li>
+              </ol>
+              <p>Your account is deleted straight away, and this can't be undone.</p>
+              <p>
+                Deleting your account doesn't cancel sessions you have booked. Cancel or reschedule those first, or
+                contact us.
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card className="border-border/50">
+            <CardHeader>
+              <CardTitle className="font-heading flex items-center gap-2">
+                <Mail className="h-5 w-5 text-primary" />
+                If you can't sign in
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="prose prose-sm max-w-none text-muted-foreground">
+              <p>
+                Email{" "}
+                <a href="mailto:hello@fettle.ie?subject=Delete%20my%20MyFettle%20account" className="text-primary hover:underline">
+                  hello@fettle.ie
+                </a>{" "}
+                from the email address on your account and ask us to delete it. We will respond within 1 month.
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card className="border-border/50">
+            <CardHeader>
+              <CardTitle className="font-heading flex items-center gap-2">
+                <Trash2 className="h-5 w-5 text-primary" />
+                What is deleted
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="prose prose-sm max-w-none text-muted-foreground">
+              <ul className="list-disc list-inside space-y-1">
+                <li>Your sign-in, so the account can no longer be used</li>
+                <li>Your profile: name, email address and notification settings</li>
+                <li>Health insurance details you saved</li>
+                <li>Your consent records</li>
+                <li>Your activity history in MyFettle</li>
+                <li>The phones registered to receive your notifications</li>
+              </ul>
+            </CardContent>
+          </Card>
+
+          <Card className="border-border/50">
+            <CardHeader>
+              <CardTitle className="font-heading flex items-center gap-2">
+                <Archive className="h-5 w-5 text-primary" />
+                What we keep
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="prose prose-sm max-w-none text-muted-foreground">
+              <p>Some records are held outside your MyFettle account and are not removed when you delete it:</p>
+              <ul className="list-disc list-inside space-y-1">
+                <li>Records of the sessions you booked and attended</li>
+                <li>Counselling records kept by your therapist</li>
+                <li>Records of payments, receipts and invoices</li>
+              </ul>
+              <p>
+                We keep these only for as long as legal, accounting and professional standards require. Our{" "}
+                <Link to="/privacy" className="text-primary hover:underline">
+                  Privacy Policy
+                </Link>{" "}
+                explains how long we keep your information and your rights over it. To ask us to erase these
+                records too, email hello@fettle.ie.
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="mt-8 text-center text-sm text-muted-foreground">
+          <p>
+            Questions about deleting your account?{" "}
+            <a href="mailto:hello@fettle.ie" className="text-primary hover:underline">
+              Contact us
+            </a>
+          </p>
+        </div>
+      </main>
+    </div>
+  );
+}
