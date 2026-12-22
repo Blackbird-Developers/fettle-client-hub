@@ -30,6 +30,7 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
+import { requireSupportedAppVersion } from "../_shared/appVersion.ts";
 import { forbidden, getCaller, unauthorized } from "../_shared/auth.ts";
 import { customerKey } from "../admin-customer-insights/logic.ts";
 import {
@@ -61,7 +62,7 @@ import {
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-app-version",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 };
 
@@ -94,6 +95,13 @@ serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
+
+  // An old build of the MyFettle app is told to update (426) instead of
+  // breaking if these answers ever change shape. The website sends no
+  // x-app-version header, so it is never blocked.
+  const tooOld = requireSupportedAppVersion(req, corsHeaders);
+  if (tooOld) return tooOld;
+
   if (req.method !== "GET" && req.method !== "POST") {
     return json({ error: "Method not allowed" }, 405);
   }
