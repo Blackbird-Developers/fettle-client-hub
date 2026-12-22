@@ -20,6 +20,7 @@ import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
 import NotFound from "./pages/NotFound";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
+import DeleteAccount from "./pages/DeleteAccount";
 import TermsConditions from "./pages/TermsConditions";
 import Admin from "./pages/Admin";
 import Packages from "./pages/Packages";
@@ -70,6 +71,7 @@ const App = () => (
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/privacy" element={<PrivacyPolicy />} />
+            <Route path="/delete-account" element={<DeleteAccount />} />
             <Route path="/terms" element={<TermsConditions />} />
             <Route path="/unsubscribe" element={<Unsubscribe />} />
             <Route path="/check-in" element={<CheckIn />} />
