@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isMachineRequest } from "../_shared/auth.ts";
+import { checkPushReceipts } from "../_shared/push.ts";
 import { runUpcomingReminders } from "./upcoming.ts";
 
 // App push reminders 24 hours and 1 hour before sessions: POST
@@ -58,8 +59,15 @@ serve(async (req: Request): Promise<Response> => {
 
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
     const result = await runUpcomingReminders(supabase, btoa(`${acuityUserId}:${acuityApiKey}`));
-    console.log("Upcoming session push reminders", JSON.stringify(result));
-    return json({ message: "Upcoming reminders complete", ...result });
+    // Receipts for every push sent earlier (bookings, payments, reminders).
+    const receipts = await checkPushReceipts(supabase);
+    console.log("Upcoming session push reminders", JSON.stringify({ ...result, receipts }));
+    return json({
+      message: "Upcoming reminders complete",
+      ...result,
+      receiptsChecked: receipts.checked,
+      receiptErrors: receipts.errors,
+    });
   } catch (error: unknown) {
     console.error("Error in session-reminders function:", error instanceof Error ? error.message : "unknown");
     return json({ error: error instanceof Error ? error.message : "Internal error" }, 500);

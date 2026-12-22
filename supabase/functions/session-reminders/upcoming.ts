@@ -1,7 +1,7 @@
 // session-reminders { mode: "upcoming" }: push reminders 24 hours and 1 hour
 // before each session, to clients who have the app.
 //
-// Run every 15 minutes by .github/workflows/session-push-reminders.yml. Each
+// Run every 15 minutes by pg_cron (job "session-push-reminders"). Each
 // (appointment, 24h|1h) pair is pushed once (public.push_sends), so overlapping
 // runs and the 15-minute slack never repeat a reminder. A session booked less
 // than an hour before it starts gets only the 1-hour reminder.
