@@ -1,0 +1,14 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["BRNG4WYBT7.ie.fettle.app"],
+        "components": [
+          { "/": "/sessions*" },
+          { "/": "/book*" },
+          { "/": "/signup*" }
+        ]
+      }
+    ]
+  }
+}

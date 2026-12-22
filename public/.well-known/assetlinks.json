@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "ie.fettle.app",
+      "sha256_cert_fingerprints": [
+        "01:6A:A9:00:2C:A3:A7:2B:58:9F:7D:3E:7B:86:8D:F5:E3:5E:68:EA:87:9C:2E:67:EF:A6:A9:8E:24:D2:5A:CE"
+      ]
+    }
+  }
+]
