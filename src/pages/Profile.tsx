@@ -434,7 +434,7 @@ export default function Profile() {
                 <ul className="list-disc list-inside mt-2 space-y-1">
                   <li>Account information</li>
                   <li>Profile details</li>
-                  <li>Session booking history</li>
+                  <li>Activity log, such as sessions booked, completed or cancelled</li>
                   <li>Consent records</li>
                 </ul>
               </div>
