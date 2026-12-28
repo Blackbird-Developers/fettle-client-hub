@@ -509,7 +509,7 @@ export default function Profile() {
             </CardHeader>
             <CardContent>
               <p className="text-sm text-muted-foreground mb-4">
-                Permanently delete your account and all associated data. This action cannot be undone (GDPR Article 17 - Right to Erasure).
+                Permanently delete your account and the data in it. This action cannot be undone (GDPR Article 17 - Right to Erasure).
               </p>
               
               <AlertDialog>
@@ -527,13 +527,21 @@ export default function Profile() {
                     </AlertDialogTitle>
                     <AlertDialogDescription className="space-y-3">
                       <p>
-                        This will permanently delete your account and all associated data, including:
+                        This will permanently delete:
                       </p>
                       <ul className="list-disc list-inside text-sm space-y-1">
-                        <li>Your profile information</li>
-                        <li>Session booking history</li>
-                        <li>All consent records</li>
+                        <li>Your sign-in and profile</li>
+                        <li>Health insurance details you saved</li>
+                        <li>Your consent records and activity history</li>
+                        <li>Any referral credit you haven't used</li>
                       </ul>
+                      <p>
+                        We keep records of your sessions and payments where we have to. Cancel any booked sessions
+                        first.{" "}
+                        <Link to="/delete-account" className="text-primary hover:underline">
+                          What is deleted and what we keep
+                        </Link>
+                      </p>
                       <p className="font-medium text-destructive">
                         This action cannot be undone.
                       </p>

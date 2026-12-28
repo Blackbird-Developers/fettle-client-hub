@@ -91,7 +91,8 @@ export default function DeleteAccount() {
                 <li>Your profile: name, email address and notification settings</li>
                 <li>Health insurance details you saved</li>
                 <li>Your consent records</li>
-                <li>Your activity history in MyFettle</li>
+                <li>Your activity history and achievements in MyFettle</li>
+                <li>Your referral code and any referral credit you haven't used</li>
                 <li>The phones registered to receive your notifications</li>
               </ul>
             </CardContent>
@@ -110,6 +111,8 @@ export default function DeleteAccount() {
                 <li>Records of the sessions you booked and attended</li>
                 <li>Counselling records kept by your therapist</li>
                 <li>Records of payments, receipts and invoices</li>
+                <li>Bundles you have bought, and the sessions left on them</li>
+                <li>Emails we have sent you, and messages and notes from your contact with our care team</li>
               </ul>
               <p>
                 We keep these only for as long as legal, accounting and professional standards require. Our{" "}

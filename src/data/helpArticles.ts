@@ -895,7 +895,7 @@ export const helpArticles: HelpArticle[] = [
       {
         heading: "How long we keep data",
         paragraphs: [
-          "As long as your account is active. After you delete your account, we retain only the minimum required by Irish law for health records, then delete the rest.",
+          "As long as your account is active. After you delete your account, we keep records of your sessions and payments only for as long as legal, accounting and professional standards require. See my.fettle.ie/delete-account for what is deleted and what we keep.",
         ],
       },
     ],

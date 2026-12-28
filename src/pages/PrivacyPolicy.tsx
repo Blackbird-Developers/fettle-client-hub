@@ -13,7 +13,12 @@ import {
   Cookie,
   Lock,
   Mail,
+  Smartphone,
 } from "lucide-react";
+
+// The day this wording last changed. Update it with every change to the text
+// below: it is what the App Store, Google Play and clients go by.
+const LAST_UPDATED = "28 December 2026";
 
 export default function PrivacyPolicy() {
   return (
@@ -37,7 +42,7 @@ export default function PrivacyPolicy() {
         <div className="mb-8 text-center">
           <h1 className="font-heading text-4xl font-bold text-foreground mb-2">Privacy & Cookie Policy</h1>
           <p className="text-muted-foreground">
-            Last updated: {new Date().toLocaleDateString("en-IE", { year: "numeric", month: "long", day: "numeric" })}
+            Last updated: {LAST_UPDATED}
           </p>
         </div>
 
@@ -185,6 +190,43 @@ export default function PrivacyPolicy() {
               </p>
               <p>
                 Stripe's privacy policy: <a href="https://stripe.com/ie/privacy" className="text-primary hover:underline" target="_blank" rel="noopener noreferrer">https://stripe.com/ie/privacy</a>
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card className="border-border/50">
+            <CardHeader>
+              <CardTitle className="font-heading flex items-center gap-2">
+                <Smartphone className="h-5 w-5 text-primary" />
+                The MyFettle app
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="prose prose-sm max-w-none text-muted-foreground">
+              <p>
+                The MyFettle app for iPhone and Android uses the same account as my.fettle.ie, and this notice covers
+                both. The app also uses the following, only when you choose to:
+              </p>
+              <ul className="list-disc list-inside space-y-1">
+                <li>
+                  <strong>Notifications:</strong> if you turn them on, we store an identifier for your phone so we can
+                  send you messages about your sessions, bookings and account. They are delivered by Expo and by Apple or
+                  Google. You can turn them off in your profile in the app or in your phone's settings. We remove the
+                  identifier when you turn them off in the app, sign out or delete your account.
+                </li>
+                <li>
+                  <strong>Camera:</strong> used only if you choose to scan a payment card instead of typing its number.
+                </li>
+                <li>
+                  <strong>Calendar:</strong> used only when you ask to add a session to it.
+                </li>
+                <li>
+                  <strong>Sign in with Google or Apple:</strong> they share your name and email address with us. With
+                  Apple you can choose to hide your email address.
+                </li>
+              </ul>
+              <p>
+                If you save your health insurance details, in the app or on my.fettle.ie, we use them to show what your
+                plan may pay back. You can change or remove them in your profile at any time.
               </p>
             </CardContent>
           </Card>
