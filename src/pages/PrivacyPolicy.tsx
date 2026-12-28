@@ -212,6 +212,10 @@ export default function PrivacyPolicy() {
                 gives us the young person's details.
               </p>
               <p>
+                For couples therapy, the person booking gives us their partner's name and, if they choose, pronouns, so
+                the therapist knows who to expect.
+              </p>
+              <p>
                 The app also uses the following, only when you choose to:
               </p>
               <ul className="list-disc list-inside space-y-1">
