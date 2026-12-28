@@ -19,5 +19,7 @@ describe("Privacy policy", () => {
     expect(screen.getByText("The MyFettle app")).toBeInTheDocument();
     expect(screen.getByText(/we store an identifier for your phone/)).toBeInTheDocument();
     expect(screen.getByText(/Last updated:/)).not.toHaveTextContent("2030");
+    expect(screen.getByText(/7 years after your last session/)).toBeInTheDocument();
+    expect(screen.getByText(/01 913 1090/)).toBeInTheDocument();
   });
 });

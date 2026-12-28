@@ -1,6 +1,7 @@
 ﻿import { Link } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { RetentionPeriods } from "@/components/legal/RetentionPeriods";
 import {
   ArrowLeft,
   Shield,
@@ -201,10 +202,17 @@ export default function PrivacyPolicy() {
                 The MyFettle app
               </CardTitle>
             </CardHeader>
-            <CardContent className="prose prose-sm max-w-none text-muted-foreground">
+            <CardContent className="prose prose-sm space-y-3 max-w-none text-muted-foreground">
               <p>
-                The MyFettle app for iPhone and Android uses the same account as my.fettle.ie, and this notice covers
-                both. The app also uses the following, only when you choose to:
+                The MyFettle app for iPhone and Android is listed as "Fettle: Therapy for All" in the App Store and
+                Google Play. It uses the same account as my.fettle.ie, and this notice covers both.
+              </p>
+              <p>
+                Accounts are for adults. A parent or guardian books youth therapy for a young person aged 11 to 17, and
+                gives us the young person's details.
+              </p>
+              <p>
+                The app also uses the following, only when you choose to:
               </p>
               <ul className="list-disc list-inside space-y-1">
                 <li>
@@ -238,12 +246,14 @@ export default function PrivacyPolicy() {
                 How long we keep your information
               </CardTitle>
             </CardHeader>
-            <CardContent className="prose prose-sm max-w-none text-muted-foreground">
+            <CardContent className="prose prose-sm space-y-3 max-w-none text-muted-foreground">
               <p>
                 We only keep your personal data for as long as necessary in order to use it as described above for
                 business or legal purposes. We retain personal data as long as needed to deal with queries and for
                 as long as you might legally bring claims against us.
               </p>
+              <p>We keep these records for the periods below, unless the law or a legal claim means we need them longer:</p>
+              <RetentionPeriods />
               <p>
                 All counselling records will be maintained as required by applicable legal and ethical standards of
                 the country in which the therapist resides. Recording of sessions is prohibited.
@@ -339,8 +349,8 @@ export default function PrivacyPolicy() {
                 <li>The right to data portability</li>
               </ul>
               <p>
-                You do not have to pay anything to exercise your rights. Contact us at hello@fettle.ie or +353 (0)1
-                912 0367. We will respond within 1 month.
+                You do not have to pay anything to exercise your rights. Contact us at hello@fettle.ie or 01 913 1090.
+                We will respond within 1 month.
               </p>
               <p>
                 To delete your MyFettle account and its data, see{" "}
