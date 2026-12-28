@@ -17,6 +17,10 @@ describe("Delete account page", () => {
     expect(screen.getByText("Type DELETE MY ACCOUNT to confirm.")).toBeInTheDocument();
     expect(screen.getByText("What is deleted")).toBeInTheDocument();
     expect(screen.getByText("What we keep")).toBeInTheDocument();
+    expect(screen.getByText(/any referral credit you haven't used/)).toBeInTheDocument();
+    expect(screen.getByText(/Fettle: Therapy for All/)).toBeInTheDocument();
+    expect(screen.getByText(/7 years after your last session/)).toBeInTheDocument();
+    expect(screen.getByText("Sessions left on a bundle")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "hello@fettle.ie" })).toHaveAttribute(
       "href",
       "mailto:hello@fettle.ie?subject=Delete%20my%20MyFettle%20account"

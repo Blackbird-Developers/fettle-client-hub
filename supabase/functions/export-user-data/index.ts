@@ -112,8 +112,7 @@ serve(async (req) => {
       health_insurance: insurance || null,
       data_categories_collected: [
         "Account information (email, name)",
-        "Session booking history",
-        "Activity logs",
+        "Activity log (such as sessions booked, completed or cancelled)",
         "Consent records",
         "Health insurance you told us about (insurer, plan, renewal month)",
       ],

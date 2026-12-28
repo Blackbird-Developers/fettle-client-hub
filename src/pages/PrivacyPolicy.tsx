@@ -1,6 +1,7 @@
 ﻿import { Link } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { RetentionPeriods } from "@/components/legal/RetentionPeriods";
 import {
   ArrowLeft,
   Shield,
@@ -13,7 +14,12 @@ import {
   Cookie,
   Lock,
   Mail,
+  Smartphone,
 } from "lucide-react";
+
+// The day this wording last changed. Update it with every change to the text
+// below: it is what the App Store, Google Play and clients go by.
+const LAST_UPDATED = "28 December 2026";
 
 export default function PrivacyPolicy() {
   return (
@@ -37,7 +43,7 @@ export default function PrivacyPolicy() {
         <div className="mb-8 text-center">
           <h1 className="font-heading text-4xl font-bold text-foreground mb-2">Privacy & Cookie Policy</h1>
           <p className="text-muted-foreground">
-            Last updated: {new Date().toLocaleDateString("en-IE", { year: "numeric", month: "long", day: "numeric" })}
+            Last updated: {LAST_UPDATED}
           </p>
         </div>
 
@@ -192,16 +198,66 @@ export default function PrivacyPolicy() {
           <Card className="border-border/50">
             <CardHeader>
               <CardTitle className="font-heading flex items-center gap-2">
+                <Smartphone className="h-5 w-5 text-primary" />
+                The MyFettle app
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="prose prose-sm space-y-3 max-w-none text-muted-foreground">
+              <p>
+                The MyFettle app for iPhone and Android is listed as "Fettle: Therapy for All" in the App Store and
+                Google Play. It uses the same account as my.fettle.ie, and this notice covers both.
+              </p>
+              <p>
+                Accounts are for adults. A parent or guardian books youth therapy for a young person aged 11 to 17, and
+                gives us the young person's details.
+              </p>
+              <p>
+                For couples therapy, the person booking gives us their partner's name and, if they choose, pronouns, so
+                the therapist knows who to expect.
+              </p>
+              <p>
+                The app also uses the following, only when you choose to:
+              </p>
+              <ul className="list-disc list-inside space-y-1">
+                <li>
+                  <strong>Notifications:</strong> if you turn them on, we store an identifier for your phone so we can
+                  send you messages about your sessions, bookings and account. They are delivered by Expo and by Apple or
+                  Google. You can turn them off in your profile in the app or in your phone's settings. We remove the
+                  identifier when you turn them off in the app, sign out or delete your account.
+                </li>
+                <li>
+                  <strong>Camera:</strong> used only if you choose to scan a payment card instead of typing its number.
+                </li>
+                <li>
+                  <strong>Calendar:</strong> used only when you ask to add a session to it.
+                </li>
+                <li>
+                  <strong>Sign in with Google or Apple:</strong> they share your name and email address with us. With
+                  Apple you can choose to hide your email address.
+                </li>
+              </ul>
+              <p>
+                If you save your health insurance details, in the app or on my.fettle.ie, we use them to show what your
+                plan may pay back. You can change or remove them in your profile at any time.
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card className="border-border/50">
+            <CardHeader>
+              <CardTitle className="font-heading flex items-center gap-2">
                 <Clock className="h-5 w-5 text-primary" />
                 How long we keep your information
               </CardTitle>
             </CardHeader>
-            <CardContent className="prose prose-sm max-w-none text-muted-foreground">
+            <CardContent className="prose prose-sm space-y-3 max-w-none text-muted-foreground">
               <p>
                 We only keep your personal data for as long as necessary in order to use it as described above for
                 business or legal purposes. We retain personal data as long as needed to deal with queries and for
                 as long as you might legally bring claims against us.
               </p>
+              <p>We keep these records for the periods below, unless the law or a legal claim means we need them longer:</p>
+              <RetentionPeriods />
               <p>
                 All counselling records will be maintained as required by applicable legal and ethical standards of
                 the country in which the therapist resides. Recording of sessions is prohibited.
@@ -297,8 +353,8 @@ export default function PrivacyPolicy() {
                 <li>The right to data portability</li>
               </ul>
               <p>
-                You do not have to pay anything to exercise your rights. Contact us at hello@fettle.ie or +353 (0)1
-                912 0367. We will respond within 1 month.
+                You do not have to pay anything to exercise your rights. Contact us at hello@fettle.ie or 01 913 1090.
+                We will respond within 1 month.
               </p>
               <p>
                 To delete your MyFettle account and its data, see{" "}

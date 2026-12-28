@@ -74,6 +74,19 @@ serve(async (req) => {
       logStep("User activities deleted");
     }
 
+    // Delete achievements. The table has no link to the auth user, so nothing
+    // else removes them.
+    const { error: achievementsError } = await adminClient
+      .from("user_achievements")
+      .delete()
+      .eq("user_id", user.id);
+
+    if (achievementsError) {
+      logStep("Error deleting achievements", { error: achievementsError.message });
+    } else {
+      logStep("User achievements deleted");
+    }
+
     // Delete consent records
     const { error: consentsError } = await adminClient
       .from("user_consent")

@@ -202,7 +202,7 @@ export const helpArticles: HelpArticle[] = [
     category: "getting-started",
     icon: Users,
     summary:
-      "Every therapist on Fettle is accredited and experienced. Here's how to find the one who's right for you.",
+      "Every therapist on Fettle is accredited or pre-accredited. Here's how to find the one who's right for you.",
     intro:
       "Fettle works with a curated team of licensed therapists across Ireland. You're free to choose any of them when you book. This guide explains how to read therapist profiles, what the accreditations mean, and how to pick someone who fits what you need.",
     sections: [
@@ -215,7 +215,7 @@ export const helpArticles: HelpArticle[] = [
       {
         heading: "Understanding accreditations",
         paragraphs: [
-          "Every Fettle therapist is accredited or registered with an Irish professional body:",
+          "Every Fettle therapist is accredited or pre-accredited with a professional body, such as:",
         ],
         items: [
           "**IACP**: Irish Association for Counselling and Psychotherapy",
@@ -895,7 +895,7 @@ export const helpArticles: HelpArticle[] = [
       {
         heading: "How long we keep data",
         paragraphs: [
-          "As long as your account is active. After you delete your account, we retain only the minimum required by Irish law for health records, then delete the rest.",
+          "As long as your account is active. After you delete your account, we keep records of your sessions and payments only for as long as legal, accounting and professional standards require. See my.fettle.ie/delete-account for what is deleted and what we keep.",
         ],
       },
     ],
